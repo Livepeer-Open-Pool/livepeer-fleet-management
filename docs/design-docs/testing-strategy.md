@@ -22,8 +22,8 @@ upgrade.
 
 The contract tests with the node live in `fleet/contracttest` and run with
 `make contract`. Each run starts its own Compose project from
-`dev/compose.yaml` on free ports. They cover registration, o2r events and the
-headers on proxied requests so far; the rest of the row arrives with the work
+`dev/compose.yaml` on free ports. They cover registration, o2r events, the
+headers on proxied requests, and a relay killed and restarted so far; the rest of the row arrives with the work
 that needs it.
 
 ## Rules

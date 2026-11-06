@@ -1,12 +1,14 @@
 package service_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -146,6 +148,59 @@ func TestRunUnregistersOnShutdown(t *testing.T) {
 	}
 }
 
+func TestASavedCredentialReattachesOnTheFirstBeat(t *testing.T) {
+	var out bytes.Buffer
+	node := newFakeNode(answer{resp: registered("", "")}) // a known runner gets no new secret
+	r := registrarWith(node, &memory{secret: "saved"}, slog.New(slog.NewJSONHandler(&out, nil)))
+	beat(t, r)
+	if got := node.credentialsUsed(); !equal(got, []string{"saved"}) {
+		t.Fatalf("want the saved credential first, got %v", got)
+	}
+	if !strings.Contains(out.String(), `"event":"reattached"`) {
+		t.Errorf("want the reattachment logged, got:\n%s", out.String())
+	}
+}
+
+func TestASecretTheNodeIssuesIsSaved(t *testing.T) {
+	saved := &memory{}
+	beat(t, registrarWith(newFakeNode(answer{resp: registered("sec", "")}), saved, quiet()))
+	if saved.saved() != "sec" {
+		t.Fatalf("want sec saved, got %q", saved.saved())
+	}
+}
+
+func TestARefusedCredentialIsForgotten(t *testing.T) {
+	saved := &memory{secret: "stale"}
+	node := newFakeNode(
+		answer{err: &nodetypes.Refusal{Status: http.StatusUnauthorized, Message: "invalid runner credential"}},
+		answer{resp: registered("fresh", "")},
+	)
+	r := registrarWith(node, saved, quiet())
+	_, _ = r.Beat(context.Background())
+	if saved.saved() != "" {
+		t.Fatalf("want the refused credential forgotten, got %q", saved.saved())
+	}
+	beat(t, r)
+	if got := node.credentialsUsed(); !equal(got, []string{"stale", "bootstrap"}) || saved.saved() != "fresh" {
+		t.Fatalf("want stale then bootstrap and fresh saved, got %v and %q", got, saved.saved())
+	}
+}
+
+func TestUnregisteringForgetsTheCredential(t *testing.T) {
+	resp := registered("sec", "")
+	resp.HeartbeatInterval = "1ms"
+	node := newFakeNode(answer{resp: resp})
+	ctx, cancel := context.WithCancel(context.Background())
+	node.onHeartbeat = func(int) { cancel() }
+	saved := &memory{}
+	if err := registrarWith(node, saved, quiet()).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if saved.saved() != "" {
+		t.Fatalf("an unregistered runner's credential is useless; got %q saved", saved.saved())
+	}
+}
+
 // fakeNode answers heartbeats from a queue, repeating the last answer, and
 // records what the relay sent.
 type fakeNode struct {
@@ -235,7 +290,35 @@ func registered(secret, channel string) nodetypes.HeartbeatResponse {
 }
 
 func registrar(node service.Node) *service.Registrar {
-	return service.NewRegistrar(relayConfig(), node, service.NewSessions(quiet()), quiet())
+	return registrarWith(node, &memory{}, quiet())
+}
+
+func registrarWith(node service.Node, saved *memory, log *slog.Logger) *service.Registrar {
+	return service.NewRegistrar(relayConfig(), node, service.NewSessions(quiet()), saved, log)
+}
+
+// memory keeps a credential in memory, as the relay's store keeps it in a file.
+type memory struct {
+	mu     sync.Mutex
+	secret string
+}
+
+func (m *memory) Load() (string, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.secret, nil
+}
+
+func (m *memory) Save(secret string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.secret = secret
+	return nil
+}
+
+func (m *memory) saved() string {
+	s, _ := m.Load()
+	return s
 }
 
 func beat(t *testing.T, r *service.Registrar) time.Duration {
