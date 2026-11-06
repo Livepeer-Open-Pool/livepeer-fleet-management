@@ -1,0 +1,25 @@
+# Build output
+/bin/
+dist/
+*.test
+*.out
+coverage.*
+
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Local state: development databases, per-worktree runtime, secrets
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+/dev/.state/
+/secrets/
+.env
+.env.*
+!.env.example
+
+# Editors and operating systems
+.idea/
+.vscode/
+.DS_Store
