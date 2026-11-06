@@ -32,6 +32,7 @@ This file is a map. Read it, then open only what your task needs.
 | How good each area is, and its gaps | `docs/QUALITY_SCORE.md` |
 | `livepeer/node`, the live runner standard | `docs/references/index.md` |
 | Known debt | `docs/exec-plans/tech-debt-tracker.md` |
+| Running the system, and querying its logs, metrics and traces | `dev/README.md` |
 
 ## Layout
 
@@ -44,7 +45,7 @@ This file is a map. Read it, then open only what your task needs.
 | `pool/` | Go module: pool service, redemption reader (layout only so far) |
 | `web/` | pnpm workspace: `@lfm/contracts` now; the four sites *(planned)* |
 | `tools/` | Custom lints, structure tests, docs checks (`ARCHITECTURE.md#enforcement`) |
-| `dev/` | Per-worktree boot of the whole system *(planned)* |
+| `dev/` | `make up`: the whole system for this worktree, with logs, metrics and traces |
 
 ## Rules that always apply
 

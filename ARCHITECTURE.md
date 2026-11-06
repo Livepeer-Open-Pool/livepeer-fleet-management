@@ -70,7 +70,8 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `tools/archlint`, `tools/cmd/archlint` | The layers, logging and filesize analyzers | exists |
 | `tools/docscheck`, `tools/cmd/docscheck` | The knowledge-base checks | exists |
 | `tools/structure` | Module and layout checks, run as tests | exists |
-| `dev/` | Boots the whole system per worktree | planned |
+| `dev/` | Boots the whole system per worktree, with logs, metrics and traces | exists |
+| `tools/devenv`, `tools/fakeapp` | Per-worktree ports and secret; the stand-in app container | exists |
 | `e2e/` | The devnet end-to-end run | planned |
 
 `contracts/`, `fleet/`, `pool/` and `tools/` are separate Go modules in one

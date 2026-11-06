@@ -1,0 +1,114 @@
+# The whole system for one git worktree. dev/up.sh starts it with the project
+# name, ports and secret it keeps in dev/.state/env, so worktrees never clash.
+# Every port listens on 127.0.0.1 only. See dev/README.md.
+name: ${LFM_PROJECT:?run dev/up.sh, which sets the project}
+
+services:
+  # The orchestrator, unchanged, off-chain, taking only dynamic registrations.
+  node:
+    image: ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27
+    command: ["orchestrator", "--config="]
+    environment:
+      LIVEPEER_ORCHESTRATOR_LISTEN: unsafe@0.0.0.0:8935
+      LIVEPEER_ORCHESTRATOR_METRICS_LISTEN: unsafe@0.0.0.0:8936
+      LIVEPEER_ORCHESTRATOR_SERVICE_URL: http://127.0.0.1:${LFM_NODE_PORT}
+      LIVEPEER_ORCHESTRATOR_RUNNER_SERVICE_URL: http://node:8935
+      LIVEPEER_ORCHESTRATOR_BOOTSTRAP_SECRET: ${LFM_BOOTSTRAP_SECRET}
+      # Relays reach the node, and the node reaches relays, on this project's
+      # private network.
+      LIVEPEER_ORCHESTRATOR_RUNNER_GRANTS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+    ports:
+      - 127.0.0.1:${LFM_NODE_PORT}:8935
+      - 127.0.0.1:${LFM_NODE_METRICS_PORT}:8936
+    # Vector captures logs only from when it starts, so it starts first.
+    depends_on:
+      - vector
+
+  # The stand-in for a deployment's app container on a GPU server.
+  fakeapp:
+    build:
+      context: ..
+      dockerfile: dev/fakeapp.Dockerfile
+    image: ${LFM_PROJECT}-fakeapp
+    ports:
+      - 127.0.0.1:${LFM_FAKEAPP_PORT}:9000
+    depends_on:
+      - vector
+
+  # Metrics: scrapes every service in victoria-metrics-scrape.yaml.
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.154.1
+    # latencyOffset: show what was just scraped, so a change can be checked at once.
+    command: ["-promscrape.config=/etc/vm/scrape.yaml", "-retentionPeriod=7d", "-httpListenAddr=:8428", "-search.latencyOffset=1s"]
+    volumes:
+      - ./victoria-metrics-scrape.yaml:/etc/vm/scrape.yaml:ro
+      - metrics:/victoria-metrics-data
+    ports:
+      - 127.0.0.1:${LFM_METRICS_PORT}:8428
+
+  # Logs: every container of this project, shipped by Vector.
+  victorialogs:
+    image: victoriametrics/victoria-logs:v1.53.0
+    command: ["-retentionPeriod=7d", "-httpListenAddr=:9428"]
+    volumes:
+      - logs:/victoria-logs-data
+    ports:
+      - 127.0.0.1:${LFM_LOGS_PORT}:9428
+
+  vector:
+    image: timberio/vector:0.60.0-alpine
+    command: ["--config", "/etc/vector/vector.yaml"]
+    configs:
+      - source: vector
+        target: /etc/vector/vector.yaml
+    # Read-only would restrict nothing on a socket, and rootless Docker refuses it.
+    volumes:
+      - ${LFM_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+    depends_on:
+      - victorialogs
+
+  # Traces: OTLP over HTTP in, Jaeger's query API out.
+  jaeger:
+    image: jaegertracing/jaeger:2.22.0
+    ports:
+      - 127.0.0.1:${LFM_TRACES_PORT}:16686
+      - 127.0.0.1:${LFM_OTLP_PORT}:4318
+
+volumes:
+  metrics: {}
+  logs: {}
+
+configs:
+  # Ships the logs of this worktree's containers, and no one else's, to
+  # VictoriaLogs, keeping each container's name as a stream field. Compose
+  # fills in the project name; Vector does not substitute variables here.
+  vector:
+    content: |
+      sources:
+        containers:
+          type: docker_logs
+          include_labels:
+            - "com.docker.compose.project=${LFM_PROJECT}"
+          exclude_containers:
+            - "${LFM_PROJECT}-vector"
+      transforms:
+        # Our services log JSON: lift its fields onto the record, so they can
+        # be queried (event:request), and use its msg as the message.
+        fields:
+          type: remap
+          inputs: [containers]
+          source: |
+            parsed, err = parse_json(.message)
+            if err == null && is_object(parsed) {
+              . = merge(., object!(parsed))
+              if exists(.msg) { .message = .msg }
+            }
+      sinks:
+        victorialogs:
+          type: http
+          inputs: [fields]
+          uri: "http://victorialogs:9428/insert/jsonline?_stream_fields=container_name&_msg_field=message&_time_field=timestamp"
+          encoding:
+            codec: json
+          framing:
+            method: newline_delimited

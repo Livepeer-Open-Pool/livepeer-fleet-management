@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# Queries this worktree's local stack. Answers are JSON unless noted.
+#
+#   dev/q urls                     every service's local address (text)
+#   dev/q status                   the stack's containers (text)
+#   dev/q node <path>              GET a path on the node, e.g. /discovery
+#   dev/q metrics '<MetricsQL>'    instant query, e.g. 'livepeer_runners'
+#   dev/q logs '<LogsQL>' [limit]  e.g. 'container_name:~"node" _time:5m'
+#   dev/q traces <service>         the service's recent traces
+set -euo pipefail
+. "$(git rev-parse --show-toplevel)/dev/lib.sh"
+local_url() { echo "http://127.0.0.1:$1"; }
+case "${1:-}" in
+  urls)
+    printf '%-14s %s\n' \
+      node "$(local_url "$LFM_NODE_PORT")" \
+      node-metrics "$(local_url "$LFM_NODE_METRICS_PORT")/metrics" \
+      fakeapp "$(local_url "$LFM_FAKEAPP_PORT")" \
+      metrics "$(local_url "$LFM_METRICS_PORT")" \
+      logs "$(local_url "$LFM_LOGS_PORT")" \
+      traces "$(local_url "$LFM_TRACES_PORT")" \
+      otlp-http "$(local_url "$LFM_OTLP_PORT")" ;;
+  status) compose ps ;;
+  node) curl -fsS "$(local_url "$LFM_NODE_PORT")${2:?give a path, such as /discovery}" ;;
+  metrics) curl -fsS --get "$(local_url "$LFM_METRICS_PORT")/api/v1/query" --data-urlencode "query=${2:?give a MetricsQL query}" ;;
+  logs) curl -fsS --get "$(local_url "$LFM_LOGS_PORT")/select/logsql/query" \
+          --data-urlencode "query=${2:?give a LogsQL query}" --data-urlencode "limit=${3:-100}" ;;
+  traces)
+    # Jaeger's v3 API wants a time window: the last hour.
+    since="$(date -u -d '1 hour ago' +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v-1H +%Y-%m-%dT%H:%M:%SZ)"
+    # No -f: when nothing matches, Jaeger answers 404 with a JSON body worth reading.
+    curl -sS --get "$(local_url "$LFM_TRACES_PORT")/api/v3/traces" \
+      --data-urlencode "query.service_name=${2:?give a service name}" \
+      --data-urlencode "query.start_time_min=$since" \
+      --data-urlencode "query.start_time_max=$(date -u +%Y-%m-%dT%H:%M:%SZ)" ;;
+  *) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+esac

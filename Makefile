@@ -2,7 +2,7 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet lint test generate generate-check web-deps web-check docs prime ready
+.PHONY: help check fmt fmt-check vet lint test generate generate-check web-deps web-check docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -48,6 +48,12 @@ web-check: web-deps ## Typecheck and test the web workspace
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .
+
+up: ## Start this worktree's local stack (node, fake app, logs, metrics, traces)
+	@dev/up.sh
+
+down: ## Stop this worktree's local stack and delete its data
+	@dev/down.sh
 
 prime: ## Print the beads workflow contract and project memories
 	@bd prime

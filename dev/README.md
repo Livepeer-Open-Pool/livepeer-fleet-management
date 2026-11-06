@@ -1,0 +1,50 @@
+# The local stack
+
+`make up` starts the whole system for this git worktree; `make down` stops it
+and deletes its data. Each worktree gets its own Compose project, its own block
+of ports and its own runner bootstrap secret, so several worktrees, and several
+agents, can run at once.
+
+## What runs
+
+| Service | Is | Local address (`dev/q urls`) |
+| --- | --- | --- |
+| `node` | `livepeer/node`, pinned, off-chain, taking only dynamic registrations | the node port; metrics on the next one |
+| `fakeapp` | A stand-in app container: `/healthz`, and a JSON echo of every other request with its headers | the fake app port |
+| `victoriametrics` | Metrics, scraping each service in `victoria-metrics-scrape.yaml` every 5 s | the metrics port |
+| `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
+| `jaeger` | Traces: OTLP over HTTP in, query API out | the traces port; OTLP on its own |
+
+Relays, fleet control and the pool join the stack as they are built.
+
+## Commands
+
+```bash
+make up                      # start, or update after a change; prints the addresses
+dev/q urls                   # the addresses again
+dev/q status                 # the containers
+dev/q node /discovery        # GET any path on the node
+dev/q metrics 'up'           # MetricsQL, e.g. 'livepeer_runners' or 'rate(livepeer_http_requests_total[1m])'
+dev/q logs 'container_name:~"node" _time:10m'   # LogsQL; JSON fields too: 'event:request'
+dev/q traces fleet-relay     # the last hour of a service's traces
+make down                    # stop and delete the data
+```
+
+Answers are JSON, for agents to parse.
+
+## How it is kept apart
+
+`tools/cmd/devenv` writes `dev/.state/env` the first time: the project name
+(`lfm-` and 8 hex digits from the worktree's path), a block of 10 free ports
+between 20000 and 24000, and a fresh bootstrap secret. Later runs reuse the
+file, because the stack itself holds those ports. Delete it to choose again.
+Every port listens on 127.0.0.1 only.
+
+## Requirements and known differences
+
+- Docker with Compose 2.23 or later. Rootless Docker works: the scripts take
+  the socket from `DOCKER_HOST`.
+- Vector reads container logs from the Docker socket, so it sees only
+  containers started after it; the other services wait for it.
+- VictoriaMetrics answers with data scraped a second ago (`-search.latencyOffset=1s`),
+  not its default 30.
