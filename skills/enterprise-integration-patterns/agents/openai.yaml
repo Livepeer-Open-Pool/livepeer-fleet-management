@@ -1,0 +1,4 @@
+interface:
+  display_name: "Enterprise Integration Patterns"
+  short_description: "Design and review messaging with the 65 EIP patterns"
+  default_prompt: "Use $enterprise-integration-patterns to design, review, or debug my messaging integration with named patterns, explicit tradeoffs, and a mapping to my platform."

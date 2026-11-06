@@ -1,0 +1,139 @@
+# Architecture
+
+This is the map of the system: its parts, where their code lives, and the rules
+that hold everywhere. The reasoning behind it is in
+[`docs/design-docs/`](docs/design-docs/index.md); start with
+[the Fleet Manager design](docs/design-docs/fleet-manager.md).
+
+## Bird's-eye view
+
+A Livepeer orchestrator running `livepeer/node` reaches the apps it sells
+through URLs it dials. Its GPU servers would normally need public addresses or
+static entries in its configuration. This repository removes both needs, without
+changing the node:
+
+- **GPU servers dial out.** A fleet agent on each server opens one tunnel to a
+  **relay**. Servers open no ports and need no DNS.
+- **Relays are the node's runners.** Each relay registers the deployments of the
+  servers connected to it, at the operator's prices, and is the `runner_url` the
+  node dials. It routes each session to one server and meters what it was worth.
+- **Fleet control** holds what must survive a restart: servers, credentials,
+  deployments, prices, rotation, tests and usage. Operators drive it through the
+  Control API, a CLI and the fleet console.
+- **Open Pool** is optional. It adds applicants, members, terms, trust policy,
+  and payouts: each 7-day window, members are paid a share of what the node
+  redeemed, in proportion to the usage their servers served.
+
+```mermaid
+flowchart LR
+  customer["Customer gateway and signer"] -->|"HTTPS: reserve, pay, requests, media"| node["livepeer/node (unchanged)"]
+  node -->|"requests to runner_url, o2r events"| relay["Relays 1..N"]
+  relay -->|"heartbeat: apps, capacity, prices"| node
+  agent["Fleet agent on a GPU server"] ---|"tunnel opened by the server"| relay
+  agent --> app["App container"]
+  app -->|"callbacks and live-video media, outbound HTTPS"| node
+  relay -->|"usage, reports"| control["Fleet control"]
+  control -->|"config"| relay
+  control -->|"usage feed"| pool["Pool service (pool operators)"]
+  pool -->|"commands"| control
+  reader["Redemption reader"] -->|"read-only"| db[("node payments.sqlite")]
+  reader -->|"pot"| pool
+```
+
+## Parts and their language
+
+| Part | Owns | Relationship |
+| --- | --- | --- |
+| Fleet Manager (`fleet/`) | Servers, credentials, deployments, prices, rotation, sessions in flight, usage | Adapts to `livepeer/node` at the relays; offers the Control API and the usage feed |
+| Pool (`pool/`) | Applicants, members, terms, trust policy, ledger, payouts, public pages | A client of the Control API; reads the node's redemptions through a guarded reader |
+| `livepeer/node` | Registration, sessions, payments, ticket redemption | Upstream and unchanged |
+| Live runner standard | Capabilities, the registration envelope, wire profiles | Relays pass each deployment's envelope through to the node |
+
+Each part keeps its own words. "Runner" is the node's word for whoever registers
+apps, which here is a relay. One app on one server is an **instance**. The full
+glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#language).
+
+## Code map
+
+| Path | What it is | Status |
+| --- | --- | --- |
+| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | planned |
+| `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, usage outbox | planned |
+| `fleet/cmd/fleet-agent` | The agent on each GPU server | planned |
+| `fleet/cmd/fleet` | The operator's CLI | planned |
+| `pool/cmd/pool` | The pool service and its API | planned |
+| `pool/cmd/pool-redemption-reader` | Reads settled tickets from the node's database | planned |
+| `contracts/` | Control API (OpenAPI), usage record and redemption schemas | planned |
+| `web/apps/fleet-console` | The operator's fleet console | planned |
+| `web/apps/{marketing,member,admin}` | Open Pool's sites | planned |
+| `tools/` | Custom lints, structure tests, docs checks | planned |
+| `dev/` | Boots the whole system per worktree | planned |
+| `e2e/` | The devnet end-to-end run | planned |
+
+`fleet/` and `pool/` are separate Go modules, so neither can import the other.
+They share only what `contracts/` defines.
+
+## Invariants
+
+These hold everywhere. Reviews protect them, and lints and tests enforce the
+ones a machine can check.
+
+1. `livepeer/node` is never changed, forked or patched.
+2. Only relays register with the node, with the node's bootstrap credential.
+   Servers never see that credential.
+3. Every price the node sees comes from fleet control.
+4. Servers accept no inbound connections. Every flow rides on a connection the
+   server opened.
+5. A relay forwards to a server only requests for sessions bound to it, and
+   strips payment headers first.
+6. The redemption reader never writes to the node's database, and refuses a
+   schema version it was not tested against.
+7. Every usage record and every redemption has an id, and receiving one twice
+   changes nothing.
+8. Data is parsed at the boundary where it enters, and passed inward only as
+   typed values.
+9. Money is never computed in floating point: wei are integers; USD values are
+   decimal strings or exact rationals.
+
+## Layers
+
+Every domain in `fleet/` and `pool/` is split into the same layers, and code
+depends only forward:
+
+```text
+types → config → store → service → runtime
+            providers ──┘   (logging, auth, telemetry, clock)
+```
+
+- **types**: values and their parsing. No I/O.
+- **config**: the domain's settings, parsed once at start.
+- **store**: persistence for this domain only.
+- **service**: the domain's rules. Talks to the outside only through providers.
+- **runtime**: HTTP handlers, workers and wiring.
+- **providers**: the single entry for cross-cutting concerns.
+
+The web follows the same idea: generated API types and Zod schemas, then
+services, then Gyral components. Enforcement arrives with the lints in
+`lfm-mha.2`.
+
+## Cross-cutting concerns
+
+- **Observability.** Structured logs (`log/slog`, fixed field names), Prometheus
+  metrics, OpenTelemetry traces. Every worktree can boot its own local stack to
+  query them. See [`docs/RELIABILITY.md`](docs/RELIABILITY.md).
+- **Configuration.** Files and environment, parsed and validated at start;
+  secrets only from files. See [`docs/SECURITY.md`](docs/SECURITY.md).
+- **Time.** Domain code takes a clock from providers. Durations use monotonic
+  time; ordering never relies on wall clocks across machines.
+- **Errors.** Typed at the boundary, translated once at the runtime layer, never
+  leaking a dependency's error text to a client.
+
+## External dependencies
+
+| Dependency | Pinned at | Why |
+| --- | --- | --- |
+| `livepeer/node` | `main` commit `d5af6f1`, image `ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27` | The orchestrator. Pinned past v1.0.6 for multi-app registration (`lfm-10z` moves it to a release) |
+| Live runner standard | v0.2.0 (`6eb406e09bc4`) | The envelope relays pass through |
+| Gyral | 0.3.10 | The web framework |
+
+Copies of their documents are in [`docs/references/`](docs/references/index.md).

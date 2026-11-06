@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "gyral": {
+      "type": "http",
+      "url": "https://mcp.gyral.dev/mcp"
+    }
+  }
+}

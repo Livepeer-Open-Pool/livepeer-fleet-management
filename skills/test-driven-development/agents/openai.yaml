@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test-Driven Development"
+  short_description: "Test-first coding, test review and TDD coaching"
+  default_prompt: "Use $test-driven-development to drive this change test-first: show the test list, then work one red-green-refactor cycle at a time, committing at green."

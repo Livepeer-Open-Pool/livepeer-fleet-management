@@ -1,0 +1,4 @@
+0.3.10
+
+The Gyral 0.3.10 skill, from https://github.com/gyraljs/gyral/tree/v0.3.10/skills/gyral
+Written by `npx @gyral/mcp@0.3.10 skill`; its `--check` fails when this folder differs.

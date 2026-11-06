@@ -1,0 +1,268 @@
+# Fleet Manager
+
+Status: accepted (2026-11-06).
+
+How GPU servers that open no ports serve an unchanged `livepeer/node`
+orchestrator, for pool and non-pool operators alike. Companions:
+[media path](media-path.md), [settlement](settlement.md),
+[reliability](../RELIABILITY.md), [security](../SECURITY.md).
+
+## Decisions
+
+| Topic | Decision |
+| --- | --- |
+| `livepeer/node` | Used as released: no fork, no patch, no upstream change. Every integration goes through its HTTP API, its documented runner callbacks, and a read-only view of its payments database. |
+| Registration and prices | Only relays register with the node, using its bootstrap credential. Servers never touch the node's registration endpoint, so every price the node sees is the operator's. |
+| Servers | Open no ports and need no DNS. Each holds one outbound tunnel to one relay. |
+| Media | Option C: the app dials the node directly for callbacks and live-video media; a server whose network blocks that sends the same calls through its tunnel. See [media path](media-path.md). |
+| Scale | Relays are shards from day one, and fleet control is a separate part. Start with one of each per node; add relays and nodes as the fleet grows. Each server serves one node. |
+| Settlement | The pot from each node's `payments.sqlite`; weights from metered usage in USD; 7-day calendar windows. See [settlement](settlement.md). |
+| Tests of servers | Sent by fleet control, through a relay, straight to one server. Paid test sessions through the node, for live-video apps, are a later addition. |
+| What servers run | Containers the catalog describes. Relays forward `reserved` and `released` to apps that need them. |
+| Language | Go for fleet control, relays, the agent, the CLI and the pool. Web in TypeScript with Gyral and Zod. |
+| Operator tools | The Control API, a CLI and the fleet console, all in the first build. The pool's admin site reuses the console's fleet pages. |
+
+## Language
+
+Each part keeps its own words; the same word meaning two things across a
+boundary is where bugs start.
+
+| Term | Means |
+| --- | --- |
+| GPU server | One box, owned by a member or by the operator. |
+| Fleet agent | The process on a server: opens the tunnel, applies the desired state with Docker Compose, reports. |
+| Deployment | A capability served by a pinned container and model revision, with its envelope, mode, test and price. |
+| Instance | One deployment running on one server. The go-livepeer pool called this a runner. |
+| Rotation | Whether an instance takes new sessions. Fleet control enforces it; the pool's trust policy or a non-pool operator decides it. |
+| Relay | A Fleet Manager shard: holds servers' tunnels, registers their deployments with the node, routes sessions, meters usage. To the node, a relay is a runner. |
+| Fleet control | The Fleet Manager's durable state and API, one per region. |
+| Usage record | What one session, or one instance's single-shot requests in one minute, was worth at the agreed price. |
+| Runner | The node's word for whoever registers apps. Here, always a relay. |
+| App (node) | One registration on the node. Here, one deployment and GPU model on one relay. |
+| Capability | What an app does, from the live runner standard's list (`chat`, `video-transcode`, …). The node's `App` field. |
+| Envelope | The live runner standard's registration metadata: contract version, model, wire profiles, `deployment_revision`. |
+| Member, applicant, trust policy, pot, window | Pool words; see [settlement](settlement.md) and the [member journey](../product-specs/member-journey.md). |
+
+## Parts
+
+| Part | Owns | Kind | Relationship |
+| --- | --- | --- | --- |
+| Fleet Manager | Servers, credentials, deployments, prices, which instance runs where, rotation, sessions in flight, usage | Supporting, and a product of its own | Adapts to the node and translates at the relays. Offers the pool a Control API and a usage feed. |
+| Pool | Applicants, members, terms, trust policy, ledger, payouts, public pages | Core | A client of the Fleet Manager. Reads the node's database through a guarded, read-only reader. |
+| `livepeer/node` | Registration, sessions, payments, ticket redemption | External | Upstream; nothing in it changes. |
+| Live runner standard | Capabilities, the envelope, wire profiles | Shared language | Relays pass each deployment's envelope through unchanged, so customer gateways find it. |
+| Customer side | Gateways, signers, the clearinghouse | External | No integration beyond the node's public API. |
+
+## Components
+
+```mermaid
+flowchart LR
+  subgraph sgNode["livepeer/node, unchanged"]
+    nreg["Runner registry"]
+    nproxy["App proxy"]
+    ntrk["Trickle server"]
+    ndb[("payments.sqlite")]
+  end
+  subgraph sgRelay["Relay, one of N"]
+    reg["Registrar"]
+    route["Session router"]
+    ep["Runner endpoint"]
+    tun["Tunnel endpoint"]
+    out["Usage outbox"]
+  end
+  subgraph sgCtl["Fleet control, one per region"]
+    api["Control API"]
+    fleet["Servers, credentials, deployments, prices, rotation"]
+    tests["Test scheduler"]
+    log["Usage log"]
+  end
+  subgraph sgSrv["GPU server"]
+    agent["Fleet agent"]
+    app["App container"]
+  end
+  subgraph sgTools["Operator tools"]
+    console["Fleet console"]
+    cli["Fleet CLI"]
+  end
+  subgraph sgPool["Pool, for pool operators"]
+    people["Members, applications, terms"]
+    policy["Trust policy"]
+    rr["Redemption reader"]
+    ledger["Ledger and payouts"]
+  end
+  reg -->|"heartbeat: apps, capacity, prices"| nreg
+  nreg -->|"o2r: reserved, released"| route
+  nproxy -->|"requests to runner_url"| ep
+  ep -->|"which server?"| route
+  ep -->|"forward"| tun
+  tun ---|"tunnel opened by the server"| agent
+  agent -->|"requests"| app
+  app -->|"callbacks and media"| ntrk
+  route -->|"session start and end"| out
+  out -->|"usage records"| log
+  fleet -->|"config"| reg
+  fleet -->|"credentials, desired state"| tun
+  tests -->|"run a test"| tun
+  api --> fleet
+  api --> tests
+  console --> api
+  cli --> api
+  people -->|"servers for members"| api
+  policy -->|"rotation, tests"| api
+  log -->|"usage feed"| ledger
+  rr -->|"read-only"| ndb
+  rr -->|"pot"| ledger
+```
+
+| Component | Lives in | Owns |
+| --- | --- | --- |
+| Registrar | Relay | The node's view of this relay: one app registration per deployment and GPU model, with capacity summed over the in-rotation instances connected here, at the operator's price. Keeps stable app ids, so discovery URLs survive restarts. |
+| Session router | Relay | Binds each session to one instance and frees the slot when it ends. In memory; rebuilt from the node's session list after a restart. |
+| Runner endpoint | Relay | The `runner_url` the node dials. Finds the session's server, strips payment headers, forwards over the tunnel. |
+| Tunnel endpoint | Relay | Accepts servers' outbound connections (QUIC, with TCP 443 as fallback) and checks each server's credential. |
+| Usage outbox | Relay | Usage records written locally in batches and delivered to fleet control at least once. |
+| Control API | Fleet control | Servers, credentials, deployments, prices, assignments, rotation and tests. |
+| Test scheduler | Fleet control | Asks the relay holding a server to run a deployment's test on it, and records the result. |
+| Usage log | Fleet control | Every usage record, append-only and numbered, read by the pool with a cursor. |
+| Fleet agent | GPU server | Opens the tunnel, applies the signed desired state, reports. Under fallback A, routes the node's hostname through the tunnel. |
+| Fleet console and CLI | Operator tools | The operator's view of servers, deployments, prices, rotation, tests and usage, through the Control API. |
+| Trust policy | Pool | Probation, promotion, suspension, holds and bans, expressed to the Fleet Manager as rotation. |
+| Redemption reader | Pool, on the node's host | Reads settled tickets without writing; refuses unknown schema versions; gives the ledger the pot. |
+
+## Who owns which data
+
+Every fact has one authoritative home; everything else is a copy that can be
+rebuilt from it.
+
+| Data | System of record | Copies |
+| --- | --- | --- |
+| Servers, credentials, deployments, prices, assignments, rotation | Fleet control's database | Each relay caches its config. The node's registrations are derived from it. |
+| Tunnels, and which server holds each session | The relay's memory | None. Lost with the relay, as the sessions are. |
+| Sessions and payments | The node, in memory | Usage records carry what each session was worth. |
+| Usage | Fleet control's usage log, fed from relay outboxes | Pool ledger, member pages. |
+| Settled tickets | The node's `payments.sqlite` | Pool ledger (the pot). |
+| Members, applications, terms | Pool database | None. |
+| Trust state | Pool database | Fleet control's rotation flag. |
+| Batches and payments | Pool database | The transfers on chain. |
+
+A usage record's id is the relay's id with the session id, or the instance with
+the minute for single-shot traffic. A redemption's id is the ticket's signature.
+The pool reads the usage log by number, so no broker is needed until more than
+one service consumes usage.
+
+## The hot path
+
+A customer's request crosses the node, one relay and one tunnel. The relay does
+a map lookup and a stream copy; nothing on that path waits on a disk or another
+service.
+
+- **Binding.** A session is bound when the node reports it `reserved`, or when
+  the first request carrying its id arrives, whichever comes first. The router
+  picks the in-rotation instance with the fewest sessions, ties at random.
+- **Capacity.** The registrar advertises the free slots of in-rotation instances,
+  and heartbeats as soon as that number changes (at most once a second), not on
+  the interval.
+- **Overbooking.** A session for a deployment with no free instance (a server
+  just dropped) gets a 503, and the relay releases it with the node's runner stop
+  callback (`POST /runner/{app_id}/session/{session_id}/stop`), so the customer
+  stops paying.
+- **Metering.** Usage accumulates in memory and reaches the relay's outbox once a
+  second. Single-shot requests are summed per instance per minute.
+- **Grouping.** One registration covers every instance of a deployment with the
+  same GPU model on a relay, since signers filter discovery by GPU name.
+
+## Sequences
+
+### A GPU server joins and goes into rotation
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant G as Fleet agent
+  participant R as Relay
+  participant C as Fleet control
+  participant P as Pool
+  participant N as livepeer/node
+  G->>R: open tunnel with the server's credential (outbound)
+  R->>C: check the credential, fetch the server's desired state
+  C-->>R: server, owner, assigned deployments
+  R-->>G: signed desired state
+  G->>G: docker compose up
+  G->>R: report: containers running, GPUs found
+  R->>C: report
+  C->>R: run the deployment's test on this instance
+  R->>G: test request over the tunnel
+  G-->>R: answer
+  R->>C: test result
+  opt Pool operator
+    C-)P: test result, on the feed
+    P->>C: put the instance in rotation
+  end
+  C->>R: instance in rotation
+  R->>N: heartbeat: capacity raised, at the operator's price
+  N-->>R: app id and o2r channel, the first time
+```
+
+Without a pool, the operator's own rules in fleet control decide rotation.
+
+### A paid live-video session
+
+```mermaid
+sequenceDiagram
+  autonumber
+  participant C as Customer gateway
+  participant N as livepeer/node
+  participant R as Relay
+  participant G as Fleet agent
+  participant A as App container
+  C->>N: GET /discovery
+  N-->>C: the deployment at the relay's app id, at the operator's price
+  C->>N: POST /apps/:id/session with payment
+  N->>N: payment accepted, session active
+  N-)R: o2r: reserved (session id, token)
+  R->>R: bind the session to an instance with a free slot
+  R->>R: usage: session started at the agreed price
+  C->>N: request to the session's app URL
+  N->>R: proxy to runner_url with session headers
+  R->>G: over the tunnel, payment headers removed
+  G->>A: request
+  alt default: the app dials the node
+    A->>N: create channels (session token), outbound HTTPS
+    A->>N: subscribe to input, publish output (trickle)
+  else fallback: through the tunnel
+    A->>G: the same calls, to the node's hostname
+    G->>R: over the tunnel, TLS untouched
+    R->>N: forwarded
+  end
+  C->>N: publish input, read output (trickle)
+  loop every payment interval
+    C->>N: payment
+  end
+  C->>N: stop, or payments lapse
+  N-)R: o2r: released
+  R-)G: session released
+  R->>R: usage: session ended, duration times price, to the outbox
+```
+
+For a paid session the node sends `reserved` only after it accepts the payment,
+so unpaid reservations never become usage. A single-shot request is the same
+exchange compressed: a transient session, one proxied request, then `released`.
+
+The payout sequence is in [settlement](settlement.md#closing-a-window).
+
+## Scaling
+
+Each stage adds capacity without changing the design. Moving on is triggered by
+a measurement from the load tests, not a guess.
+
+| Stage | Shape | Move on when |
+| --- | --- | --- |
+| 1 | One node. Fleet control and one relay in one process, on SQLite. | A relay's CPU, bandwidth or connection count nears its measured limit, or relay upgrades must not drop sessions. |
+| 2 | One node, N relays as separate processes, one fleet control. | The node nears 10,000 concurrent sessions or 512 registrations, or one region outgrows one node. |
+| 3 | Several nodes per region, and more regions. Each node has its own relays and redemption reader; fleet control and the pool stay one per region, fleet control on PostgreSQL once it must survive a host failure. | — |
+
+The node's limits per instance, read at `d5af6f1`: 256 runners, 128 apps per
+runner, 512 apps, 10,000 concurrent sessions, capacity at most 10,000 per app.
+Grouping by deployment and GPU model keeps registrations far below them. With
+media going directly to the node, a relay carries requests and responses only,
+so its limits are connections and request rate, not video bandwidth.

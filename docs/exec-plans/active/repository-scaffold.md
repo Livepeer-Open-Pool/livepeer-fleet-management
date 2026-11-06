@@ -1,0 +1,72 @@
+# Repository scaffold
+
+Epic: `lfm-mha`.
+
+## Purpose
+
+Turn an empty repository into a workspace where agents can build the Fleet
+Manager and Open Pool reliably: the knowledge base they navigate, rules enforced
+by machines rather than memory, contracts shared by Go and the web, a boot of the
+whole system per git worktree, and the first feature proven against the real
+node.
+
+## Context
+
+- The approach follows OpenAI's harness-engineering account: a short
+  `AGENTS.md` as a map, `docs/` as the system of record, plans checked in,
+  architecture enforced by custom lints and structure tests, and an application
+  an agent can boot and observe on its own.
+- The architecture is in [the Fleet Manager design](../../design-docs/fleet-manager.md).
+- Work is tracked in beads; skills are vendored in `skills/`.
+
+## Approach
+
+| Pull request | Bead | Needs |
+| --- | --- | --- |
+| Knowledge base and agent wiring | `lfm-mha.1` | — |
+| Mechanical enforcement and CI | `lfm-mha.2` | `lfm-mha.1` |
+| Contracts and code generation | `lfm-mha.3` | `lfm-mha.2` |
+| Per-worktree boot and local observability | `lfm-mha.4` | `lfm-mha.2` |
+| Relay skeleton under contract tests | `lfm-mha.5` | `lfm-mha.3`, `lfm-mha.4` |
+
+## Decision log
+
+- **2026-11-06. Pin `livepeer/node` at `main` commit `d5af6f1`, not v1.0.6.**
+  The design registers several apps per runner (relay), added upstream by
+  "Multiple app registrations per runner (#44)" after v1.0.6, the latest release.
+  `main` builds publish `ghcr.io/livepeer/node:sha-<commit>`; the image for
+  `d5af6f1` exists for amd64 and arm64. Bead `lfm-10z` moves the pin to the
+  first release that includes #44.
+- **2026-11-06. One copy of each skill, linked for each agent.** Skills live in
+  `skills/`; `.claude/skills` and `.agents/skills` are links to it, so Claude Code
+  and Codex read the same pinned files.
+- **2026-11-06. Beads initialized with `--skip-agents`.** A plain `bd init` writes
+  beads' own short skill over `.agents/skills/beads/SKILL.md`, which would replace
+  the vendored one. The Claude Code and Codex hooks that run `bd prime` were
+  written by hand instead.
+- **2026-11-06. The Gyral skill is written by Gyral's own command**
+  (`npx @gyral/mcp@0.3.10 skill`), which needs the matching `@gyral/core`
+  installed; it ran in a scratch project for now. When the web workspace exists,
+  CI runs the command's `--check` against `skills/gyral`.
+- **2026-11-06. beads' `prepare-commit-msg` hook removed.** It adds an
+  `Executed-By:` agent-identity trailer to every commit, and commits here carry
+  no attribution trailers. `bd hooks install` would restore it, so agents are
+  told not to run it.
+- **2026-11-06. Both agents reach Gyral's hosted MCP server**
+  (`https://mcp.gyral.dev/mcp`): `.mcp.json` for Claude Code, `.codex/config.toml`
+  for Codex.
+
+## Surprises
+
+- **2026-11-06.** The latest `livepeer/node` release predates multi-app
+  registration, its metrics documentation and its third payments migration; the
+  design had been read from `main`. Hence the pin above.
+- **2026-11-06.** `bd doctor` does not support beads' embedded storage mode;
+  checks use `bd prime`, `bd ready` and `bd dep tree` instead.
+- **2026-11-06.** `livepeer orchestrator redemptions` opens the payments
+  database read-write and applies migrations, so the redemption reader must not
+  use it (recorded in [settlement](../../design-docs/settlement.md)).
+
+## Outcome
+
+Written when `lfm-mha` closes.

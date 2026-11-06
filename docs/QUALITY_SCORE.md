@@ -1,0 +1,26 @@
+# Quality score
+
+A grade per area, so gaps are visible and get paid down. Update the row in the
+pull request that changes it.
+
+| Grade | Means |
+| --- | --- |
+| A | Tested at every level that applies, documented, enforced by lints or structure tests, observable |
+| B | Tested and documented; some enforcement or observability missing |
+| C | Works, with gaps in tests or docs that are written down |
+| D | Exists; untested or undocumented |
+| — | Not started |
+
+| Area | Grade | Gaps | Updated |
+| --- | --- | --- | --- |
+| Knowledge base (`AGENTS.md`, `ARCHITECTURE.md`, `docs/`) | C | Nothing checks links, indexes or freshness yet (`lfm-mha.2`) | 2026-11-06 |
+| Enforcement and CI | — | `lfm-mha.2` | 2026-11-06 |
+| Contracts | — | `lfm-mha.3` | 2026-11-06 |
+| Per-worktree boot and observability | — | `lfm-mha.4` | 2026-11-06 |
+| Relay | — | `lfm-mha.5` | 2026-11-06 |
+| Fleet control | — | Roadmap step 4 | 2026-11-06 |
+| Fleet agent and tunnel | — | Roadmap step 2 | 2026-11-06 |
+| Fleet console and CLI | — | Roadmap step 5 | 2026-11-06 |
+| Pool: people, trust policy | — | Roadmap step 7 | 2026-11-06 |
+| Pool: ledger and payouts | — | Roadmap step 6 | 2026-11-06 |
+| Pool sites | — | Roadmap step 7 | 2026-11-06 |
