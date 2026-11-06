@@ -8,8 +8,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
@@ -28,6 +30,7 @@ type Config struct {
 	NodeURL         string             `json:"node_url"`
 	NodeCAFile      string             `json:"node_ca_file"` // certificates to trust the node's public address by; the system's when empty
 	NodeCAs         *x509.CertPool     `json:"-"`
+	NodeTLSAddress  string             `json:"node_tls_address"`           // the node's TLS proxy, host:port: the one place servers' fallback connections go
 	SecretFile      string             `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
 	StateDir        string             `json:"state_dir"`                  // what the relay keeps across restarts
 	Version         string             `json:"version"`
@@ -92,6 +95,8 @@ func (c Config) validate() error {
 		return fmt.Errorf("public_url %q must be an absolute http or https URL the node can reach", c.PublicURL)
 	case !types.AbsoluteHTTP(c.NodeURL):
 		return fmt.Errorf("node_url %q must be an absolute http or https URL", c.NodeURL)
+	case c.NodeTLSAddress != "" && !hostPort(c.NodeTLSAddress):
+		return fmt.Errorf("node_tls_address %q must be the node's TLS proxy as host:port", c.NodeTLSAddress)
 	case !filepath.IsAbs(c.StateDir):
 		return fmt.Errorf("state_dir %q must be an absolute path to a directory only the relay can write", c.StateDir)
 	case len(c.Deployments) == 0:
@@ -155,4 +160,11 @@ func loadTLS(certFile, keyFile string, read func(string) ([]byte, error)) (*tls.
 		return nil, fmt.Errorf("the certificate in tls_cert_file and the key in tls_key_file do not load: %w", err)
 	}
 	return &cert, nil
+}
+
+// hostPort reports whether addr is host:port with a host.
+func hostPort(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	n, perr := strconv.Atoi(port)
+	return err == nil && host != "" && !strings.ContainsAny(host, "/:") && perr == nil && n > 0 && n < 65536
 }

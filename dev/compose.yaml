@@ -11,7 +11,10 @@
 # relay's tunnel endpoint and the servers that dial it; "public" is the
 # internet between servers and the node's public HTTPS address; "server" is a
 # GPU server's own network. The relay is on neither "public" nor "server", so
-# only the agent, over the tunnel it opened, can bring the app work.
+# only the agent, over the tunnel it opened, can bring the app work. A second
+# server, gpu-2, has its own network, "server2", with no route to the node at
+# all: there the node's hostname leads to its agent, which carries it through
+# its tunnel.
 name: ${LFM_PROJECT:?run dev/up.sh, which sets the project}
 
 services:
@@ -132,6 +135,44 @@ services:
       fakeapp: {condition: service_healthy}
       vector: {condition: service_started, required: false}
 
+  # Server gpu-2: its app reaches nothing beyond "server2". Its agent answers
+  # for node-public there, listening on that network alone, and carries what
+  # the app sends to the node through its tunnel, TLS untouched.
+  fakeapp2:
+    build:
+      context: ..
+      dockerfile: dev/fakeapp.Dockerfile
+    command: ["-ca", "/etc/fleet/node-ca.pem"]
+    networks: [server2]
+    configs:
+      - source: node_public_tls_cert
+        target: /etc/fleet/node-ca.pem
+    depends_on:
+      vector: {condition: service_started, required: false}
+
+  agent2:
+    build:
+      context: ..
+      dockerfile: dev/agent.Dockerfile
+    command: ["-config", "/etc/fleet/agent.json"]
+    networks:
+      wan: {}
+      server2:
+        aliases: [node-public]
+    configs:
+      - source: agent2
+        target: /etc/fleet/agent.json
+      - source: relay_tls_cert
+        target: /etc/fleet/relay-ca.pem
+    secrets:
+      - source: server2_credential
+        uid: "65532"
+        mode: 0400
+    depends_on:
+      relay: {condition: service_started}
+      fakeapp2: {condition: service_healthy}
+      vector: {condition: service_started, required: false}
+
   # Server gpu-1's agent again, as on a network that drops UDP: its QUIC
   # address leads nowhere, so it falls back to a WebSocket on TCP. Only the
   # contract test starts it, in place of "agent".
@@ -202,6 +243,7 @@ networks:
   default: {}
   wan: {}
   server: {}
+  server2: {}
   public: {}
 
 volumes:
@@ -215,6 +257,8 @@ secrets:
     environment: LFM_BOOTSTRAP_SECRET
   server_credential:
     environment: LFM_SERVER_CREDENTIAL
+  server2_credential:
+    environment: LFM_SERVER2_CREDENTIAL
   # The relay's self-signed certificate for QUIC; tools/devenv writes both.
   relay_tls_key:
     file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.key
@@ -236,22 +280,37 @@ configs:
         "public_url": "http://relay:7000",
         "node_url": "http://node:8935",
         "node_ca_file": "/etc/fleet/node-ca.pem",
+        "node_tls_address": "node-public:8443",
         "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
         "state_dir": "/var/lib/fleet-relay",
         "deployments": [
           {"id": "echo", "capability": "echo", "mode": "single-shot", "capacity": 4,
            "price_usd": "0.001", "price_unit": "request"},
           {"id": "live", "capability": "live-echo", "mode": "persistent", "capacity": 2,
+           "price_usd": "0.60", "price_unit": "hour"},
+          {"id": "live-far", "capability": "live-echo", "mode": "persistent", "capacity": 2,
            "price_usd": "0.60", "price_unit": "hour"}
         ],
         "servers": [
-          {"id": "gpu-1", "credential_sha256": "${LFM_SERVER_CREDENTIAL_SHA256}", "deployments": ["echo", "live"]}
+          {"id": "gpu-1", "credential_sha256": "${LFM_SERVER_CREDENTIAL_SHA256}", "deployments": ["echo", "live"]},
+          {"id": "gpu-2", "credential_sha256": "${LFM_SERVER2_CREDENTIAL_SHA256}", "deployments": ["live-far"]}
         ]
       }
   relay_tls_cert:
     file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.crt
   node_public_tls_cert:
     file: ${LFM_TLS_DIR:?run dev/up.sh}/node-public-tls.crt
+  agent2:
+    content: |
+      {
+        "server_id": "gpu-2",
+        "relay_url": "ws://relay:7443/tunnel",
+        "relay_quic": "relay:7443",
+        "relay_ca_file": "/etc/fleet/relay-ca.pem",
+        "credential_file": "/run/secrets/server2_credential",
+        "node_fallback_listen": "node-public:8443",
+        "apps": [{"deployment": "live-far", "url": "http://fakeapp2:9000"}]
+      }
   agent-tcp:
     content: |
       {

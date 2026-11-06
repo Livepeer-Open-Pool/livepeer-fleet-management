@@ -5,8 +5,11 @@ package service
 import (
 	"context"
 	"errors"
+	"io"
 	"log/slog"
+	"net"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
@@ -29,6 +32,9 @@ type Agent struct {
 	dialers []Dialer
 	handler http.Handler
 	log     *slog.Logger
+
+	mu      sync.Mutex
+	current tunnel.Session // the tunnel being served, or nil
 }
 
 // Dialer opens a tunnel over one transport.
@@ -41,6 +47,31 @@ type Dialer struct {
 // works, and serves their requests with handler.
 func New(dialers []Dialer, handler http.Handler, log *slog.Logger) *Agent {
 	return &Agent{Sleep: sleep, Now: time.Now, dialers: dialers, handler: handler, log: log}
+}
+
+// nodeTarget is what the relay passes to the node's TLS proxy: a stream that
+// starts with it, on its own line.
+const nodeTarget = "node\n"
+
+// OpenToNode opens a connection to the node's public address through the
+// current tunnel: a stream the relay passes, untouched, to the node's TLS
+// proxy. It fails while no tunnel is open.
+func (a *Agent) OpenToNode(ctx context.Context) (net.Conn, error) {
+	a.mu.Lock()
+	session := a.current
+	a.mu.Unlock()
+	if session == nil {
+		return nil, errors.New("no tunnel to the relay is open")
+	}
+	stream, err := session.Open(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.WriteString(stream, nodeTarget); err != nil {
+		stream.Close()
+		return nil, err
+	}
+	return stream, nil
 }
 
 // dial tries each dialer in order and returns the first tunnel that opens.
@@ -83,6 +114,14 @@ func (a *Agent) Run(ctx context.Context) error {
 
 // serve answers the relay's streams until the tunnel ends or ctx does.
 func (a *Agent) serve(ctx context.Context, session tunnel.Session) {
+	a.mu.Lock()
+	a.current = session
+	a.mu.Unlock()
+	defer func() {
+		a.mu.Lock()
+		a.current = nil
+		a.mu.Unlock()
+	}()
 	server := &http.Server{Handler: a.handler, ReadHeaderTimeout: 10 * time.Second}
 	stop := make(chan struct{})
 	go func() {

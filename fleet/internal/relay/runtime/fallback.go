@@ -50,8 +50,9 @@ func (t Tunnels) passToNode(server types.Server, stream net.Conn) {
 		return
 	}
 	defer node.Close()
+	t.Log.Info("passing a connection through to the node", "event", "node_passthrough", "server_id", server.ID)
 	toNode, fromNode := tunnel.Splice(stream, node)
-	t.Log.Info("passed a connection through to the node", "event", "node_passthrough", "server_id", server.ID,
+	t.Log.Info("a connection to the node ended", "event", "node_passthrough_closed", "server_id", server.ID,
 		"bytes_to_node", toNode, "bytes_from_node", fromNode)
 }
 

@@ -56,7 +56,18 @@ func run(ctx context.Context, path string) error {
 	}
 	log := logging.New(os.Stdout, "fleet-agent").With("server_id", cfg.ServerID)
 	log.Info("starting", "event", "start", "relay_url", cfg.RelayURL, "relay_quic", cfg.RelayQUIC, "apps", len(cfg.Apps))
-	err = service.New(dialers(cfg), runtime.Handler(cfg.Apps, log), log).Run(ctx)
+	agent := service.New(dialers(cfg), runtime.Handler(cfg.Apps, log), log)
+	if cfg.NodeFallbackListen != "" {
+		// This server cannot reach the node's public address: its apps reach
+		// it here, and the agent carries them through the tunnel.
+		l, err := net.Listen("tcp", cfg.NodeFallbackListen)
+		if err != nil {
+			return err
+		}
+		go runtime.ServeNodeFallback(ctx, l, agent.OpenToNode, log)
+		log.Info("carrying the node's hostname through the tunnel", "event", "fallback_start", "listen", cfg.NodeFallbackListen)
+	}
+	err = agent.Run(ctx)
 	log.Info("stopped", "event", "stop")
 	return err
 }

@@ -154,3 +154,19 @@ func TestAnOlderFileGainsAServerCredential(t *testing.T) {
 		t.Fatalf("the gained credential was not kept: %+v, %v", again, err)
 	}
 }
+
+// The local stack has two servers: gpu-1, which reaches the node directly,
+// and gpu-2, which reaches it only through its tunnel. Each has a credential.
+func TestTheSecondServerHasItsOwnCredential(t *testing.T) {
+	env, _ := devenv.Allocate("/work/one", allFree)
+	sum := sha256.Sum256([]byte(env.Server2Credential))
+	if env.Server2Credential == "" || env.Server2Credential == env.ServerCredential || env.Server2CredentialSHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("got %+v", env)
+	}
+	file := filepath.Join(t.TempDir(), "env")
+	_ = os.WriteFile(file, []byte("LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_BOOTSTRAP_SECRET=abc\n"), 0o600)
+	older, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
+	if err != nil || older.Server2Credential == "" {
+		t.Fatalf("an older file should gain the second credential: %+v, %v", older, err)
+	}
+}

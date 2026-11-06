@@ -132,5 +132,5 @@ func serve(addr string, handler http.Handler, failed chan<- error, cancel contex
 }
 
 func tunnelsFor(cfg config.Config, fleet *service.Fleet, log *slog.Logger) runtime.Tunnels {
-	return runtime.Tunnels{Servers: cfg.Servers, Fleet: fleet, Log: log}
+	return runtime.Tunnels{Servers: cfg.Servers, Fleet: fleet, NodeTLS: cfg.NodeTLSAddress, Log: log}
 }
