@@ -1,0 +1,4 @@
+interface:
+  display_name: "Domain-Driven Design"
+  short_description: "Strategic and tactical DDD from Evans and Vernon"
+  default_prompt: "Use $domain-driven-design to start strategic (subdomains, bounded contexts, context map) and then design, review, diagnose, or decide on the domain model, scaled to the problem."

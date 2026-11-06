@@ -1,0 +1,35 @@
+# Security
+
+Who can reach what, and which secret lives where.
+
+## Trust boundaries
+
+| Boundary | Rule |
+| --- | --- |
+| The node's bootstrap credential | Held by relays only, never by a server. |
+| Server to relay | One credential per server, checked when the tunnel opens and stored only as a hash. The agent checks the relay's TLS identity. Revoking a credential disconnects the server at once. |
+| Desired state | Signed by fleet control. The agent checks the signature and its own allowlist before applying anything. |
+| Relay to server | Only requests for sessions bound to that server. Payment headers are removed, so a test looks like paid work. |
+| Fallback media path | The agent forwards only the node's hostname, and the relay forwards only to the node's TLS proxy. Neither is an open proxy. |
+| Pool to fleet control | An authenticated API on the private network. |
+| Fleet console and CLI | Reach only the Control API, after the operator signs in; the CLI uses an API token. |
+| Redemption reader | Read-only, on the node's host, as the node's user. |
+| The member's machine | The agent holds the Docker socket, which is effectively root on that machine. The pool's terms say so. |
+| Customer data | A member's server sees the inputs and outputs of the sessions it serves. Tests, trust policy and bans are the defenses; nothing here prevents a member from reading what it serves. |
+
+## Secrets
+
+- Read from files, never from command-line flags, and never written to logs.
+- Never committed. `.gitignore` excludes `secrets/` and `.env` files.
+- Credentials and session tokens are stored as hashes where the system only needs
+  to check them.
+
+## Web
+
+Every site sends a Content-Security-Policy. Tokens are bearer tokens in browser
+storage, so script injection is the main risk; no page renders HTML from data.
+
+## Reporting a vulnerability
+
+Tell the maintainers privately through the repository's security advisories.
+Do not open a public issue.

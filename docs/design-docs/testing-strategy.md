@@ -1,0 +1,40 @@
+# Testing strategy
+
+Status: accepted (2026-11-06).
+
+Every behavior starts as a failing test (`skills/test-driven-development`).
+Because `livepeer/node` is not ours, the tests that pin its behavior matter
+most: they run against a released node image and are rerun before every
+upgrade.
+
+## Levels
+
+| Level | Covers | Runs |
+| --- | --- | --- |
+| Unit | Session binding and tie-breaks, capacity grouping, usage values and per-minute sums, calendar windows, the payout rule, deduplication by id, parsing at every boundary | Every PR |
+| Contract with the node | A relay against the pinned node image, off-chain: registration with several apps, o2r events, the headers on proxied requests, the runner stop callback, capacity changes, restart with stable app ids | Every PR, and before moving the pin |
+| Contract with its database | The redemption reader against a database created by the pinned node's own migrations, with tickets in every redemption phase; refusal on an unknown migration | Every PR, and before moving the pin |
+| Contract between our parts | Generated Go and Zod types against example documents in `contracts/` | Every PR |
+| Faults | Every usage record delivered twice; a relay killed mid-session; a server dropped; the node restarted; `reserved` arriving after the first request | Every PR |
+| End to end | A devnet, a paid node, the agent's real image, a customer paying through a signer, a window closing and the member's address receiving exactly the payout | Nightly |
+| Load | Requests per second and concurrent streams through one relay; QUIC against TCP 443 under packet loss; media through a relay against direct | On demand; sets the scaling triggers |
+| Web | Gyral components without a DOM; pages in a browser; the public site's prerendered HTML through the HTML validator | Every PR |
+
+## Rules
+
+- **Test lists first.** A bead's work starts from a written list of behaviors.
+- **Real dependencies at the edges.** Contract tests use the real node image and
+  real SQLite files, never a hand-written imitation of the node.
+- **Fakes we own carry a contract test.** A fake relay, node or clock used in
+  unit tests is checked against the real one by a contract test.
+- **No sleeping for time.** Clocks are injected; tests advance them.
+- **Every bug gets a regression test** that fails on the defective code.
+- **Money is exact in tests too:** amounts compared as integers or exact
+  decimals, never floats.
+
+## What the old pool's tests become
+
+The go-livepeer pool's Go tests port with the code they cover
+([carry-over](carry-over.md)). Its web end-to-end tests become the acceptance
+specs for the Gyral sites: each spec is rewritten against the new apps, not
+copied.

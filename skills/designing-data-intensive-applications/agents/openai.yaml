@@ -1,0 +1,4 @@
+interface:
+  display_name: "Designing Data-Intensive Applications"
+  short_description: "Data-system design, review and diagnosis"
+  default_prompt: "Use $designing-data-intensive-applications to design, review, diagnose or compare data-system choices (replication, partitioning, transactions, consensus, storage, streams) with explicit tradeoffs."

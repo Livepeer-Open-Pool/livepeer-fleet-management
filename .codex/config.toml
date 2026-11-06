@@ -1,0 +1,7 @@
+# Project settings for Codex. Hooks run `bd prime`; see .codex/hooks.json.
+[features]
+hooks = true
+
+# Gyral's documentation, examples and API, for all web work.
+[mcp_servers.gyral]
+url = "https://mcp.gyral.dev/mcp"
