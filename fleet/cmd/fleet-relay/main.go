@@ -57,10 +57,7 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	fleet := service.NewFleet(cfg.Deployments, cfg.Servers)
-	handler, err := runtime.Handler(cfg.Deployments, fleet, log)
-	if err != nil {
-		return err
-	}
+	handler := runtime.Handler(cfg.Deployments, fleet, log)
 
 	// Listen before registering: the node may send work as soon as it accepts
 	// the first heartbeat, and servers should be connected by then.

@@ -82,7 +82,7 @@ func (c Config) validate() error {
 		if _, dup := served[d.ID]; dup {
 			return fmt.Errorf("deployment id %s is used twice", d.ID)
 		}
-		served[d.ID] = d.AppURL != ""
+		served[d.ID] = false
 	}
 	if len(c.Servers) > 0 && c.TunnelListen == "" {
 		return errors.New("tunnel_listen is empty; servers need an address to dial, such as :7443")
@@ -108,7 +108,7 @@ func (c Config) validate() error {
 	}
 	for _, d := range c.Deployments {
 		if !served[d.ID] {
-			return fmt.Errorf("deployment %s has no app_url and no server serves it", d.ID)
+			return fmt.Errorf("no server serves deployment %s; list it in a server's deployments", d.ID)
 		}
 	}
 	return nil

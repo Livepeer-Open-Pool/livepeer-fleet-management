@@ -11,13 +11,17 @@ import (
 const valid = `{
   "relay_id": "relay-1",
   "listen": ":7000",
+  "tunnel_listen": ":7443",
   "public_url": "http://relay:7000",
   "node_url": "http://node:8935",
   "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
   "state_dir": "/var/lib/fleet-relay",
   "deployments": [
     {"id": "echo", "capability": "chat", "mode": "single-shot", "capacity": 2,
-     "price_usd": "0.002", "price_unit": "request", "app_url": "http://fakeapp:9000"}
+     "price_usd": "0.002", "price_unit": "request"}
+  ],
+  "servers": [
+    {"id": "gpu-1", "credential_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "deployments": ["echo"]}
   ]
 }`
 
@@ -60,12 +64,12 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		{"bad relay id", `"relay-1"`, `"relay 1"`, "relay_id", secretFile},
 		{"relative public URL", `"http://relay:7000"`, `"relay:7000"`, "public_url", secretFile},
 		{"no deployments", valid, `{"relay_id": "relay-1", "listen": ":7000", "public_url": "http://relay:7000", "node_url": "http://node:8935",
-			"node_bootstrap_secret_file": "/run/secrets/node_bootstrap", "state_dir": "/var/lib/fleet-relay", "deployments": []}`, "at least one deployment", secretFile},
+			"node_bootstrap_secret_file": "/run/secrets/node_bootstrap", "state_dir": "/var/lib/fleet-relay", "deployments": [], "servers": []}`, "at least one deployment", secretFile},
 		{"zero capacity", `"capacity": 2`, `"capacity": 0`, "capacity", secretFile},
 		{"unknown price unit", `"price_unit": "request"`, `"price_unit": "minute"`, "price_unit", secretFile},
 		{"float-looking price", `"price_usd": "0.002"`, `"price_usd": "2e-3"`, "price_usd", secretFile},
 		{"unknown mode", `"mode": "single-shot"`, `"mode": "batch"`, "mode", secretFile},
-		{"relative app URL", `"app_url": "http://fakeapp:9000"`, `"app_url": "fakeapp:9000"`, "app_url", secretFile},
+		{"an app the relay reaches directly", `"price_unit": "request"}`, `"price_unit": "request", "app_url": "http://fakeapp:9000"}`, "app_url", secretFile},
 		{"unknown field", `"relay_id"`, `"relay_name": "x", "relay_id"`, "relay_name", secretFile},
 	}
 	for _, c := range cases {
@@ -82,27 +86,8 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 	}
 }
 
-// withServers is the valid config with its deployment served by servers
-// through tunnels instead of a direct app.
-const withServers = `{
-  "relay_id": "relay-1",
-  "listen": ":7000",
-  "tunnel_listen": ":7443",
-  "public_url": "http://relay:7000",
-  "node_url": "http://node:8935",
-  "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
-  "state_dir": "/var/lib/fleet-relay",
-  "deployments": [
-    {"id": "echo", "capability": "chat", "mode": "single-shot", "capacity": 2,
-     "price_usd": "0.002", "price_unit": "request"}
-  ],
-  "servers": [
-    {"id": "gpu-1", "credential_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "deployments": ["echo"]}
-  ]
-}`
-
 func TestServersServeDeploymentsThroughTunnels(t *testing.T) {
-	cfg, err := config.Parse([]byte(withServers), secretFile)
+	cfg, err := config.Parse([]byte(valid), secretFile)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -126,8 +111,8 @@ func TestRefusesServersThatCannotServe(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			input := strings.Replace(withServers, c.from, c.to, 1)
-			if input == withServers {
+			input := strings.Replace(valid, c.from, c.to, 1)
+			if input == valid {
 				t.Fatalf("the case changed nothing; fix its from text")
 			}
 			_, err := config.Parse([]byte(input), secretFile)
@@ -138,8 +123,8 @@ func TestRefusesServersThatCannotServe(t *testing.T) {
 	}
 }
 
-func TestADeploymentNeedsAnAppOrAServer(t *testing.T) {
-	input := strings.Replace(withServers, `"price_unit": "request"}`, `"price_unit": "request"},
+func TestADeploymentNeedsAServer(t *testing.T) {
+	input := strings.Replace(valid, `"price_unit": "request"}`, `"price_unit": "request"},
     {"id": "orphan", "capability": "chat", "mode": "single-shot", "capacity": 1, "price_usd": "0.01", "price_unit": "request"}`, 1)
 	_, err := config.Parse([]byte(input), secretFile)
 	if err == nil || !strings.Contains(err.Error(), "orphan") {

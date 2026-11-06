@@ -59,12 +59,9 @@ func NewRegistrar(cfg config.Config, node Node, fleet *Fleet, sessions *Sessions
 func Snapshot(cfg config.Config, fleet *Fleet) nodetypes.HeartbeatRequest {
 	apps := make([]nodetypes.App, 0, len(cfg.Deployments))
 	for _, d := range cfg.Deployments {
-		capacity, status := d.Capacity, "ready"
-		if d.AppURL == "" {
-			capacity = min(fleet.Capacity(d.ID), maxCapacity)
-			if capacity == 0 {
-				capacity, status = 1, "unavailable" // the node takes no less than 1
-			}
+		capacity, status := min(fleet.Capacity(d.ID), maxCapacity), "ready"
+		if capacity == 0 {
+			capacity, status = 1, "unavailable" // the node takes no less than 1
 		}
 		apps = append(apps, nodetypes.App{
 			ID:         d.AppID(cfg.RelayID),

@@ -10,18 +10,25 @@ agents, can run at once.
 | Service | Is | Local address (`dev/q urls`) |
 | --- | --- | --- |
 | `node` | `livepeer/node`, pinned, off-chain, taking only dynamic registrations | the node port; metrics on the next one |
-| `fakeapp` | A stand-in app container: `/healthz`, and a JSON echo of every other request with its headers | the fake app port |
-| `relay` | A relay (`fleet/cmd/fleet-relay`, configured by `relay.json`) registering the fake app as `relay-1-echo`; `curl <node>/apps/relay-1-echo/app/hello` reaches it through the node. Its runner credential survives restarts in the `relay-state` volume | the relay port |
+| `relay` | A relay (`fleet/cmd/fleet-relay`) offering deployment `echo` as app `relay-1-echo`, served by server `gpu-1`. Its runner credential survives restarts in the `relay-state` volume | the relay port; tunnels on 7443 inside the project |
+| `agent` | Server `gpu-1`'s fleet agent (`fleet/cmd/fleet-agent`): dials the relay and passes its requests to the fake app. It listens on no port | — |
+| `fakeapp` | A stand-in app container on the server's own network: `/healthz`, and a JSON echo of every other request with its headers. `curl <node>/apps/relay-1-echo/app/hello` reaches it through node, relay and tunnel | the fake app port, for poking it by hand |
 | `victoriametrics` | Metrics, scraping each service in `victoria-metrics-scrape.yaml` every 5 s | the metrics port |
 | `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
 | `jaeger` | Traces: OTLP over HTTP in, query API out | the traces port; OTLP on its own |
 
-Fleet control, fleet agents and the pool join the stack as they are built.
+Fleet control and the pool join the stack as they are built.
+
+Three networks stand for where each part runs. `default` is the node's
+private network, which the relay shares; `wan` is the internet between the
+relay's tunnel endpoint and the agents that dial it; `server` is a GPU
+server's own network. The fake app is on `server` alone, so the relay cannot
+reach it except through the agent's tunnel.
 
 Logs, metrics and traces are the Compose profile `observability`, which the dev
 scripts always turn on. The contract tests (`make contract`) start only the
-node, the fake app and the relay, as a project of their own on free ports, and
-remove it afterwards.
+node, the relay, the agent and the fake app, as a project of their own on free
+ports, and remove it afterwards.
 
 ## Commands
 
@@ -43,11 +50,12 @@ Answers are JSON, for agents to parse.
 
 `tools/cmd/devenv` writes `dev/.state/env` the first time: the project name
 (`lfm-` and 8 hex digits from the worktree's path), a block of 10 free ports
-between 20000 and 24000, and a fresh bootstrap secret. Later runs reuse the
+between 20000 and 24000, a fresh bootstrap secret, and a credential for the
+agent with its SHA-256, which is all the relay is given. Later runs reuse the
 file, because the stack itself holds those ports. Delete it to choose again.
 A file written before a service existed gains that service's port from its
-own block. The relay reads the bootstrap secret from a Compose secret file,
-never from its environment.
+own block, and a credential it lacked. The relay and the agent read their
+secrets from Compose secret files, never from their environment.
 Every port listens on 127.0.0.1 only.
 
 ## Requirements and known differences

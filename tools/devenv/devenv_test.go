@@ -1,6 +1,8 @@
 package devenv_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -119,5 +121,36 @@ func TestAnOlderFileGainsNewPortsFromItsOwnBlock(t *testing.T) {
 	data, _ := os.ReadFile(file)
 	if !strings.Contains(string(data), "LFM_RELAY_PORT=23657\n") {
 		t.Errorf("the file should now name the relay's port:\n%s", data)
+	}
+}
+
+func TestAWorktreeHasAServerCredentialAndItsHash(t *testing.T) {
+	env, _ := devenv.Allocate("/work/one", allFree)
+	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(env.ServerCredential) {
+		t.Fatalf("credential %q is not 32 bytes of hex", env.ServerCredential)
+	}
+	sum := sha256.Sum256([]byte(env.ServerCredential))
+	if env.ServerCredentialSHA256 != hex.EncodeToString(sum[:]) {
+		t.Fatalf("hash %q is not the credential's SHA-256", env.ServerCredentialSHA256)
+	}
+}
+
+func TestAnOlderFileGainsAServerCredential(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "env")
+	older := "LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_BOOTSTRAP_SECRET=abc\n"
+	if err := os.WriteFile(file, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte(env.ServerCredential))
+	if env.ServerCredential == "" || env.ServerCredentialSHA256 != hex.EncodeToString(sum[:]) || env.BootstrapSecret != "abc" {
+		t.Fatalf("got %+v", env)
+	}
+	again, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
+	if err != nil || again != env {
+		t.Fatalf("the gained credential was not kept: %+v, %v", again, err)
 	}
 }

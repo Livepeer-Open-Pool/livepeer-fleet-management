@@ -38,14 +38,3 @@ func TestACredentialIsKnownByItsHash(t *testing.T) {
 		t.Error("another credential was accepted")
 	}
 }
-
-func TestADeploymentServedByServersNeedsNoAppURL(t *testing.T) {
-	d := types.Deployment{ID: "echo", Capability: "chat", Mode: types.SingleShot, Capacity: 1, PriceUSD: "0.01", PriceUnit: types.PerRequest}
-	if err := d.Validate(); err != nil {
-		t.Fatalf("a deployment without app_url was refused: %v", err)
-	}
-	d.AppURL = "fakeapp:9000"
-	if err := d.Validate(); err == nil || !strings.Contains(err.Error(), "app_url") {
-		t.Fatalf("a relative app_url was accepted: %v", err)
-	}
-}

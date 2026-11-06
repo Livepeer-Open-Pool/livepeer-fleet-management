@@ -37,6 +37,10 @@ type Env struct {
 	OTLPPort        int
 	RelayPort       int
 	BootstrapSecret string
+	// ServerCredential is the local fleet agent's credential; the relay is
+	// given only its hash.
+	ServerCredential       string
+	ServerCredentialSHA256 string
 }
 
 // Ports lists every port the worktree uses.
@@ -55,14 +59,19 @@ func (e Env) Ports() []int {
 // chosen by that path, in which free reports every port free.
 func Allocate(root string, free func(port int) bool) (Env, error) {
 	sum := sha256.Sum256([]byte(filepath.Clean(root)))
-	secret := make([]byte, 32)
-	if _, err := rand.Read(secret); err != nil {
+	secret, err := randomHex()
+	if err != nil {
+		return Env{}, err
+	}
+	credential, err := randomHex()
+	if err != nil {
 		return Env{}, err
 	}
 	start := int(binary.BigEndian.Uint32(sum[4:8]) % Slots)
 	for i := 0; i < Slots; i++ {
 		base := FirstPort + ((start+i)%Slots)*BlockSize
-		env := Env{Project: "lfm-" + hex.EncodeToString(sum[:4]), BootstrapSecret: hex.EncodeToString(secret)}
+		env := Env{Project: "lfm-" + hex.EncodeToString(sum[:4]), BootstrapSecret: secret, ServerCredential: credential}
+		env.ServerCredentialSHA256 = hashOf(credential)
 		for _, f := range fields(&env) {
 			if f.port != nil {
 				*f.port = base + f.offset
@@ -120,10 +129,12 @@ func LoadOrAllocate(file, root string, free func(port int) bool) (Env, error) {
 // field is one env file key and its place in Env. A port's offset is its
 // place within the worktree's block, which starts at the node's port.
 type field struct {
-	key    string
-	text   *string
-	port   *int
-	offset int
+	key     string
+	text    *string
+	port    *int
+	offset  int
+	fresh   bool // a secret an older file may lack: generated when missing
+	derived bool // computed from other fields, written for Compose to read
 }
 
 // fields lists every key. Add a port at the end with the next offset, so a
@@ -140,7 +151,22 @@ func fields(e *Env) []field {
 		{key: "LFM_OTLP_PORT", port: &e.OTLPPort, offset: 6},
 		{key: "LFM_RELAY_PORT", port: &e.RelayPort, offset: 7},
 		{key: "LFM_BOOTSTRAP_SECRET", text: &e.BootstrapSecret},
+		{key: "LFM_SERVER_CREDENTIAL", text: &e.ServerCredential, fresh: true},
+		{key: "LFM_SERVER_CREDENTIAL_SHA256", text: &e.ServerCredentialSHA256, derived: true},
 	}
+}
+
+func randomHex() (string, error) {
+	b := make([]byte, 32)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+func hashOf(credential string) string {
+	sum := sha256.Sum256([]byte(credential))
+	return hex.EncodeToString(sum[:])
 }
 
 func format(env Env) string {
@@ -171,6 +197,12 @@ func parse(file string, data []byte) (env Env, gained bool, err error) {
 	for _, f := range fields(&env) {
 		value, ok := values[f.key]
 		switch {
+		case f.derived:
+		case !ok && f.fresh:
+			if *f.text, err = randomHex(); err != nil {
+				return Env{}, false, err
+			}
+			gained = true
 		case !ok && f.port != nil && f.offset > 0:
 			missing = append(missing, f)
 		case !ok:
@@ -188,5 +220,6 @@ func parse(file string, data []byte) (env Env, gained bool, err error) {
 	for _, f := range missing {
 		*f.port = env.NodePort + f.offset
 	}
-	return env, len(missing) > 0, nil
+	env.ServerCredentialSHA256 = hashOf(env.ServerCredential)
+	return env, gained || len(missing) > 0, nil
 }
