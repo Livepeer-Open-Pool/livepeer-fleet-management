@@ -48,9 +48,25 @@ releases its sessions.
   `POST /v1/live/start` it creates an `out` channel with the runner callback,
   at the control URL the node sent, and publishes a segment to it.
 
+- **2026-11-06. The fallback is a stream the agent opens** (`lfm-6nx.2`): its
+  first line is `node`, and the relay passes the rest, untouched, to
+  `node_tls_address`, the node's TLS proxy. Any other first line, or a relay
+  with no node address, closes the stream without dialing. The relay reads that
+  line a byte at a time, so the TLS handshake after it stays in the stream.
+- **2026-11-06. The agent's fallback listener is on the server's own network
+  only** (`node_fallback_listen`). In the local stack it listens at
+  `node-public:8443`, which resolves, inside the agent's container, to its own
+  address on the server's network, where it answers for the node's hostname.
+  On a real server the agent will point the app's containers at it when it
+  starts them (roadmap step 4).
+
 ## Surprises
 
-None yet.
+- **2026-11-06.** Discovery lists a persistent app as
+  `/apps/<id>/session`, not `/apps/<id>/app`.
+- **2026-11-06.** An app keeps its TLS connection to the node open, so the
+  relay logs a passthrough when it opens (`node_passthrough`) as well as when it
+  closes.
 
 ## Outcome
 

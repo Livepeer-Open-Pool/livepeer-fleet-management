@@ -41,6 +41,10 @@ type Env struct {
 	// given only its hash.
 	ServerCredential       string
 	ServerCredentialSHA256 string
+	// Server2Credential is the second local server's, which reaches the node
+	// only through its tunnel.
+	Server2Credential       string
+	Server2CredentialSHA256 string
 }
 
 // Ports lists every port the worktree uses.
@@ -67,11 +71,16 @@ func Allocate(root string, free func(port int) bool) (Env, error) {
 	if err != nil {
 		return Env{}, err
 	}
+	credential2, err := randomHex()
+	if err != nil {
+		return Env{}, err
+	}
 	start := int(binary.BigEndian.Uint32(sum[4:8]) % Slots)
 	for i := 0; i < Slots; i++ {
 		base := FirstPort + ((start+i)%Slots)*BlockSize
-		env := Env{Project: "lfm-" + hex.EncodeToString(sum[:4]), BootstrapSecret: secret, ServerCredential: credential}
-		env.ServerCredentialSHA256 = hashOf(credential)
+		env := Env{Project: "lfm-" + hex.EncodeToString(sum[:4]), BootstrapSecret: secret,
+			ServerCredential: credential, Server2Credential: credential2}
+		env.ServerCredentialSHA256, env.Server2CredentialSHA256 = hashOf(credential), hashOf(credential2)
 		for _, f := range fields(&env) {
 			if f.port != nil {
 				*f.port = base + f.offset
@@ -153,6 +162,8 @@ func fields(e *Env) []field {
 		{key: "LFM_BOOTSTRAP_SECRET", text: &e.BootstrapSecret},
 		{key: "LFM_SERVER_CREDENTIAL", text: &e.ServerCredential, fresh: true},
 		{key: "LFM_SERVER_CREDENTIAL_SHA256", text: &e.ServerCredentialSHA256, derived: true},
+		{key: "LFM_SERVER2_CREDENTIAL", text: &e.Server2Credential, fresh: true},
+		{key: "LFM_SERVER2_CREDENTIAL_SHA256", text: &e.Server2CredentialSHA256, derived: true},
 	}
 }
 
@@ -221,5 +232,6 @@ func parse(file string, data []byte) (env Env, gained bool, err error) {
 		*f.port = env.NodePort + f.offset
 	}
 	env.ServerCredentialSHA256 = hashOf(env.ServerCredential)
+	env.Server2CredentialSHA256 = hashOf(env.Server2Credential)
 	return env, gained || len(missing) > 0, nil
 }

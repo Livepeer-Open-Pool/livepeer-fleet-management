@@ -18,14 +18,15 @@ import (
 // Config is a fleet agent's settings. Until fleet control sends desired state
 // (roadmap step 4), the config names the apps the agent serves.
 type Config struct {
-	ServerID       string         `json:"server_id"`       // for its logs; the relay knows the server by its credential
-	RelayURL       string         `json:"relay_url"`       // the relay's tunnel endpoint, ws:// or wss://
-	CredentialFile string         `json:"credential_file"` // holds the server's credential
-	RelayQUIC      string         `json:"relay_quic"`      // the relay's QUIC address, host:port; tried before relay_url
-	RelayCAFile    string         `json:"relay_ca_file"`   // certificates to trust the relay by; the system's when empty
-	RelayCAs       *x509.CertPool `json:"-"`
-	Apps           []types.App    `json:"apps"`
-	Credential     string         `json:"-"` // read from CredentialFile; never in the config itself
+	ServerID           string         `json:"server_id"`            // for its logs; the relay knows the server by its credential
+	RelayURL           string         `json:"relay_url"`            // the relay's tunnel endpoint, ws:// or wss://
+	CredentialFile     string         `json:"credential_file"`      // holds the server's credential
+	RelayQUIC          string         `json:"relay_quic"`           // the relay's QUIC address, host:port; tried before relay_url
+	RelayCAFile        string         `json:"relay_ca_file"`        // certificates to trust the relay by; the system's when empty
+	NodeFallbackListen string         `json:"node_fallback_listen"` // where, on the server's own network, the node's hostname leads when it cannot reach the node
+	RelayCAs           *x509.CertPool `json:"-"`
+	Apps               []types.App    `json:"apps"`
+	Credential         string         `json:"-"` // read from CredentialFile; never in the config itself
 }
 
 // Parse reads an agent's JSON config, and its credential from the file the
@@ -71,6 +72,8 @@ func (c Config) validate() error {
 		return errors.New("give at least one app")
 	case c.RelayQUIC != "" && !hostPort(c.RelayQUIC):
 		return fmt.Errorf("relay_quic %q must be the relay's QUIC address as host:port", c.RelayQUIC)
+	case c.NodeFallbackListen != "" && !listenAddr(c.NodeFallbackListen):
+		return fmt.Errorf("node_fallback_listen %q must be an address to listen on, such as :8443", c.NodeFallbackListen)
 	}
 	seen := map[string]bool{}
 	for _, a := range c.Apps {
@@ -89,4 +92,11 @@ func hostPort(addr string) bool {
 	host, port, err := net.SplitHostPort(addr)
 	n, perr := strconv.Atoi(port)
 	return err == nil && host != "" && !strings.ContainsAny(host, "/:") && perr == nil && n > 0 && n < 65536
+}
+
+// listenAddr reports whether addr is [host]:port.
+func listenAddr(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	n, perr := strconv.Atoi(port)
+	return err == nil && !strings.ContainsAny(host, "/") && perr == nil && n > 0 && n < 65536
 }

@@ -235,3 +235,37 @@ func get(t *testing.T, s tunnel.Session, path string) string {
 }
 
 func quiet() *slog.Logger { return slog.New(slog.NewJSONHandler(io.Discard, nil)) }
+
+func TestTheNodeIsReachedThroughTheCurrentTunnel(t *testing.T) {
+	url, tunnels := relay(t)
+	a := service.New(websocket(func(ctx context.Context) (tunnel.Session, error) {
+		return tunnel.Dial(ctx, url, nil, tunnel.Options{})
+	}), http.NotFoundHandler(), quiet())
+	if _, err := a.OpenToNode(context.Background()); err == nil {
+		t.Fatal("with no tunnel open, the node cannot be reached")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = a.Run(ctx) }()
+	relaySide := next(t, tunnels)
+
+	var stream net.Conn
+	deadline := time.Now().Add(3 * time.Second)
+	for stream == nil {
+		stream, _ = a.OpenToNode(ctx) // once the agent is serving its tunnel
+		if time.Now().After(deadline) {
+			t.Fatal("the agent never offered its tunnel")
+		}
+	}
+	_, _ = io.WriteString(stream, "client hello")
+	got, err := relaySide.Accept()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = got.SetDeadline(time.Now().Add(3 * time.Second))
+	want := "node\nclient hello"
+	buf := make([]byte, len(want))
+	if _, err := io.ReadFull(got, buf); err != nil || string(buf) != want {
+		t.Fatalf("the relay got %q, %v; want %q", buf, err, want)
+	}
+}

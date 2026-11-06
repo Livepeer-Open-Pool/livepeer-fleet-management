@@ -91,3 +91,15 @@ func TestARelayCAFileMustHoldACertificate(t *testing.T) {
 		t.Errorf("a file with no certificate: want an error mentioning relay_ca_file, got %v", err)
 	}
 }
+
+func TestTheNodeFallbackListensOnTheServersOwnNetwork(t *testing.T) {
+	input := strings.Replace(valid, `"credential_file"`, `"node_fallback_listen": ":8443", "credential_file"`, 1)
+	cfg, err := config.Parse([]byte(input), read)
+	if err != nil || cfg.NodeFallbackListen != ":8443" {
+		t.Fatalf("got %+v, %v", cfg, err)
+	}
+	bad := strings.Replace(valid, `"credential_file"`, `"node_fallback_listen": "8443", "credential_file"`, 1)
+	if _, err := config.Parse([]byte(bad), read); err == nil || !strings.Contains(err.Error(), "node_fallback_listen") {
+		t.Fatalf("want an error mentioning node_fallback_listen, got %v", err)
+	}
+}

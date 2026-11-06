@@ -217,3 +217,15 @@ func TestTheRelayMayTrustTheNodesPublicAddressByAGivenCertificate(t *testing.T) 
 		t.Errorf("a file with no certificate: want an error mentioning node_ca_file, got %v", err)
 	}
 }
+
+func TestTheFallbackReachesOnlyTheNodesTLSProxy(t *testing.T) {
+	input := strings.Replace(valid, `"node_url": "http://node:8935",`, `"node_url": "http://node:8935", "node_tls_address": "node-public:8443",`, 1)
+	cfg, err := config.Parse([]byte(input), secretFile)
+	if err != nil || cfg.NodeTLSAddress != "node-public:8443" {
+		t.Fatalf("got %+v, %v", cfg, err)
+	}
+	bad := strings.Replace(valid, `"node_url": "http://node:8935",`, `"node_url": "http://node:8935", "node_tls_address": "https://node-public:8443",`, 1)
+	if _, err := config.Parse([]byte(bad), secretFile); err == nil || !strings.Contains(err.Error(), "node_tls_address") {
+		t.Fatalf("want an error mentioning node_tls_address, got %v", err)
+	}
+}

@@ -38,7 +38,7 @@ const appID = "relay-1-echo"
 // the session the node opened and closed. Then it checks what happens when
 // the agent leaves and when the relay is killed.
 func TestARelayWithThePinnedNode(t *testing.T) {
-	stack := start(t, "node", "nodeproxy", "relay", "agent", "fakeapp")
+	stack := start(t, "node", "nodeproxy", "relay", "agent", "fakeapp", "agent2", "fakeapp2")
 
 	t.Run("serves the node", func(t *testing.T) {
 		waitForDiscovery(t, stack, true, 90*time.Second)
@@ -52,27 +52,27 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 	t.Run("a live session sends its media straight to the node", func(t *testing.T) {
 		session, appURL := reserve(t, stack, "relay-1-live")
 		defer stop(t, stack, "relay-1-live", session)
-		resp, err := http.Post(appURL+"/v1/live/start", "application/json", nil)
-		if err != nil {
-			t.Fatal(err)
+		if segment := startLive(t, appURL); segment != "hello from "+session {
+			t.Fatalf("reading the app's segment from the node: %q", segment)
 		}
-		body, _ := io.ReadAll(resp.Body)
-		resp.Body.Close()
-		var started struct {
-			Channels []struct {
-				URL         string `json:"url"`
-				InternalURL string `json:"internal_url"`
-			} `json:"channels"`
+		if hasField(stack.logs("relay", time.Time{}), "node_passthrough", "server_id", "gpu-1") {
+			t.Error("gpu-1 reaches the node directly; nothing of it should pass through the relay")
 		}
-		if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &started) != nil || len(started.Channels) != 1 {
-			t.Fatalf("starting the live session: %d %s", resp.StatusCode, body)
+	})
+
+	t.Run("a server with no route to the node sends its media through its tunnel", func(t *testing.T) {
+		waitFor(t, "the node to list the far server's app", 30*time.Second, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-live-far/session")
+		})
+		session, appURL := reserve(t, stack, "relay-1-live-far")
+		defer stop(t, stack, "relay-1-live-far", session)
+		segment := startLive(t, appURL)
+		if segment != "hello from "+session {
+			t.Fatalf("reading the far app's segment from the node: %q", segment)
 		}
-		if !strings.HasPrefix(started.Channels[0].InternalURL, "https://node-public:8443/") {
-			t.Errorf("the app should publish at the node's public address, not %s", started.Channels[0].InternalURL)
-		}
-		segment, err := get(started.Channels[0].URL + "/0")
-		if err != nil || segment != "hello from "+session {
-			t.Fatalf("reading the app's segment from the node: %q, %v", segment, err)
+		if !hasField(stack.logs("relay", time.Time{}), "node_passthrough", "server_id", "gpu-2") {
+			t.Error("the far app's connection to the node did not pass through the relay")
 		}
 	})
 
@@ -179,6 +179,36 @@ func reserve(t *testing.T, stack *stack, app string) (session, appURL string) {
 	return body.SessionID, body.AppURL
 }
 
+// startLive starts a live session at appURL, checks the app publishes at the
+// node's public address, and returns the segment the app published, read back
+// from the node.
+func startLive(t *testing.T, appURL string) string {
+	t.Helper()
+	resp, err := http.Post(appURL+"/v1/live/start", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	var started struct {
+		Channels []struct {
+			URL         string `json:"url"`
+			InternalURL string `json:"internal_url"`
+		} `json:"channels"`
+	}
+	if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &started) != nil || len(started.Channels) != 1 {
+		t.Fatalf("starting the live session: %d %s", resp.StatusCode, body)
+	}
+	if !strings.HasPrefix(started.Channels[0].InternalURL, "https://node-public:8443/") {
+		t.Errorf("the app should publish at the node's public address, not %s", started.Channels[0].InternalURL)
+	}
+	segment, err := get(started.Channels[0].URL + "/0")
+	if err != nil {
+		t.Fatalf("reading the app's segment from the node: %v", err)
+	}
+	return segment
+}
+
 // stop ends a persistent session through the node, as its gateway would.
 func stop(t *testing.T, stack *stack, app, session string) {
 	t.Helper()
@@ -250,10 +280,12 @@ func start(t *testing.T, services ...string) *stack {
 	s := &stack{t: t, project: "lfm-ct-" + randomHex(t, 4), file: filepath.Join(root, "dev", "compose.yaml")}
 	ports := map[string]int{}
 	var env strings.Builder
-	credential := randomHex(t, 32)
-	sum := sha256.Sum256([]byte(credential))
-	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\nLFM_SERVER_CREDENTIAL=%s\nLFM_SERVER_CREDENTIAL_SHA256=%s\n",
-		s.project, randomHex(t, 32), credential, hex.EncodeToString(sum[:]))
+	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\n", s.project, randomHex(t, 32))
+	for _, key := range []string{"LFM_SERVER_CREDENTIAL", "LFM_SERVER2_CREDENTIAL"} {
+		credential := randomHex(t, 32)
+		sum := sha256.Sum256([]byte(credential))
+		fmt.Fprintf(&env, "%s=%s\n%s_SHA256=%s\n", key, credential, key, hex.EncodeToString(sum[:]))
+	}
 	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP"} {
 		ports[key] = freePort(t)
 		fmt.Fprintf(&env, "LFM_%s_PORT=%d\n", key, ports[key])

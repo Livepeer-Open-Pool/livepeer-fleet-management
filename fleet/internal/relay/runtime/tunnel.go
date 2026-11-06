@@ -30,10 +30,21 @@ func authorizer(servers []types.Server) func(credential string) (types.Server, b
 	}
 }
 
+// Tunnels accepts servers' tunnels, over a WebSocket on TCP or over QUIC, and
+// keeps each server in the fleet while its tunnel is open.
+type Tunnels struct {
+	Servers []types.Server
+	Fleet   *service.Fleet
+	NodeTLS string // the node's TLS proxy, host:port; the only place the fallback reaches
+	Log     *slog.Logger
+}
+
 // join puts a server whose tunnel just opened into the fleet until the
 // tunnel ends.
-func join(fleet *service.Fleet, server types.Server, session tunnel.Session, transport, remote string, log *slog.Logger) {
+func (t Tunnels) join(server types.Server, session tunnel.Session, transport, remote string) {
+	fleet, log := t.Fleet, t.Log
 	disconnect := fleet.Connect(server.ID, session)
+	go t.serveAgentStreams(server, session)
 	log.Info("server connected", "event", "server_connected", "server_id", server.ID, "transport", transport, "remote", remote)
 	go func() {
 		<-session.Done()
@@ -42,10 +53,10 @@ func join(fleet *service.Fleet, server types.Server, session tunnel.Session, tra
 	}()
 }
 
-// TunnelHandler accepts servers' tunnels at /tunnel, over a WebSocket on
-// TCP. A server presents its credential as a bearer token.
-func TunnelHandler(servers []types.Server, fleet *service.Fleet, log *slog.Logger) http.Handler {
-	authorize := authorizer(servers)
+// Handler accepts servers' tunnels at /tunnel, over a WebSocket on TCP. A
+// server presents its credential as a bearer token.
+func (t Tunnels) Handler() http.Handler {
+	authorize, log := authorizer(t.Servers), t.Log
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /tunnel", func(w http.ResponseWriter, r *http.Request) {
 		credential, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
@@ -60,15 +71,15 @@ func TunnelHandler(servers []types.Server, fleet *service.Fleet, log *slog.Logge
 			log.Warn("a tunnel failed to open", "event", "tunnel_failed", "server_id", server.ID, "error", err)
 			return
 		}
-		join(fleet, server, session, "websocket", r.RemoteAddr, log)
+		t.join(server, session, "websocket", r.RemoteAddr)
 	})
 	return mux
 }
 
 // ServeQUIC admits servers' tunnels over QUIC until ctx ends or ln closes.
 // A server presents its credential in the tunnel's handshake.
-func ServeQUIC(ctx context.Context, ln *tunnel.QUICListener, servers []types.Server, fleet *service.Fleet, log *slog.Logger) {
-	authorize := authorizer(servers)
+func (t Tunnels) ServeQUIC(ctx context.Context, ln *tunnel.QUICListener) {
+	authorize, log := authorizer(t.Servers), t.Log
 	for {
 		pending, err := ln.Accept(ctx)
 		if err != nil {
@@ -86,7 +97,7 @@ func ServeQUIC(ctx context.Context, ln *tunnel.QUICListener, servers []types.Ser
 				log.Warn("a tunnel failed to open", "event", "tunnel_failed", "server_id", server.ID, "error", err)
 				return
 			}
-			join(fleet, server, session, "quic", pending.Remote(), log)
+			t.join(server, session, "quic", pending.Remote())
 		}()
 	}
 }

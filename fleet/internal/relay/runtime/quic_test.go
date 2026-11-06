@@ -47,7 +47,7 @@ func relayOverQUIC(t *testing.T) (runner, addr string, trust *tls.Config, fleet 
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(func() { cancel(); ln.Close() })
-	go runtime.ServeQUIC(ctx, ln, servers, fleet, log)
+	go runtime.Tunnels{Servers: servers, Fleet: fleet, Log: log}.ServeQUIC(ctx, ln)
 	r := httptest.NewServer(runtime.Handler(deployments, fleet, log))
 	t.Cleanup(r.Close)
 	return r.URL, ln.Addr().String(), &tls.Config{RootCAs: pool, ServerName: "relay"}, fleet

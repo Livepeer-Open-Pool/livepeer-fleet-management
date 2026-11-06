@@ -10,7 +10,7 @@ Who can reach what, and which secret lives where.
 | Server to relay | One credential per server, checked when the tunnel opens and stored only as a hash. The agent checks the relay's TLS identity. Revoking a credential disconnects the server at once. |
 | Desired state | Signed by fleet control. The agent checks the signature and its own allowlist before applying anything. |
 | Relay to server | Only requests for sessions bound to that server. Payment headers are removed, so a test looks like paid work. |
-| Fallback media path | The agent forwards only the node's hostname, and the relay forwards only to the node's TLS proxy. Neither is an open proxy. |
+| Fallback media path | The agent forwards only the node's hostname, from a listener on the server's own network, and the relay forwards only to the node's TLS proxy (`node_tls_address`), refusing any stream that asks for anything else. TLS runs end to end between app and node; the relay sees encrypted bytes. Neither is an open proxy. |
 | Pool to fleet control | An authenticated API on the private network. |
 | Fleet console and CLI | Reach only the Control API, after the operator signs in; the CLI uses an API token. |
 | Redemption reader | Read-only, on the node's host, as the node's user. |
