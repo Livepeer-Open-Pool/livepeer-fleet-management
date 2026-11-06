@@ -10,8 +10,10 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -25,8 +27,12 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 )
 
-// dialTimeout bounds one attempt to open the tunnel.
-const dialTimeout = 15 * time.Second
+// Timeouts for one attempt to open the tunnel. QUIC's is short, so a network
+// that drops UDP falls back to TCP 443 quickly.
+const (
+	dialTimeout     = 15 * time.Second
+	quicDialTimeout = 5 * time.Second
+)
 
 func main() {
 	path := flag.String("config", "agent.json", "the agent's JSON config")
@@ -49,14 +55,29 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	log := logging.New(os.Stdout, "fleet-agent").With("server_id", cfg.ServerID)
+	log.Info("starting", "event", "start", "relay_url", cfg.RelayURL, "relay_quic", cfg.RelayQUIC, "apps", len(cfg.Apps))
+	err = service.New(dialers(cfg), runtime.Handler(cfg.Apps, log), log).Run(ctx)
+	log.Info("stopped", "event", "stop")
+	return err
+}
+
+// dialers are the ways to open the tunnel, best first: QUIC when the config
+// names the relay's QUIC address, then a WebSocket on TCP.
+func dialers(cfg config.Config) []service.Dialer {
+	var ds []service.Dialer
+	if cfg.RelayQUIC != "" {
+		host, _, _ := net.SplitHostPort(cfg.RelayQUIC)
+		trust := &tls.Config{RootCAs: cfg.RelayCAs, ServerName: host, MinVersion: tls.VersionTLS13}
+		ds = append(ds, service.Dialer{Transport: "quic", Dial: func(ctx context.Context) (tunnel.Session, error) {
+			ctx, cancel := context.WithTimeout(ctx, quicDialTimeout)
+			defer cancel()
+			return tunnel.DialQUIC(ctx, cfg.RelayQUIC, trust, cfg.Credential, tunnel.Options{})
+		}})
+	}
 	header := http.Header{"Authorization": {"Bearer " + cfg.Credential}}
-	dial := func(ctx context.Context) (tunnel.Session, error) {
+	return append(ds, service.Dialer{Transport: "websocket", Dial: func(ctx context.Context) (tunnel.Session, error) {
 		ctx, cancel := context.WithTimeout(ctx, dialTimeout)
 		defer cancel()
 		return tunnel.Dial(ctx, cfg.RelayURL, header, tunnel.Options{})
-	}
-	log.Info("starting", "event", "start", "relay_url", cfg.RelayURL, "apps", len(cfg.Apps))
-	err = service.New(dial, runtime.Handler(cfg.Apps, log), log).Run(ctx)
-	log.Info("stopped", "event", "stop")
-	return err
+	}})
 }

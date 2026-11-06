@@ -10,6 +10,7 @@ package main
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"flag"
 	"fmt"
@@ -22,6 +23,7 @@ import (
 
 	nodestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
@@ -77,7 +79,16 @@ func run(ctx context.Context, path string) error {
 			return err
 		}
 		servers = append(servers, tunnels)
-		log.Info("accepting tunnels", "event", "tunnels_start", "listen", cfg.TunnelListen, "servers", len(cfg.Servers))
+		log.Info("accepting tunnels", "event", "tunnels_start", "transport", "websocket", "listen", cfg.TunnelListen, "servers", len(cfg.Servers))
+	}
+	if cfg.QUICListen != "" {
+		quicTunnels, err := tunnel.ListenQUIC(cfg.QUICListen, &tls.Config{Certificates: []tls.Certificate{*cfg.TLS}}, tunnel.Options{})
+		if err != nil {
+			return err
+		}
+		defer quicTunnels.Close()
+		go runtime.ServeQUIC(runCtx, quicTunnels, cfg.Servers, fleet, log)
+		log.Info("accepting tunnels", "event", "tunnels_start", "transport", "quic", "listen", cfg.QUICListen)
 	}
 
 	registrar := service.NewRegistrar(cfg, node, fleet, service.NewSessions(fleet, cfg.RelayID, log), relaystore.NewCredential(cfg.StateDir), log)

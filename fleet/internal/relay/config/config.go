@@ -3,6 +3,7 @@ package config
 
 import (
 	"bytes"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,6 +19,10 @@ type Config struct {
 	RelayID         string             `json:"relay_id"`
 	Listen          string             `json:"listen"`        // where the node reaches the runner endpoint
 	TunnelListen    string             `json:"tunnel_listen"` // where servers' agents dial in; required with servers
+	QUICListen      string             `json:"quic_listen"`   // the UDP address for tunnels over QUIC; optional
+	TLSCertFile     string             `json:"tls_cert_file"` // the relay's certificate, required with quic_listen
+	TLSKeyFile      string             `json:"tls_key_file"`  // its private key, a secret
+	TLS             *tls.Certificate   `json:"-"`             // read from the two files
 	PublicURL       string             `json:"public_url"`    // where the node reaches this relay
 	NodeURL         string             `json:"node_url"`
 	SecretFile      string             `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
@@ -49,6 +54,11 @@ func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) 
 	}
 	if cfg.BootstrapSecret = strings.TrimSpace(string(secret)); cfg.BootstrapSecret == "" {
 		return Config{}, fmt.Errorf("relay config: the secret file %s is empty", cfg.SecretFile)
+	}
+	if cfg.QUICListen != "" {
+		if cfg.TLS, err = loadTLS(cfg.TLSCertFile, cfg.TLSKeyFile, read); err != nil {
+			return Config{}, fmt.Errorf("relay config: %w", err)
+		}
 	}
 	if cfg.Version == "" {
 		cfg.Version = "fleet-relay/dev"
@@ -112,4 +122,24 @@ func (c Config) validate() error {
 		}
 	}
 	return nil
+}
+
+// loadTLS reads the relay's certificate and key, which QUIC requires.
+func loadTLS(certFile, keyFile string, read func(string) ([]byte, error)) (*tls.Certificate, error) {
+	if certFile == "" || keyFile == "" {
+		return nil, errors.New("quic_listen needs tls_cert_file and tls_key_file: QUIC always runs TLS")
+	}
+	certPEM, err := read(certFile)
+	if err != nil {
+		return nil, fmt.Errorf("read tls_cert_file %s: %w", certFile, err)
+	}
+	keyPEM, err := read(keyFile)
+	if err != nil {
+		return nil, fmt.Errorf("read tls_key_file %s: %w", keyFile, err)
+	}
+	cert, err := tls.X509KeyPair(certPEM, keyPEM)
+	if err != nil {
+		return nil, fmt.Errorf("the certificate in tls_cert_file and the key in tls_key_file do not load: %w", err)
+	}
+	return &cert, nil
 }

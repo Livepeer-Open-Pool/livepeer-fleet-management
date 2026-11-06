@@ -14,21 +14,45 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
-// TunnelHandler accepts servers' tunnels at /tunnel. A server presents its
-// credential as a bearer token; the relay knows only the credential's hash.
-// The server is in the fleet until its tunnel ends.
-func TunnelHandler(servers []types.Server, fleet *service.Fleet, log *slog.Logger) http.Handler {
+// unknownCredential is the reason given to a server the relay does not know.
+const unknownCredential = "unknown server credential"
+
+// authorizer finds the server a credential belongs to. The relay knows only
+// each credential's hash.
+func authorizer(servers []types.Server) func(credential string) (types.Server, bool) {
 	byHash := make(map[string]types.Server, len(servers))
 	for _, s := range servers {
 		byHash[s.CredentialSHA256] = s
 	}
+	return func(credential string) (types.Server, bool) {
+		server, ok := byHash[types.HashCredential(credential)]
+		return server, ok && server.Accepts(credential)
+	}
+}
+
+// join puts a server whose tunnel just opened into the fleet until the
+// tunnel ends.
+func join(fleet *service.Fleet, server types.Server, session tunnel.Session, transport, remote string, log *slog.Logger) {
+	disconnect := fleet.Connect(server.ID, session)
+	log.Info("server connected", "event", "server_connected", "server_id", server.ID, "transport", transport, "remote", remote)
+	go func() {
+		<-session.Done()
+		disconnect()
+		log.Info("server disconnected", "event", "server_disconnected", "server_id", server.ID, "transport", transport)
+	}()
+}
+
+// TunnelHandler accepts servers' tunnels at /tunnel, over a WebSocket on
+// TCP. A server presents its credential as a bearer token.
+func TunnelHandler(servers []types.Server, fleet *service.Fleet, log *slog.Logger) http.Handler {
+	authorize := authorizer(servers)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /tunnel", func(w http.ResponseWriter, r *http.Request) {
 		credential, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		server, ok := byHash[types.HashCredential(credential)]
-		if !ok || !server.Accepts(credential) {
-			log.Warn("refused a tunnel", "event", "tunnel_refused", "remote", r.RemoteAddr)
-			fail(w, http.StatusUnauthorized, "unknown server credential")
+		server, ok := authorize(credential)
+		if !ok {
+			log.Warn("refused a tunnel", "event", "tunnel_refused", "transport", "websocket", "remote", r.RemoteAddr)
+			fail(w, http.StatusUnauthorized, unknownCredential)
 			return
 		}
 		session, err := tunnel.Accept(w, r, tunnel.Options{})
@@ -36,15 +60,35 @@ func TunnelHandler(servers []types.Server, fleet *service.Fleet, log *slog.Logge
 			log.Warn("a tunnel failed to open", "event", "tunnel_failed", "server_id", server.ID, "error", err)
 			return
 		}
-		disconnect := fleet.Connect(server.ID, session)
-		log.Info("server connected", "event", "server_connected", "server_id", server.ID, "remote", r.RemoteAddr)
-		go func() {
-			<-session.Done()
-			disconnect()
-			log.Info("server disconnected", "event", "server_disconnected", "server_id", server.ID)
-		}()
+		join(fleet, server, session, "websocket", r.RemoteAddr, log)
 	})
 	return mux
+}
+
+// ServeQUIC admits servers' tunnels over QUIC until ctx ends or ln closes.
+// A server presents its credential in the tunnel's handshake.
+func ServeQUIC(ctx context.Context, ln *tunnel.QUICListener, servers []types.Server, fleet *service.Fleet, log *slog.Logger) {
+	authorize := authorizer(servers)
+	for {
+		pending, err := ln.Accept(ctx)
+		if err != nil {
+			return // the listener closed, or ctx ended
+		}
+		go func() {
+			server, ok := authorize(pending.Credential)
+			if !ok {
+				log.Warn("refused a tunnel", "event", "tunnel_refused", "transport", "quic", "remote", pending.Remote())
+				pending.Refuse(http.StatusUnauthorized, unknownCredential)
+				return
+			}
+			session, err := pending.Admit()
+			if err != nil {
+				log.Warn("a tunnel failed to open", "event", "tunnel_failed", "server_id", server.ID, "error", err)
+				return
+			}
+			join(fleet, server, session, "quic", pending.Remote(), log)
+		}()
+	}
 }
 
 // tunneled serves a deployment its servers serve: each request goes to the

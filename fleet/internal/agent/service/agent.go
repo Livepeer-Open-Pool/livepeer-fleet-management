@@ -26,15 +26,33 @@ type Agent struct {
 	Sleep func(ctx context.Context, d time.Duration) bool // waits d; false if ctx ended first
 	Now   func() time.Time
 
-	dial    func(ctx context.Context) (tunnel.Session, error)
+	dialers []Dialer
 	handler http.Handler
 	log     *slog.Logger
 }
 
-// New returns an agent that opens tunnels with dial and serves their
-// requests with handler.
-func New(dial func(ctx context.Context) (tunnel.Session, error), handler http.Handler, log *slog.Logger) *Agent {
-	return &Agent{Sleep: sleep, Now: time.Now, dial: dial, handler: handler, log: log}
+// Dialer opens a tunnel over one transport.
+type Dialer struct {
+	Transport string // for the logs: quic or websocket
+	Dial      func(ctx context.Context) (tunnel.Session, error)
+}
+
+// New returns an agent that opens tunnels with the first of dialers that
+// works, and serves their requests with handler.
+func New(dialers []Dialer, handler http.Handler, log *slog.Logger) *Agent {
+	return &Agent{Sleep: sleep, Now: time.Now, dialers: dialers, handler: handler, log: log}
+}
+
+// dial tries each dialer in order and returns the first tunnel that opens.
+func (a *Agent) dial(ctx context.Context, backoff time.Duration) (tunnel.Session, string, bool) {
+	for _, d := range a.dialers {
+		session, err := d.Dial(ctx)
+		if err == nil {
+			return session, d.Transport, true
+		}
+		a.logFailure(ctx, d.Transport, err, backoff)
+	}
+	return nil, "", false
 }
 
 // Run keeps the tunnel open until ctx ends, dialing again whenever it fails
@@ -43,12 +61,9 @@ func New(dial func(ctx context.Context) (tunnel.Session, error), handler http.Ha
 func (a *Agent) Run(ctx context.Context) error {
 	backoff := minBackoff
 	for ctx.Err() == nil {
-		session, err := a.dial(ctx)
-		if err != nil {
-			a.logFailure(ctx, err, backoff)
-		} else {
+		if session, transport, ok := a.dial(ctx, backoff); ok {
 			started := a.Now()
-			a.log.Info("tunnel open", "event", "tunnel_open")
+			a.log.Info("tunnel open", "event", "tunnel_open", "transport", transport)
 			a.serve(ctx, session)
 			if ctx.Err() != nil {
 				break
@@ -84,17 +99,17 @@ func (a *Agent) serve(ctx context.Context, session tunnel.Session) {
 	_ = session.Close()
 }
 
-func (a *Agent) logFailure(ctx context.Context, err error, backoff time.Duration) {
+func (a *Agent) logFailure(ctx context.Context, transport string, err error, backoff time.Duration) {
 	if ctx.Err() != nil {
 		return
 	}
 	var refused *tunnel.Refused
 	if errors.As(err, &refused) {
-		a.log.Warn("the relay refused the tunnel", "event", "tunnel_refused", "status", refused.Status,
+		a.log.Warn("the relay refused the tunnel", "event", "tunnel_refused", "transport", transport, "status", refused.Status,
 			"reason", refused.Message, "retry_in", backoff.String())
 		return
 	}
-	a.log.Warn("could not open the tunnel", "event", "tunnel_failed", "error", err, "retry_in", backoff.String())
+	a.log.Warn("could not open the tunnel", "event", "tunnel_failed", "transport", transport, "error", err, "retry_in", backoff.String())
 }
 
 func sleep(ctx context.Context, d time.Duration) bool {

@@ -8,7 +8,7 @@ behind this is in [the Fleet Manager design](design-docs/fleet-manager.md).
 | Failure | What breaks | Recovery |
 | --- | --- | --- |
 | A server's network drops | Its sessions end | The relay releases them on the node and lowers capacity at once. The agent reconnects, to the same relay or another. Usage closes at the last moment the server was seen. |
-| A relay crashes | Its sessions end. Until its registration expires (the node's `HeartbeatTTL`, 30 s by default) the node still sends it new sessions | A clean shutdown unregisters first. Its servers reconnect to another relay. A relay restarted at the same address re-attaches to its registration on its first heartbeat (measured: under 2 s), using the runner credential it keeps in its state directory. Without that file, the node refuses the bootstrap secret until the old registration expires, and sessions it sends meanwhile are served but unlogged. |
+| A relay crashes | Its sessions end. Until its registration expires (the node's `HeartbeatTTL`, 30 s by default) the node still sends it new sessions | A clean shutdown unregisters first. Its servers reconnect to another relay, or to it once it is back: an agent on TCP notices the crash at once; one on QUIC at the restarted relay's stateless reset, or within the 15 s idle timeout (measured in the contract test: 17 to 21 s from crash to serving again). A relay restarted at the same address re-attaches to its registration on its first heartbeat (measured: under 2 s), using the runner credential it keeps in its state directory. Without that file, the node refuses the bootstrap secret until the old registration expires, and sessions it sends meanwhile are served but unlogged. |
 | Fleet control is down | No config changes, no new credentials, no tests | Relays serve from their cached config; usage waits in their outboxes. |
 | The pool is down | Sign-ups, trust decisions and payouts pause | Serving is unaffected; the ledger catches up from its cursors. |
 | The node restarts | Every session ends; the node keeps them in memory | The node refuses the relays' heartbeat secrets (401); each relay registers again with the bootstrap secret under the same app ids and closes open usage. |
@@ -40,3 +40,7 @@ The node's limits apply per node: 256 runners, 128 apps per runner, 512 apps,
 10,000 concurrent sessions. The [scaling stages](design-docs/fleet-manager.md#scaling)
 say when to add relays and nodes. Targets for latency and throughput are set
 from the load tests (roadmap step 8), not before.
+
+QUIC wants larger UDP buffers than Linux gives by default; quic-go says so on
+standard error at start. Raise `net.core.rmem_max` and `net.core.wmem_max` on
+relays and servers (quic-go's wiki, "UDP Buffer Sizes").

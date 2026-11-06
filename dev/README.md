@@ -10,8 +10,9 @@ agents, can run at once.
 | Service | Is | Local address (`dev/q urls`) |
 | --- | --- | --- |
 | `node` | `livepeer/node`, pinned, off-chain, taking only dynamic registrations | the node port; metrics on the next one |
-| `relay` | A relay (`fleet/cmd/fleet-relay`) offering deployment `echo` as app `relay-1-echo`, served by server `gpu-1`. Its runner credential survives restarts in the `relay-state` volume | the relay port; tunnels on 7443 inside the project |
-| `agent` | Server `gpu-1`'s fleet agent (`fleet/cmd/fleet-agent`): dials the relay and passes its requests to the fake app. It listens on no port | — |
+| `relay` | A relay (`fleet/cmd/fleet-relay`) offering deployment `echo` as app `relay-1-echo`, served by server `gpu-1`. Its runner credential survives restarts in the `relay-state` volume | the relay port; tunnels on 7443 inside the project, QUIC over UDP or a WebSocket over TCP |
+| `agent` | Server `gpu-1`'s fleet agent (`fleet/cmd/fleet-agent`): dials the relay, over QUIC when it can, and passes its requests to the fake app. It listens on no port | — |
+| `agent-tcp` | The same agent with a QUIC address that leads nowhere, so it falls back to TCP. Only the contract test starts it (profile `fallback`) | — |
 | `fakeapp` | A stand-in app container on the server's own network: `/healthz`, and a JSON echo of every other request with its headers. `curl <node>/apps/relay-1-echo/app/hello` reaches it through node, relay and tunnel | the fake app port, for poking it by hand |
 | `victoriametrics` | Metrics, scraping each service in `victoria-metrics-scrape.yaml` every 5 s | the metrics port |
 | `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
@@ -54,8 +55,10 @@ between 20000 and 24000, a fresh bootstrap secret, and a credential for the
 agent with its SHA-256, which is all the relay is given. Later runs reuse the
 file, because the stack itself holds those ports. Delete it to choose again.
 A file written before a service existed gains that service's port from its
-own block, and a credential it lacked. The relay and the agent read their
-secrets from Compose secret files, never from their environment.
+own block, and a credential it lacked. Beside the file it writes a
+self-signed certificate for `relay`, which the relay serves QUIC with and the
+agent trusts. The relay and the agent read their secrets from Compose secret
+files, never from their environment.
 Every port listens on 127.0.0.1 only.
 
 ## Requirements and known differences
