@@ -48,7 +48,8 @@ services:
   # A relay offering deployments "echo" (single-shot) and "live" (persistent),
   # which server gpu-1 serves. It registers
   # with the node using the bootstrap secret, read from a file; the node
-  # reaches it at http://relay:7000, and servers dial ws://relay:7443/tunnel.
+  # reaches it at http://relay:7000, and servers dial it on port 7443: QUIC
+  # over UDP, or a WebSocket at ws://relay:7443/tunnel over TCP.
   relay:
     build:
       context: ..
@@ -58,8 +59,13 @@ services:
     configs:
       - source: relay
         target: /etc/fleet/relay.json
+      - source: relay_tls_cert
+        target: /etc/fleet/relay-tls.crt
     secrets:
       - source: node_bootstrap
+        uid: "65532"
+        mode: 0400
+      - source: relay_tls_key
         uid: "65532"
         mode: 0400
     # Keeps the runner credential, so a restarted relay re-attaches at once.
@@ -82,6 +88,8 @@ services:
     configs:
       - source: agent
         target: /etc/fleet/agent.json
+      - source: relay_tls_cert # the agent trusts the relay by it
+        target: /etc/fleet/relay-ca.pem
     secrets:
       - source: server_credential
         uid: "65532"
@@ -90,6 +98,29 @@ services:
       relay: {condition: service_started}
       fakeapp: {condition: service_healthy}
       vector: {condition: service_started, required: false}
+
+  # Server gpu-1's agent again, as on a network that drops UDP: its QUIC
+  # address leads nowhere, so it falls back to a WebSocket on TCP. Only the
+  # contract test starts it, in place of "agent".
+  agent-tcp:
+    profiles: [fallback]
+    build:
+      context: ..
+      dockerfile: dev/agent.Dockerfile
+    command: ["-config", "/etc/fleet/agent.json"]
+    networks: [wan, server]
+    configs:
+      - source: agent-tcp
+        target: /etc/fleet/agent.json
+      - source: relay_tls_cert
+        target: /etc/fleet/relay-ca.pem
+    secrets:
+      - source: server_credential
+        uid: "65532"
+        mode: 0400
+    depends_on:
+      relay: {condition: service_started}
+      fakeapp: {condition: service_healthy}
 
   # Metrics: scrapes every service in victoria-metrics-scrape.yaml.
   victoriametrics:
@@ -150,6 +181,9 @@ secrets:
     environment: LFM_BOOTSTRAP_SECRET
   server_credential:
     environment: LFM_SERVER_CREDENTIAL
+  # The relay's self-signed certificate for QUIC; tools/devenv writes both.
+  relay_tls_key:
+    file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.key
 
 configs:
   # Inline, so Compose fills in this worktree's credential hash; the relay
@@ -160,6 +194,9 @@ configs:
         "relay_id": "relay-1",
         "listen": ":7000",
         "tunnel_listen": ":7443",
+        "quic_listen": ":7443",
+        "tls_cert_file": "/etc/fleet/relay-tls.crt",
+        "tls_key_file": "/run/secrets/relay_tls_key",
         "public_url": "http://relay:7000",
         "node_url": "http://node:8935",
         "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
@@ -174,11 +211,28 @@ configs:
           {"id": "gpu-1", "credential_sha256": "${LFM_SERVER_CREDENTIAL_SHA256}", "deployments": ["echo", "live"]}
         ]
       }
+  relay_tls_cert:
+    file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.crt
+  agent-tcp:
+    content: |
+      {
+        "server_id": "gpu-1",
+        "relay_url": "ws://relay:7443/tunnel",
+        "relay_quic": "relay:7444",
+        "relay_ca_file": "/etc/fleet/relay-ca.pem",
+        "credential_file": "/run/secrets/server_credential",
+        "apps": [
+          {"deployment": "echo", "url": "http://fakeapp:9000"},
+          {"deployment": "live", "url": "http://fakeapp:9000"}
+        ]
+      }
   agent:
     content: |
       {
         "server_id": "gpu-1",
         "relay_url": "ws://relay:7443/tunnel",
+        "relay_quic": "relay:7443",
+        "relay_ca_file": "/etc/fleet/relay-ca.pem",
         "credential_file": "/run/secrets/server_credential",
         "apps": [
           {"deployment": "echo", "url": "http://fakeapp:9000"},

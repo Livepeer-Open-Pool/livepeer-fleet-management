@@ -1,9 +1,17 @@
 package config_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/config"
 )
@@ -129,5 +137,62 @@ func TestADeploymentNeedsAServer(t *testing.T) {
 	_, err := config.Parse([]byte(input), secretFile)
 	if err == nil || !strings.Contains(err.Error(), "orphan") {
 		t.Fatalf("want an error naming the deployment nothing serves, got %v", err)
+	}
+}
+
+// tlsFiles is a certificate and key for "relay", as PEM files a relay reads.
+func tlsFiles(t *testing.T) map[string]string {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "relay"}, DNSNames: []string{"relay"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	return map[string]string{
+		"/run/secrets/node_bootstrap": "s3cret",
+		"/etc/fleet/relay.crt":        string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})),
+		"/run/secrets/relay_tls_key":  string(pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER})),
+	}
+}
+
+const withQUIC = `"tunnel_listen": ":7443", "quic_listen": ":7443",
+  "tls_cert_file": "/etc/fleet/relay.crt", "tls_key_file": "/run/secrets/relay_tls_key",`
+
+func TestServersMayDialOverQUICWithTheRelaysCertificate(t *testing.T) {
+	cfg, err := config.Parse([]byte(strings.Replace(valid, `"tunnel_listen": ":7443",`, withQUIC, 1)), files(tlsFiles(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.QUICListen != ":7443" || cfg.TLS == nil || cfg.TLS.Leaf == nil || cfg.TLS.Leaf.Subject.CommonName != "relay" {
+		t.Fatalf("got %+v", cfg)
+	}
+}
+
+func TestQUICNeedsAUsableCertificate(t *testing.T) {
+	quic := strings.Replace(valid, `"tunnel_listen": ":7443",`, withQUIC, 1)
+	good := tlsFiles(t)
+	broken := tlsFiles(t)
+	broken["/run/secrets/relay_tls_key"] = "not a key"
+	cases := []struct {
+		name, input, want string
+		files             map[string]string
+	}{
+		{"no certificate named", strings.Replace(quic, `"tls_cert_file": "/etc/fleet/relay.crt", `, "", 1), "tls_cert_file", good},
+		{"unreadable key", quic, "/run/secrets/relay_tls_key", map[string]string{"/run/secrets/node_bootstrap": "s", "/etc/fleet/relay.crt": good["/etc/fleet/relay.crt"]}},
+		{"a key that is not one", quic, "tls", broken},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := config.Parse([]byte(c.input), files(c.files))
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want an error mentioning %q, got %v", c.want, err)
+			}
+		})
 	}
 }

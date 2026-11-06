@@ -56,3 +56,38 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		})
 	}
 }
+
+func TestQUICIsOptionalAndNamesTheRelaysAddress(t *testing.T) {
+	input := strings.Replace(valid, `"credential_file"`, `"relay_quic": "relay.example.com:443", "credential_file"`, 1)
+	cfg, err := config.Parse([]byte(input), read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.RelayQUIC != "relay.example.com:443" {
+		t.Fatalf("got %+v", cfg)
+	}
+	for name, bad := range map[string]string{"no port": "relay.example.com", "a URL": "https://relay.example.com:443"} {
+		input := strings.Replace(valid, `"credential_file"`, `"relay_quic": "`+bad+`", "credential_file"`, 1)
+		if _, err := config.Parse([]byte(input), read); err == nil || !strings.Contains(err.Error(), "relay_quic") {
+			t.Errorf("%s: want an error mentioning relay_quic, got %v", name, err)
+		}
+	}
+}
+
+func TestARelayCAFileMustHoldACertificate(t *testing.T) {
+	withCA := strings.Replace(valid, `"credential_file"`, `"relay_ca_file": "/etc/fleet/relay-ca.pem", "credential_file"`, 1)
+	files := func(ca string) func(string) ([]byte, error) {
+		return func(path string) ([]byte, error) {
+			if path == "/etc/fleet/relay-ca.pem" && ca != "" {
+				return []byte(ca), nil
+			}
+			return read(path)
+		}
+	}
+	if _, err := config.Parse([]byte(withCA), files("")); err == nil || !strings.Contains(err.Error(), "/etc/fleet/relay-ca.pem") {
+		t.Errorf("an unreadable file: want an error naming it, got %v", err)
+	}
+	if _, err := config.Parse([]byte(withCA), files("not a certificate")); err == nil || !strings.Contains(err.Error(), "relay_ca_file") {
+		t.Errorf("a file with no certificate: want an error mentioning relay_ca_file, got %v", err)
+	}
+}

@@ -48,6 +48,20 @@ every agent falls back to a TCP connection on port 443: a WebSocket carrying
 yamux streams, the transport the go-livepeer pool already built and tested.
 Load tests compare the two under packet loss before either becomes the only one.
 
+Both run the same tunnel: the relay opens a stream per forwarded request, and
+the agent answers it as HTTP. QUIC always runs TLS, so a relay that takes QUIC
+has a certificate, and the agent checks it (`relay_ca_file`, or the system's
+roots). The agent offers ALPN `lfm-tunnel/1`, sends its credential on the first
+stream it opens, and the relay answers `OK` or `REFUSED <status> <reason>`. An
+agent tries QUIC first every time it dials, with a 5 s limit, then the
+WebSocket.
+
+A dying TCP connection is reset by the kernel, so an agent on TCP notices a
+relay crash at once. QUIC has no such reset: an agent learns it from the
+restarted relay's stateless reset, whose key the relay derives from its TLS
+key so it survives restarts, or else from the idle timeout, 15 s on QUIC
+(5 s keepalive) against 30 s on TCP.
+
 ## Consequences
 
 - A relay's limits are connections and request rate, not video bandwidth.

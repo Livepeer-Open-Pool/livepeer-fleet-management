@@ -87,11 +87,33 @@ over TCP 443 first, then over QUIC with TCP 443 as the fallback.
   the node on a goroutine of its own, so neither the request path nor the
   fleet waits on the node.
 
+- **2026-11-06. QUIC's handshake is ours, and small** (`lfm-6kd.5`): ALPN
+  `lfm-tunnel/1`, then the agent's credential on the first stream and the
+  relay's `OK` or `REFUSED <status> <reason>`. After that QUIC streams fill the
+  same `Session` as yamux ones. quic-go v0.64.1, the newest release at least
+  two weeks old.
+- **2026-11-06. The relay's stateless reset key comes from its TLS key**, so it
+  is the same after a restart and the restarted relay can reset its earlier
+  self's tunnels.
+- **2026-11-06. QUIC keeps alive every 5 s and gives up after 15 s**, against
+  10 s and 30 s on TCP, because nothing like a TCP reset tells a QUIC agent its
+  relay died.
+
 ## Surprises
 
 - **2026-11-06.** The design said the registrar advertises *free* slots. The
   node counts sessions in use itself, so advertising free slots would count
   them twice; the relay advertises total capacity, and the design now says so.
+
+- **2026-11-06.** Docker 29 gives a restarted container a new random MAC
+  address on the same IP. A QUIC agent's packets kept going to the old one
+  until its ARP entry expired, and the restarted relay's stateless resets did
+  not reach young tunnels reliably even with the MAC pinned, so the contract
+  test waits out QUIC's idle timeout (17 to 21 s measured). TCP never noticed:
+  the dying relay's kernel resets its connections. Hence QUIC's shorter
+  timeouts above.
+- **2026-11-06.** quic-go warns on standard error when Linux will not give it
+  the UDP buffers it wants; `docs/RELIABILITY.md` says how to raise them.
 
 ## Outcome
 

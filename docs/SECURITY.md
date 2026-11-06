@@ -23,6 +23,10 @@ Who can reach what, and which secret lives where.
 - Never committed. `.gitignore` excludes `secrets/` and `.env` files.
 - Credentials and session tokens are stored as hashes where the system only needs
   to check them.
+- A relay that takes QUIC tunnels reads its TLS certificate and key from files
+  its config names; agents check the certificate against `relay_ca_file` or the
+  system's roots. The local stack's certificate is self-signed, made by
+  `tools/devenv`.
 - A relay keeps the runner credential the node issued it in its state
   directory, in a file only the relay's user can read (mode 0600), so a restart
   re-attaches to its registration. Unregistering deletes it.

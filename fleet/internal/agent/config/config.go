@@ -3,10 +3,13 @@ package config
 
 import (
 	"bytes"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/types"
@@ -15,11 +18,14 @@ import (
 // Config is a fleet agent's settings. Until fleet control sends desired state
 // (roadmap step 4), the config names the apps the agent serves.
 type Config struct {
-	ServerID       string      `json:"server_id"`       // for its logs; the relay knows the server by its credential
-	RelayURL       string      `json:"relay_url"`       // the relay's tunnel endpoint, ws:// or wss://
-	CredentialFile string      `json:"credential_file"` // holds the server's credential
-	Apps           []types.App `json:"apps"`
-	Credential     string      `json:"-"` // read from CredentialFile; never in the config itself
+	ServerID       string         `json:"server_id"`       // for its logs; the relay knows the server by its credential
+	RelayURL       string         `json:"relay_url"`       // the relay's tunnel endpoint, ws:// or wss://
+	CredentialFile string         `json:"credential_file"` // holds the server's credential
+	RelayQUIC      string         `json:"relay_quic"`      // the relay's QUIC address, host:port; tried before relay_url
+	RelayCAFile    string         `json:"relay_ca_file"`   // certificates to trust the relay by; the system's when empty
+	RelayCAs       *x509.CertPool `json:"-"`
+	Apps           []types.App    `json:"apps"`
+	Credential     string         `json:"-"` // read from CredentialFile; never in the config itself
 }
 
 // Parse reads an agent's JSON config, and its credential from the file the
@@ -41,6 +47,16 @@ func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) 
 	if cfg.Credential = strings.TrimSpace(string(secret)); cfg.Credential == "" {
 		return Config{}, fmt.Errorf("agent config: the credential file %s is empty", cfg.CredentialFile)
 	}
+	if cfg.RelayCAFile != "" {
+		pem, err := read(cfg.RelayCAFile)
+		if err != nil {
+			return Config{}, fmt.Errorf("agent config: read relay_ca_file %s: %w", cfg.RelayCAFile, err)
+		}
+		cfg.RelayCAs = x509.NewCertPool()
+		if !cfg.RelayCAs.AppendCertsFromPEM(pem) {
+			return Config{}, fmt.Errorf("agent config: relay_ca_file %s holds no PEM certificate", cfg.RelayCAFile)
+		}
+	}
 	return cfg, nil
 }
 
@@ -53,6 +69,8 @@ func (c Config) validate() error {
 		return errors.New("credential_file is empty; name the file holding this server's credential")
 	case len(c.Apps) == 0:
 		return errors.New("give at least one app")
+	case c.RelayQUIC != "" && !hostPort(c.RelayQUIC):
+		return fmt.Errorf("relay_quic %q must be the relay's QUIC address as host:port", c.RelayQUIC)
 	}
 	seen := map[string]bool{}
 	for _, a := range c.Apps {
@@ -65,4 +83,10 @@ func (c Config) validate() error {
 		seen[a.Deployment] = true
 	}
 	return nil
+}
+
+func hostPort(addr string) bool {
+	host, port, err := net.SplitHostPort(addr)
+	n, perr := strconv.Atoi(port)
+	return err == nil && host != "" && !strings.ContainsAny(host, "/:") && perr == nil && n > 0 && n < 65536
 }

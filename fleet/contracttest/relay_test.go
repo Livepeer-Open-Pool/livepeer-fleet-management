@@ -5,12 +5,18 @@ package contracttest
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"fmt"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"os"
@@ -41,6 +47,27 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 			logs := stack.logs("relay", time.Time{})
 			return hasRecord(logs, "session_reserved", session) && hasRecord(logs, "session_released", session)
 		})
+	})
+
+	t.Run("tunnels over QUIC", func(t *testing.T) {
+		if !hasField(stack.logs("agent", time.Time{}), "tunnel_open", "transport", "quic") {
+			t.Fatalf("the agent did not tunnel over QUIC:\n%s", stack.logs("agent", time.Time{}))
+		}
+	})
+
+	t.Run("falls back to TCP when QUIC leads nowhere", func(t *testing.T) {
+		stack.must("stop", "agent")
+		defer func() { // even on failure, so the next subtest has its agent
+			_, _ = stack.run(time.Minute, "stop", "agent-tcp")
+			_, _ = stack.run(time.Minute, "start", "agent")
+			waitForDiscovery(t, stack, true, 30*time.Second)
+		}()
+		stack.must("up", "--detach", "--no-deps", "agent-tcp")
+		waitFor(t, "the agent to fall back to a WebSocket", 30*time.Second, func() bool {
+			return hasField(stack.logs("agent-tcp", time.Time{}), "tunnel_open", "transport", "websocket")
+		})
+		waitForDiscovery(t, stack, true, 15*time.Second)
+		request(t, stack)
 	})
 
 	t.Run("reaches the app only through the tunnel", func(t *testing.T) {
@@ -82,7 +109,9 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		if hasEvent(stack.logs("relay", restarted), "heartbeat_failed") {
 			t.Errorf("the restarted relay's heartbeat failed:\n%s", stack.logs("relay", restarted))
 		}
-		waitForDiscovery(t, stack, true, 30*time.Second) // the agent dials the new relay
+		// The agent dials the new relay once it notices the old one died: over
+		// QUIC, at the restarted relay's stateless reset or the 15 s idle timeout.
+		waitForDiscovery(t, stack, true, 45*time.Second)
 		session := request(t, stack)
 		waitFor(t, "the restarted relay to log a session", 15*time.Second, func() bool {
 			return hasRecord(stack.logs("relay", restarted), "session_released", session)
@@ -190,6 +219,9 @@ func start(t *testing.T, services ...string) *stack {
 		ports[key] = freePort(t)
 		fmt.Fprintf(&env, "LFM_%s_PORT=%d\n", key, ports[key])
 	}
+	tlsDir := filepath.Join(t.TempDir(), "tls")
+	relayTLS(t, tlsDir)
+	fmt.Fprintf(&env, "LFM_TLS_DIR=%s\n", tlsDir)
 	s.envFile = filepath.Join(t.TempDir(), "env")
 	if err := os.WriteFile(s.envFile, []byte(env.String()), 0o600); err != nil {
 		t.Fatal(err)
@@ -247,6 +279,17 @@ func (s *stack) run(timeout time.Duration, args ...string) (string, error) {
 
 func hasEvent(logs, event string) bool { return hasRecord(logs, event, "") }
 
+// hasField reports a JSON log record with this event and key set to value.
+func hasField(logs, event, key, value string) bool {
+	for _, line := range strings.Split(logs, "\n") {
+		var r map[string]any
+		if json.Unmarshal([]byte(line), &r) == nil && r["event"] == event && r[key] == value {
+			return true
+		}
+	}
+	return false
+}
+
 // hasRecord reports a JSON log record with this event, and this session when
 // session is not empty.
 func hasRecord(logs, event, session string) bool {
@@ -281,6 +324,36 @@ func get(url string) (string, error) {
 		return "", fmt.Errorf("GET %s: %d", url, resp.StatusCode)
 	}
 	return string(body), err
+}
+
+// relayTLS writes a self-signed certificate for "relay" and its key into
+// dir, as tools/devenv does for the local stack. The key is readable, since
+// Compose mounts it with its own mode; the directory keeps it private.
+func relayTLS(t *testing.T, dir string) {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "relay"}, DNSNames: []string{"relay"},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keyDER, _ := x509.MarshalECPrivateKey(key)
+	if err := os.Mkdir(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for name, block := range map[string]*pem.Block{
+		"relay-tls.crt": {Type: "CERTIFICATE", Bytes: der},
+		"relay-tls.key": {Type: "EC PRIVATE KEY", Bytes: keyDER},
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), pem.EncodeToMemory(block), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 }
 
 func freePort(t *testing.T) int {

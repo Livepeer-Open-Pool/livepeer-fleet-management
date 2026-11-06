@@ -62,7 +62,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |
 | `fleet/internal/relay` | The relay's domain: deployments and servers, config, the registrar, the table of connected servers and bound sessions, the runner and tunnel endpoints | exists |
 | `fleet/internal/providers/logging` | The JSON logger every fleet component takes | exists |
-| `fleet/internal/providers/tunnel` | The tunnel a server opens to its relay: yamux streams over a WebSocket on TCP 443 | exists; QUIC planned |
+| `fleet/internal/providers/tunnel` | The tunnel a server opens to its relay: QUIC, or yamux streams over a WebSocket on TCP 443 | exists |
 | `fleet/contracttest` | Fleet components against the pinned node image (`make contract`, needs Docker) | exists |
 | `fleet/cmd/fleet-agent` | The agent on each GPU server | skeleton: keeps its tunnel open and serves the apps its config names; desired state comes with fleet control |
 | `fleet/internal/agent` | The agent's domain: its apps, config, the tunnel loop with backoff, and routing the relay's requests to apps | exists |
@@ -176,5 +176,6 @@ request.
 | Live runner standard | v0.2.0 (`6eb406e09bc4`) | The envelope relays pass through |
 | Gyral | 0.3.10 | The web framework |
 | `gorilla/websocket`, `hashicorp/yamux` | v1.5.3, v0.1.2 | The TCP 443 tunnel, as the go-livepeer pool ran it |
+| `quic-go/quic-go` | v0.64.1 | The QUIC tunnel |
 
 Copies of their documents are in [`docs/references/`](docs/references/index.md).

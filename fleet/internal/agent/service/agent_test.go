@@ -35,9 +35,9 @@ func relay(t *testing.T) (url string, tunnels chan tunnel.Session) {
 func TestTheAgentServesTheRelaysRequestsAndRedialsWhenTheTunnelEnds(t *testing.T) {
 	url, tunnels := relay(t)
 	answer := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "served "+r.URL.Path) })
-	a := service.New(func(ctx context.Context) (tunnel.Session, error) {
+	a := service.New(websocket(func(ctx context.Context) (tunnel.Session, error) {
 		return tunnel.Dial(ctx, url, nil, tunnel.Options{})
-	}, answer, quiet())
+	}), answer, quiet())
 	a.Sleep = func(context.Context, time.Duration) bool { return true }
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
@@ -66,13 +66,13 @@ func TestTheAgentServesTheRelaysRequestsAndRedialsWhenTheTunnelEnds(t *testing.T
 func TestBackoffDoublesToItsCapAndResetsAfterAStableTunnel(t *testing.T) {
 	now := time.Date(2026, 11, 6, 0, 0, 0, 0, time.UTC)
 	failures := 7
-	a := service.New(func(context.Context) (tunnel.Session, error) {
+	a := service.New(websocket(func(context.Context) (tunnel.Session, error) {
 		if failures > 0 {
 			failures--
 			return nil, errors.New("connection refused")
 		}
 		return &lasting{advance: func() { now = now.Add(2 * time.Minute) }}, nil
-	}, http.NotFoundHandler(), quiet())
+	}), http.NotFoundHandler(), quiet())
 	a.Now = func() time.Time { return now }
 	var waits []time.Duration
 	ctx, cancel := context.WithCancel(context.Background())
@@ -104,9 +104,9 @@ func TestARefusedCredentialIsLoggedAndRetried(t *testing.T) {
 	var out bytes.Buffer
 	var mu sync.Mutex
 	log := slog.New(slog.NewJSONHandler(&lockedWriter{w: &out, mu: &mu}, nil))
-	a := service.New(func(context.Context) (tunnel.Session, error) {
+	a := service.New(websocket(func(context.Context) (tunnel.Session, error) {
 		return nil, &tunnel.Refused{Status: http.StatusUnauthorized, Message: "unknown server credential"}
-	}, http.NotFoundHandler(), log)
+	}), http.NotFoundHandler(), log)
 	tries := 0
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -124,6 +124,49 @@ func TestARefusedCredentialIsLoggedAndRetried(t *testing.T) {
 	if tries != 2 || !strings.Contains(out.String(), `"event":"tunnel_refused"`) || !strings.Contains(out.String(), `"status":401`) {
 		t.Fatalf("want the refusal logged with its status and the dial retried; tries %d, logs:\n%s", tries, out.String())
 	}
+}
+
+func TestQUICIsTriedFirstAndTCPIsTheFallback(t *testing.T) {
+	url, tunnels := relay(t)
+	var out bytes.Buffer
+	var mu sync.Mutex
+	log := slog.New(slog.NewJSONHandler(&lockedWriter{w: &out, mu: &mu}, nil))
+	var quicTries int
+	var tries sync.Mutex
+	a := service.New([]service.Dialer{
+		{Transport: "quic", Dial: func(context.Context) (tunnel.Session, error) {
+			tries.Lock()
+			defer tries.Unlock()
+			quicTries++
+			return nil, errors.New("no UDP here")
+		}},
+		{Transport: "websocket", Dial: func(ctx context.Context) (tunnel.Session, error) {
+			return tunnel.Dial(ctx, url, nil, tunnel.Options{})
+		}},
+	}, http.NotFoundHandler(), log)
+	a.Sleep = func(context.Context, time.Duration) bool { return true }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = a.Run(ctx) }()
+
+	next(t, tunnels).Close() // served over the fallback, then ended
+	next(t, tunnels)         // and opened again
+	tries.Lock()
+	n := quicTries
+	tries.Unlock()
+	if n < 2 {
+		t.Fatalf("QUIC should be tried first each time; tried %d times", n)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if !strings.Contains(out.String(), `"event":"tunnel_open","transport":"websocket"`) ||
+		!strings.Contains(out.String(), `"event":"tunnel_failed","transport":"quic"`) {
+		t.Fatalf("want the QUIC failure and the fallback logged:\n%s", out.String())
+	}
+}
+
+func websocket(dial func(context.Context) (tunnel.Session, error)) []service.Dialer {
+	return []service.Dialer{{Transport: "websocket", Dial: dial}}
 }
 
 // lasting is a tunnel that lasts until the agent first serves it, moving the
