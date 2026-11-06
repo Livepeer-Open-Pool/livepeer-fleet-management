@@ -1,0 +1,68 @@
+// Package config reads a fleet agent's settings.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/types"
+)
+
+// Config is a fleet agent's settings. Until fleet control sends desired state
+// (roadmap step 4), the config names the apps the agent serves.
+type Config struct {
+	ServerID       string      `json:"server_id"`       // for its logs; the relay knows the server by its credential
+	RelayURL       string      `json:"relay_url"`       // the relay's tunnel endpoint, ws:// or wss://
+	CredentialFile string      `json:"credential_file"` // holds the server's credential
+	Apps           []types.App `json:"apps"`
+	Credential     string      `json:"-"` // read from CredentialFile; never in the config itself
+}
+
+// Parse reads an agent's JSON config, and its credential from the file the
+// config names, using read. Unknown fields are refused.
+func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) {
+	var cfg Config
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("agent config: %w", err)
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("agent config: %w", err)
+	}
+	secret, err := read(cfg.CredentialFile)
+	if err != nil {
+		return Config{}, fmt.Errorf("agent config: read the credential file %s: %w", cfg.CredentialFile, err)
+	}
+	if cfg.Credential = strings.TrimSpace(string(secret)); cfg.Credential == "" {
+		return Config{}, fmt.Errorf("agent config: the credential file %s is empty", cfg.CredentialFile)
+	}
+	return cfg, nil
+}
+
+func (c Config) validate() error {
+	u, err := url.Parse(c.RelayURL)
+	switch {
+	case err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "":
+		return fmt.Errorf("relay_url %q must be the relay's ws:// or wss:// tunnel address", c.RelayURL)
+	case c.CredentialFile == "":
+		return errors.New("credential_file is empty; name the file holding this server's credential")
+	case len(c.Apps) == 0:
+		return errors.New("give at least one app")
+	}
+	seen := map[string]bool{}
+	for _, a := range c.Apps {
+		if err := a.Validate(); err != nil {
+			return err
+		}
+		if seen[a.Deployment] {
+			return fmt.Errorf("deployment %s is served twice", a.Deployment)
+		}
+		seen[a.Deployment] = true
+	}
+	return nil
+}
