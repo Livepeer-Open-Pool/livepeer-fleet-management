@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/runtime"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
@@ -34,7 +35,7 @@ func app(t *testing.T) (*httptest.Server, chan seen) {
 
 func relay(t *testing.T, deployments ...types.Deployment) *httptest.Server {
 	t.Helper()
-	h, err := runtime.Handler(deployments, slog.New(slog.NewJSONHandler(io.Discard, nil)))
+	h, err := runtime.Handler(deployments, service.NewFleet(deployments, nil), slog.New(slog.NewJSONHandler(io.Discard, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

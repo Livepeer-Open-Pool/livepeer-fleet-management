@@ -21,6 +21,11 @@ const (
 	retryAfter = 2 * time.Second
 	// unregisterTimeout bounds the goodbye on shutdown.
 	unregisterTimeout = 5 * time.Second
+	// earliest is the least time between heartbeats sent early because the
+	// connected servers changed.
+	earliest = time.Second
+	// maxCapacity is the most the node takes for one app.
+	maxCapacity = 10000
 )
 
 // Registrar keeps a relay's deployments registered with the node, and follows
@@ -29,6 +34,7 @@ const (
 type Registrar struct {
 	cfg         config.Config
 	node        Node
+	fleet       *Fleet
 	sessions    *Sessions
 	credentials Credentials
 	log         *slog.Logger
@@ -42,23 +48,32 @@ type Registrar struct {
 }
 
 // NewRegistrar returns a registrar for cfg's deployments.
-func NewRegistrar(cfg config.Config, node Node, sessions *Sessions, credentials Credentials, log *slog.Logger) *Registrar {
-	return &Registrar{cfg: cfg, node: node, sessions: sessions, credentials: credentials, log: log}
+func NewRegistrar(cfg config.Config, node Node, fleet *Fleet, sessions *Sessions, credentials Credentials, log *slog.Logger) *Registrar {
+	return &Registrar{cfg: cfg, node: node, fleet: fleet, sessions: sessions, credentials: credentials, log: log}
 }
 
 // Snapshot is the heartbeat that registers every deployment in cfg, at the
-// operator's prices. The node replaces a runner's apps with each snapshot.
-func Snapshot(cfg config.Config) nodetypes.HeartbeatRequest {
+// operator's prices. The node replaces a runner's apps with each snapshot. A
+// deployment served by servers takes their capacity; with none connected it
+// stays registered, so its id and URL stay put, but unavailable.
+func Snapshot(cfg config.Config, fleet *Fleet) nodetypes.HeartbeatRequest {
 	apps := make([]nodetypes.App, 0, len(cfg.Deployments))
 	for _, d := range cfg.Deployments {
+		capacity, status := d.Capacity, "ready"
+		if d.AppURL == "" {
+			capacity = min(fleet.Capacity(d.ID), maxCapacity)
+			if capacity == 0 {
+				capacity, status = 1, "unavailable" // the node takes no less than 1
+			}
+		}
 		apps = append(apps, nodetypes.App{
 			ID:         d.AppID(cfg.RelayID),
 			App:        d.Capability,
 			RunnerURL:  strings.TrimRight(cfg.PublicURL, "/") + "/d/" + d.ID,
 			Mode:       d.Mode,
-			Capacity:   d.Capacity,
+			Capacity:   capacity,
 			PriceInfo:  nodetypes.PriceInfo{Price: json.Number(d.PriceUSD), Currency: "usd", Unit: nodeUnit(d.PriceUnit)},
-			Status:     "ready",
+			Status:     status,
 			Metadata:   d.Metadata,
 			SessionIDs: []string{},
 		})
@@ -91,7 +106,7 @@ func (r *Registrar) Beat(ctx context.Context) (time.Duration, error) {
 	if credential == "" {
 		credential = r.cfg.BootstrapSecret
 	}
-	resp, err := r.node.Heartbeat(ctx, credential, Snapshot(r.cfg))
+	resp, err := r.node.Heartbeat(ctx, credential, Snapshot(r.cfg, r.fleet))
 	if err != nil {
 		var refusal *nodetypes.Refusal
 		if errors.As(err, &refusal) && refusal.Status == http.StatusUnauthorized {
@@ -162,21 +177,42 @@ func (r *Registrar) unfollow() {
 
 // Run beats until ctx ends, then stops following the o2r channel and
 // unregisters, so the node stops sending work at once rather than when the
-// registration expires.
+// registration expires. When servers connect or leave it beats early, at
+// most once a second, so the node's capacity follows the fleet.
 func (r *Registrar) Run(ctx context.Context) error {
 	for {
+		last := time.Now()
 		next, err := r.Beat(ctx)
 		if err != nil && ctx.Err() == nil {
 			r.log.Warn("heartbeat failed", "event", "heartbeat_failed", "error", err)
 		}
-		timer := time.NewTimer(next)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !r.wait(ctx, next, last) {
 			r.unfollow()
 			return r.unregister()
-		case <-timer.C:
 		}
+	}
+}
+
+// wait returns when it is time to beat again: after next, or as soon as the
+// fleet changes but no sooner than earliest after last. It reports false when
+// ctx ends.
+func (r *Registrar) wait(ctx context.Context, next time.Duration, last time.Time) bool {
+	timer := time.NewTimer(next)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	case <-r.fleet.Changed():
+	}
+	soonest := time.NewTimer(time.Until(last.Add(earliest)))
+	defer soonest.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-soonest.C:
+		return true
 	}
 }
 

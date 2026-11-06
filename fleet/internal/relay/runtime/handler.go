@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
@@ -20,12 +21,16 @@ import (
 var paymentHeaders = []string{"Livepeer-Payment", "Livepeer-Segment"}
 
 // Handler serves each deployment under /d/{deployment}/, the runner_url the
-// relay registers. The node appends the client's path to that URL, so
-// /d/echo/v1/chat reaches the deployment's app at /v1/chat. Session headers
-// pass through untouched.
-func Handler(deployments []types.Deployment, log *slog.Logger) (http.Handler, error) {
+// relay registers. A deployment its servers serve goes over a server's
+// tunnel; one with an app_url goes to that app, where the node's path
+// /d/echo/v1/chat arrives as /v1/chat. Session headers pass through untouched.
+func Handler(deployments []types.Deployment, fleet *service.Fleet, log *slog.Logger) (http.Handler, error) {
 	proxies := make(map[string]http.Handler, len(deployments))
 	for _, d := range deployments {
+		if d.AppURL == "" {
+			proxies[d.ID] = tunneled(d.ID, fleet, log)
+			continue
+		}
 		target, err := url.Parse(d.AppURL)
 		if err != nil {
 			return nil, fmt.Errorf("deployment %s: app_url: %w", d.ID, err)

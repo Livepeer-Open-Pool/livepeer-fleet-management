@@ -2,6 +2,7 @@ package service
 
 import (
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -11,20 +12,32 @@ import (
 // Sessions follows the sessions the node opens on a relay's deployments. It
 // is safe for concurrent use.
 type Sessions struct {
-	log  *slog.Logger
-	mu   sync.Mutex
-	open map[string]time.Time // session id → when it was reserved
+	fleet  *Fleet
+	prefix string // the relay's app ids are prefix + deployment id
+	log    *slog.Logger
+	mu     sync.Mutex
+	open   map[string]time.Time // session id → when it was reserved
 }
 
-// NewSessions returns an empty session table.
-func NewSessions(log *slog.Logger) *Sessions {
-	return &Sessions{log: log, open: map[string]time.Time{}}
+// NewSessions returns an empty session table for the relay relayID, binding
+// and freeing sessions in fleet.
+func NewSessions(fleet *Fleet, relayID string, log *slog.Logger) *Sessions {
+	return &Sessions{fleet: fleet, prefix: relayID + "-", log: log, open: map[string]time.Time{}}
 }
 
-// Observe records one session event from the node. The duration of a released
-// session comes from the node's own timestamps. Session tokens are
-// credentials and are never logged.
+// Observe records one session event from the node. A reserved session is
+// bound to a server now, unless its first request got there first; a released
+// one frees its place. The duration of a released session comes from the
+// node's own timestamps. Session tokens are credentials and are never logged.
 func (s *Sessions) Observe(e nodetypes.SessionEvent) {
+	switch e.Kind {
+	case nodetypes.Reserved:
+		if deployment, ok := strings.CutPrefix(e.AppID, s.prefix); ok {
+			_, _, _ = s.fleet.Bind(deployment, e.Session) // a request finding no server answers for itself
+		}
+	case nodetypes.Released:
+		s.fleet.Release(e.Session)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch e.Kind {

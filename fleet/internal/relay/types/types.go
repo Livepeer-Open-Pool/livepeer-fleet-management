@@ -3,6 +3,9 @@
 package types
 
 import (
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -23,10 +26,12 @@ const (
 var (
 	routeID    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	decimalUSD = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$`)
+	sha256Hex  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// Deployment is a capability the relay offers the node, served by an app.
-// In this skeleton the app is reached directly; servers and tunnels come later.
+// Deployment is a capability the relay offers the node. Servers serve it over
+// their tunnels, or, while the relay skeleton still allows it, an app the
+// relay reaches directly at AppURL.
 type Deployment struct {
 	ID         string `json:"id"`
 	Capability string `json:"capability"` // the node's App: what the deployment does
@@ -34,8 +39,8 @@ type Deployment struct {
 	Capacity   int    `json:"capacity"`
 	PriceUSD   string `json:"price_usd"`  // a decimal string, never a float
 	PriceUnit  string `json:"price_unit"` // hour or request
-	AppURL     string `json:"app_url"`
-	Metadata   string `json:"metadata"` // the live runner standard's envelope, passed through
+	AppURL     string `json:"app_url"`    // an app the relay reaches directly; empty when servers serve it
+	Metadata   string `json:"metadata"`   // the live runner standard's envelope, passed through
 }
 
 // Validate reports the first way d cannot be registered.
@@ -53,8 +58,8 @@ func (d Deployment) Validate() error {
 		return fmt.Errorf("deployment %s has price_usd %q; write a decimal such as 0.50", d.ID, d.PriceUSD)
 	case d.PriceUnit != PerHour && d.PriceUnit != PerRequest:
 		return fmt.Errorf("deployment %s has price_unit %q; use hour or request", d.ID, d.PriceUnit)
-	case !AbsoluteHTTP(d.AppURL):
-		return fmt.Errorf("deployment %s has app_url %q; give an absolute http or https URL", d.ID, d.AppURL)
+	case d.AppURL != "" && !AbsoluteHTTP(d.AppURL):
+		return fmt.Errorf("deployment %s has app_url %q; give an absolute http or https URL, or leave it out for servers to serve", d.ID, d.AppURL)
 	}
 	return nil
 }
@@ -68,3 +73,34 @@ func AbsoluteHTTP(raw string) bool {
 // AppID is the deployment's registration id on the node: unique across relays,
 // and the same after every restart, so discovery URLs stay put.
 func (d Deployment) AppID(relayID string) string { return relayID + "-" + d.ID }
+
+// Server is a GPU server allowed to open a tunnel to this relay.
+type Server struct {
+	ID               string   `json:"id"`
+	CredentialSHA256 string   `json:"credential_sha256"` // hex; the credential itself is never stored
+	Deployments      []string `json:"deployments"`       // the deployments it serves
+}
+
+// Validate reports the first way s cannot serve.
+func (s Server) Validate() error {
+	switch {
+	case !routeID.MatchString(s.ID):
+		return fmt.Errorf("server id %q must be lower-case letters, digits, '-' or '_'", s.ID)
+	case !sha256Hex.MatchString(s.CredentialSHA256):
+		return fmt.Errorf("server %s has credential_sha256 %q; give the credential's SHA-256 as 64 lower-case hex digits", s.ID, s.CredentialSHA256)
+	case len(s.Deployments) == 0:
+		return fmt.Errorf("server %s serves no deployments", s.ID)
+	}
+	return nil
+}
+
+// Accepts reports whether credential is this server's, in constant time.
+func (s Server) Accepts(credential string) bool {
+	return credential != "" && subtle.ConstantTimeCompare([]byte(HashCredential(credential)), []byte(s.CredentialSHA256)) == 1
+}
+
+// HashCredential is how a server's credential is known: its SHA-256, in hex.
+func HashCredential(credential string) string {
+	sum := sha256.Sum256([]byte(credential))
+	return hex.EncodeToString(sum[:])
+}

@@ -32,6 +32,7 @@ over TCP 443 first, then over QUIC with TCP 443 as the fallback.
 | The fleet agent skeleton | `lfm-6kd.3` | `lfm-6kd.1` |
 | Contract test: an app reachable only through the tunnel | `lfm-6kd.4` | `lfm-6kd.2`, `lfm-6kd.3` |
 | QUIC with TCP 443 fallback | `lfm-6kd.5` | `lfm-6kd.4` |
+| Release unservable sessions with the node's stop callback | `lfm-6kd.6` | `lfm-6kd.2` |
 
 ## Decision log
 
@@ -51,9 +52,24 @@ over TCP 443 first, then over QUIC with TCP 443 as the fallback.
   servers**: each server's id, a hash of its credential, and the deployments it
   serves. The agent's config names the local app of each deployment.
 
+- **2026-11-06. The tunnel endpoint has its own listener** (`tunnel_listen`):
+  servers dial it from the internet, while the runner endpoint faces only the
+  node. A server presents its credential as a bearer token; the relay keeps
+  only its SHA-256.
+- **2026-11-06. The relay forwards the node's path unchanged**
+  (`/d/<deployment>/...`), so one agent can serve several deployments and tell
+  them apart.
+- **2026-11-06. A deployment with no connected server stays registered as
+  `unavailable` with capacity 1**, the least the node takes, so its app id and
+  discovery URL never change.
+- **2026-11-06. `app_url` stays, optional, until the contract test runs through
+  an agent** (`lfm-6kd.4`), which removes it.
+
 ## Surprises
 
-None yet.
+- **2026-11-06.** The design said the registrar advertises *free* slots. The
+  node counts sessions in use itself, so advertising free slots would count
+  them twice; the relay advertises total capacity, and the design now says so.
 
 ## Outcome
 

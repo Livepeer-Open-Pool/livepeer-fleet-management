@@ -159,9 +159,11 @@ service.
 - **Binding.** A session is bound when the node reports it `reserved`, or when
   the first request carrying its id arrives, whichever comes first. The router
   picks the in-rotation instance with the fewest sessions, ties at random.
-- **Capacity.** The registrar advertises the free slots of in-rotation instances,
-  and heartbeats as soon as that number changes (at most once a second), not on
-  the interval.
+- **Capacity.** The registrar advertises the total capacity of the in-rotation
+  instances, and heartbeats as soon as that number changes (at most once a
+  second), not on the interval. The node counts the sessions in use itself. A
+  deployment with no instance stays registered as `unavailable`, so its app id
+  and URL do not change.
 - **Overbooking.** A session for a deployment with no free instance (a server
   just dropped) gets a 503, and the relay releases it with the node's runner stop
   callback (`POST /runner/{app_id}/session/{session_id}/stop`), so the customer

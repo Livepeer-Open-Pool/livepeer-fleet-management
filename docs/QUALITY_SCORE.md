@@ -17,7 +17,7 @@ pull request that changes it.
 | Enforcement and CI | B | Every rule has tests and runs on each PR; no web lints until the web workspace exists | 2026-11-06 |
 | Contracts | B | Both sides generated and held to the same examples; the Control API has only its usage feed so far, and optional fields are not supported yet | 2026-11-06 |
 | Per-worktree boot and observability | B | Two worktrees run at once; logs, metrics and traces are queryable. CI boots part of the stack for the contract test, not the observability services; no service of ours sends metrics or traces yet | 2026-11-06 |
-| Relay | C | A skeleton: registers deployments, proxies to apps it reaches directly, logs sessions; unit-tested and contract-tested against the pinned node. No tunnel, metrics or traces yet | 2026-11-06 |
+| Relay | C | Registers deployments at the capacity of connected servers, accepts servers' tunnels, binds sessions and forwards over tunnels; unit-tested, and contract-tested against the pinned node for directly reached apps only until `lfm-6kd.4`. Does not yet release unservable sessions on the node (`lfm-6kd.6`); no metrics or traces | 2026-11-06 |
 | Fleet control | — | Roadmap step 4 | 2026-11-06 |
 | Fleet agent and tunnel | D | The TCP 443 transport exists and is tested, keepalive included; no relay endpoint or agent uses it yet (`lfm-6kd`) | 2026-11-06 |
 | Fleet console and CLI | — | Roadmap step 5 | 2026-11-06 |
