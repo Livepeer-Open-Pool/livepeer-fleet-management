@@ -27,8 +27,9 @@ Name it after the work (`exec-plans/active/<slug>.md`) and keep these sections:
 5. **Surprises**: dated entries; what turned out differently, and what it changed.
 6. **Outcome**: written when the epic closes.
 
-When the epic closes, write the outcome and move the plan to
-`exec-plans/completed/`, adding it to that folder's index.
+List the plan in `exec-plans/active/index.md`. When the epic closes, write the
+outcome and move the plan to `exec-plans/completed/`, from one index to the
+other.
 
 ## Roadmap
 
