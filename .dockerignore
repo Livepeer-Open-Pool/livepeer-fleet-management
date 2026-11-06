@@ -1,0 +1,7 @@
+.git
+.beads
+**/node_modules
+dev/.state
+skills
+docs
+web

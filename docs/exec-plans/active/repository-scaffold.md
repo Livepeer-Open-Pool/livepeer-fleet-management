@@ -74,6 +74,10 @@ node.
 - **2026-11-06. The web workspace starts with `@lfm/contracts`.** Pinned:
   pnpm 10.33.2, TypeScript 7.0.2, Zod 4.6.7, Vitest 4.1.12. Vitest 5.1.0 was
   skipped because it was four days old.
+- **2026-11-06. The local stack** (`lfm-mha.4`): VictoriaMetrics for metrics,
+  Vector shipping container logs to VictoriaLogs, Jaeger for traces over OTLP;
+  each worktree gets its own Compose project, port block and bootstrap secret
+  from `tools/devenv`. Images pinned to releases at least two weeks old.
 
 ## Surprises
 
@@ -88,6 +92,12 @@ node.
 
 - **2026-11-06.** Go's test cache returned a pass after a test's input file
   outside its package changed, so `make test` runs with `-count=1`.
+- **2026-11-06.** Building the local stack: Vector 0.60 did not substitute
+  `${LFM_PROJECT}` inside its label filter, so it watched no container (Compose
+  now fills the value into an inline config); rootless Docker keeps its socket
+  where `DOCKER_HOST` says and refuses a read-only mount of it; VictoriaMetrics
+  hides the newest 30 s of data by default; Jaeger 2's query API lives under
+  `/api/v3`.
 
 ## Outcome
 

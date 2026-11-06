@@ -28,8 +28,10 @@ Every service emits:
 - **Traces** with OpenTelemetry, propagated from the node's request into the
   relay and across the tunnel.
 
-`make up` *(planned, `lfm-mha.4`)* boots a local stack per worktree so an agent
-can query logs, metrics and traces for its own change.
+`make up` boots a local stack per worktree, so an agent can check its own change
+against real logs (VictoriaLogs), metrics (VictoriaMetrics) and traces (Jaeger,
+fed over OTLP). Every service the stack gains must send all three there; see
+[the local stack](../dev/README.md).
 
 ## Limits
 
