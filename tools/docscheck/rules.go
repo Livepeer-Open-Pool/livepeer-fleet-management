@@ -18,6 +18,7 @@ type indexSpec struct {
 var indexes = []indexSpec{
 	{dir: "docs/design-docs", statuses: []string{"Accepted", "Verified", "Superseded"}},
 	{dir: "docs/product-specs", statuses: []string{"Specified", "Built"}},
+	{dir: "docs/exec-plans/active"}, // its index keeps the folder when no plan is active
 	{dir: "docs/exec-plans/completed"},
 }
 
@@ -128,7 +129,7 @@ var epicLine = regexp.MustCompile("^Epic: `[a-z][a-z0-9-]*-[a-z0-9.]+`")
 // checkActivePlans requires every active execution plan to name its epic.
 func (c *checker) checkActivePlans() {
 	for _, rel := range sortedKeys(c.docs) {
-		if path.Dir(rel) != "docs/exec-plans/active" {
+		if path.Dir(rel) != "docs/exec-plans/active" || path.Base(rel) == "index.md" {
 			continue
 		}
 		if !anyLine(c.docs[rel], epicLine) {
