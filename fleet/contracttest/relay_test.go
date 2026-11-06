@@ -233,6 +233,10 @@ func start(t *testing.T, services ...string) *stack {
 			t.Logf("logs of %s:\n%s", s.project, s.compose(time.Minute, "logs", "--no-color"))
 		}
 		s.compose(3*time.Minute, "down", "--volumes", "--remove-orphans", "--rmi", "local")
+		if left, _ := exec.Command("docker", "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.project="+s.project).Output(); len(left) > 0 {
+			t.Errorf("compose down left containers of %s behind: %s", s.project, left)
+			_ = exec.Command("docker", append([]string{"rm", "--force"}, strings.Fields(string(left))...)...).Run()
+		}
 	})
 	args := append([]string{"up", "--detach", "--build", "--wait", "--wait-timeout", "180"}, services...)
 	if out, err := s.run(10*time.Minute, args...); err != nil {
@@ -269,7 +273,9 @@ func (s *stack) compose(timeout time.Duration, args ...string) string {
 func (s *stack) run(timeout time.Duration, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
-	full := append([]string{"compose", "--env-file", s.envFile, "-f", s.file, "-p", s.project}, args...)
+	// The fallback profile, so that down also removes agent-tcp, which only
+	// some subtests start; up starts only the services it names.
+	full := append([]string{"compose", "--env-file", s.envFile, "-f", s.file, "-p", s.project, "--profile", "fallback"}, args...)
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", full...)
 	cmd.Stdout, cmd.Stderr = &out, &out
