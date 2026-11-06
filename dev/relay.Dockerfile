@@ -2,6 +2,8 @@
 # fleet/cmd/fleet-relay. The fleet module needs only the standard library.
 FROM golang:1.27.2-alpine AS build
 WORKDIR /src/fleet
+COPY fleet/go.mod fleet/go.sum ./
+RUN go mod download
 COPY fleet/ ./
 RUN CGO_ENABLED=0 GOWORK=off go build -trimpath -o /fleet-relay ./cmd/fleet-relay
 
