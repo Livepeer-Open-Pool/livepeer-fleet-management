@@ -125,4 +125,26 @@ node.
 
 ## Outcome
 
-Written when `lfm-mha` closes.
+Closed 2026-11-06. Five pull requests (#1 to #5), and #6 from what #5 found,
+turned an empty repository into one where an agent can work alone:
+
+- **A knowledge base an agent navigates.** `AGENTS.md` is a map under 120
+  lines; `docs/` holds the design, specs, plans and references, and the docs
+  checks keep its links, indexes and statuses true.
+- **Rules a machine enforces.** The layers, structured logging and file size
+  are analyzers whose messages say how to fix what they find; structure tests
+  hold the module layout. CI runs `make check` and nothing else.
+- **Contracts both sides generate from.** One reading of each JSON Schema
+  emits the Go types and the Zod schemas, and both are held to the same
+  examples.
+- **A whole system per worktree.** `make up` boots the node, the relay and the
+  observability stack on the worktree's own ports, with logs, metrics and
+  traces an agent can query.
+- **The design's core claim, proven.** A relay registers with the unchanged,
+  pinned node at the operator's prices, sees every session the node opens, and
+  serves the node's requests; the contract test runs it against the real
+  image in CI.
+
+Left open: `lfm-10z`, moving the node's pin to a release, waits on a
+`livepeer/node` release that includes multi-app registration (still v1.0.6 on
+2026-11-06). Work went on in the next epic, `lfm-6kd` (tunnel and agent).
