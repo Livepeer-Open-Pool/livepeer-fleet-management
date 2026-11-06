@@ -13,6 +13,7 @@ type Node interface {
 	Heartbeat(ctx context.Context, credential string, req nodetypes.HeartbeatRequest) (nodetypes.HeartbeatResponse, error)
 	Subscribe(ctx context.Context, channelURL string, handle func(nodetypes.SessionEvent)) error
 	Unregister(ctx context.Context, runnerID, credential string) error
+	StopSession(ctx context.Context, appID, sessionID, token string) error
 }
 
 // Credentials keeps the runner credential the node issued, so a restarted

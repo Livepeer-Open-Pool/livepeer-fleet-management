@@ -53,23 +53,34 @@ func (c *Client) Heartbeat(ctx context.Context, credential string, req types.Hea
 		return types.HeartbeatResponse{}, err
 	}
 	var resp types.HeartbeatResponse
-	err = c.call(ctx, http.MethodPost, "/runners/heartbeat", credential, body, &resp)
+	err = c.call(ctx, http.MethodPost, "/runners/heartbeat", authorized(credential), body, &resp)
 	return resp, err
 }
 
 // Unregister removes the runner and its apps from the node.
 func (c *Client) Unregister(ctx context.Context, runnerID, credential string) error {
-	return c.call(ctx, http.MethodPost, "/runners/"+url.PathEscape(runnerID)+"/unregister", credential, nil, nil)
+	return c.call(ctx, http.MethodPost, "/runners/"+url.PathEscape(runnerID)+"/unregister", authorized(credential), nil, nil)
 }
 
-func (c *Client) call(ctx context.Context, method, path, credential string, body []byte, out any) error {
+// StopSession releases a session on the node, as its runner, with the
+// session's own token: the node revokes it and the customer stops paying.
+func (c *Client) StopSession(ctx context.Context, appID, sessionID, token string) error {
+	path := "/runner/" + url.PathEscape(appID) + "/session/" + url.PathEscape(sessionID) + "/stop"
+	return c.call(ctx, http.MethodPost, path, http.Header{"Livepeer-Session-Token": {token}}, nil, nil)
+}
+
+func authorized(credential string) http.Header { return http.Header{"Authorization": {credential}} }
+
+func (c *Client) call(ctx context.Context, method, path string, header http.Header, body []byte, out any) error {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.base.String()+path, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}
-	req.Header.Set("Authorization", credential)
+	for name, values := range header {
+		req.Header[name] = values
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}

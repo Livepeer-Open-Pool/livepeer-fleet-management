@@ -57,6 +57,7 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	fleet := service.NewFleet(cfg.Deployments, cfg.Servers)
+	fleet.OnDrop = service.Stopper(node, cfg.RelayID, log)
 	handler := runtime.Handler(cfg.Deployments, fleet, log)
 
 	// Listen before registering: the node may send work as soon as it accepts

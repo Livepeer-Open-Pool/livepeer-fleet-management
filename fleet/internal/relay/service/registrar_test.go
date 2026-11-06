@@ -255,6 +255,7 @@ type fakeNode struct {
 	requests         []nodetypes.HeartbeatRequest
 	subscriptions    []string
 	unregistered     []string
+	stopped          []string
 	subscriptionsEnd bool
 	onHeartbeat      func(n int)
 }
@@ -317,6 +318,31 @@ func (n *fakeNode) waitForHeartbeats(t *testing.T, want int) []nodetypes.Heartbe
 		}
 		time.Sleep(5 * time.Millisecond)
 	}
+}
+
+func (n *fakeNode) StopSession(_ context.Context, appID, session, token string) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.stopped = append(n.stopped, appID+" "+session+" "+token)
+	return nil
+}
+
+func (n *fakeNode) stops() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string{}, n.stopped...)
+}
+
+func (n *fakeNode) waitForStops(t *testing.T, want int) []string {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for len(n.stops()) < want {
+		if time.Now().After(deadline) {
+			t.Fatalf("want %d stops, got %v", want, n.stops())
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return n.stops()
 }
 
 func (n *fakeNode) credentialsUsed() []string {

@@ -80,6 +80,13 @@ over TCP 443 first, then over QUIC with TCP 443 as the fallback.
   (`tools/devenv`), and the relay's config moved inline into
   `dev/compose.yaml`, so Compose can fill in the credential's hash.
 
+- **2026-11-06. A session no server can serve is stopped on the node**
+  (`lfm-6kd.6`) with the runner stop callback and the session's own token: when
+  its server's tunnel ends or is replaced, and when no server can take it. The
+  fleet reports each such session once, outside its lock, and the relay calls
+  the node on a goroutine of its own, so neither the request path nor the
+  fleet waits on the node.
+
 ## Surprises
 
 - **2026-11-06.** The design said the registrar advertises *free* slots. The

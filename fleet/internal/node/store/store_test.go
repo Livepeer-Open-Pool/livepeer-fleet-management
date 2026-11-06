@@ -165,3 +165,18 @@ func client(t *testing.T, baseURL string) *store.Client {
 	}
 	return c
 }
+
+func TestStopSessionSendsTheSessionsToken(t *testing.T) {
+	var got string
+	node := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got = r.Method + " " + r.URL.Path + " " + r.Header.Get("Livepeer-Session-Token")
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	defer node.Close()
+	if err := client(t, node.URL).StopSession(context.Background(), "relay-1-live", "session_1", "tok"); err != nil {
+		t.Fatal(err)
+	}
+	if got != "POST /runner/relay-1-live/session/session_1/stop tok" {
+		t.Fatalf("got %q", got)
+	}
+}

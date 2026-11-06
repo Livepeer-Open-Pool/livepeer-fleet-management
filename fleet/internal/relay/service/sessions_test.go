@@ -65,11 +65,11 @@ func TestTheNodesEventsBindAndFreeSessions(t *testing.T) {
 	at := time.Now()
 	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-gpu", Session: "s1", At: at})
 	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-gpu", Session: "s2", At: at})
-	if _, _, err := f.Bind("gpu", "s3"); !errors.Is(err, service.ErrFull) {
+	if _, _, err := f.Bind("gpu", "s3", "tok"); !errors.Is(err, service.ErrFull) {
 		t.Fatalf("two reserved sessions should fill gpu-1; got %v", err)
 	}
 	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-gpu", Session: "s1", At: at})
-	if _, _, err := f.Bind("gpu", "s3"); err != nil {
+	if _, _, err := f.Bind("gpu", "s3", "tok"); err != nil {
 		t.Fatalf("a released session frees its place; got %v", err)
 	}
 }

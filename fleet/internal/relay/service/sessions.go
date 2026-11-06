@@ -33,7 +33,7 @@ func (s *Sessions) Observe(e nodetypes.SessionEvent) {
 	switch e.Kind {
 	case nodetypes.Reserved:
 		if deployment, ok := strings.CutPrefix(e.AppID, s.prefix); ok {
-			_, _, _ = s.fleet.Bind(deployment, e.Session) // a request finding no server answers for itself
+			_, _, _ = s.fleet.Bind(deployment, e.Session, e.Token) // a request finding no server answers for itself
 		}
 	case nodetypes.Released:
 		s.fleet.Release(e.Session)
