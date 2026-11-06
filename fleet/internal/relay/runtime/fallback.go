@@ -50,7 +50,7 @@ func (t Tunnels) passToNode(server types.Server, stream net.Conn) {
 		return
 	}
 	defer node.Close()
-	toNode, fromNode := splice(stream, node)
+	toNode, fromNode := tunnel.Splice(stream, node)
 	t.Log.Info("passed a connection through to the node", "event", "node_passthrough", "server_id", server.ID,
 		"bytes_to_node", toNode, "bytes_from_node", fromNode)
 }
@@ -70,27 +70,4 @@ func readTarget(r io.Reader) (string, error) {
 		line = append(line, b[0])
 	}
 	return string(line), errors.New("the first line is too long")
-}
-
-// splice copies both ways until both directions end, closing each one's
-// write side as its source ends, and reports the bytes each way.
-func splice(a, b net.Conn) (aToB, bToA int64) {
-	done := make(chan struct{})
-	go func() {
-		aToB, _ = io.Copy(b, a)
-		closeWrite(b)
-		close(done)
-	}()
-	bToA, _ = io.Copy(a, b)
-	closeWrite(a)
-	<-done
-	return aToB, bToA
-}
-
-func closeWrite(c net.Conn) {
-	if cw, ok := c.(interface{ CloseWrite() error }); ok {
-		_ = cw.CloseWrite()
-		return
-	}
-	_ = c.Close() // a yamux stream's Close ends only what it sends
 }
