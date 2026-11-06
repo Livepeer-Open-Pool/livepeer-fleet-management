@@ -78,4 +78,20 @@ releases its sessions.
 
 ## Outcome
 
-Written when `lfm-6nx` closes.
+Closed 2026-11-06, with roadmap step 3 done. Three pull requests (#16, #18,
+#19) built option C of the media path against the pinned node:
+
+- **Media straight to the node.** A live session's app creates its channels
+  with the node's runner callback and publishes to them at the node's public
+  HTTPS address, which is `RunnerServiceURL`; requests alone pass through the
+  relay.
+- **The fallback.** A server whose network cannot reach the node sends the
+  same connections to its agent, which carries them through its tunnel; the
+  relay passes them, TLS untouched, to the node's TLS proxy and nowhere else.
+- **Session events.** Apps behind the relay are told when the node reserves
+  and releases their sessions, at a path they name.
+
+The contract test proves all three with a fake live app; no real live runner
+has been run yet. Open threads: session events are delivered once, without
+retry; in production the agent will point the app's containers at its fallback
+listener when it starts them, which waits for desired state (`lfm-6sx.3`).
