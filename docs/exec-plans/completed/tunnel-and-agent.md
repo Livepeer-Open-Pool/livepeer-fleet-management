@@ -117,4 +117,29 @@ over TCP 443 first, then over QUIC with TCP 443 as the fallback.
 
 ## Outcome
 
-Written when `lfm-6kd` closes.
+Closed 2026-11-06, with roadmap step 2 done: a single-shot request reaches an
+app on a server that opens no ports and has no DNS name, over QUIC or, where
+UDP fails, a WebSocket on TCP 443. Six pull requests (#7 to #12):
+
+- **The tunnel** is a provider with one `Session` shape for both transports,
+  ported from the go-livepeer pool for TCP and built on quic-go for QUIC.
+- **The relay** accepts servers' tunnels by credential hash, binds each
+  session to the server with the fewest sessions, advertises only the capacity
+  of connected servers, forwards with payment headers removed, and releases on
+  the node every session no server can serve.
+- **The fleet agent** keeps one tunnel open, QUIC first, and passes the relay's
+  requests to the apps its config names.
+- **The contract test** runs all of it against the pinned node, with the app on
+  a network only the agent reaches: QUIC and the TCP fallback, an agent
+  leaving, a persistent session released when its server leaves, and a relay
+  killed and restarted.
+
+What it changed elsewhere: the design now says the relay advertises total
+capacity, not free slots; a relay reaches apps only through servers
+(`app_url` is gone); QUIC uses shorter timeouts than TCP, because a QUIC
+agent learns of a relay's crash only from a stateless reset or the idle
+timeout.
+
+Open threads: stateless resets did not reliably reach young tunnels under
+Docker (see Surprises); the agent's apps come from its config, and the
+relay's servers from its own, until fleet control sends them (roadmap step 4).
