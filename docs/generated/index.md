@@ -1,6 +1,8 @@
 # Generated documents
 
-Files here are written by tools, never by hand: database schemas and API
-references produced from the code and `contracts/`. CI fails when one is stale.
+Documents here are written by tools, never by hand, and CI fails when one is
+stale. None exists yet; database schema references arrive with the first store.
 
-Nothing is generated yet; `lfm-mha.3` adds the generator and its check.
+Generated code lives beside the code that uses it, not here:
+`contracts/contracts.gen.go` and `web/packages/contracts/src/generated.ts`, both
+written by `make generate` (see [contracts](../design-docs/contracts.md)).

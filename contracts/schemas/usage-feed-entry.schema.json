@@ -1,0 +1,10 @@
+{
+  "title": "UsageFeedEntry",
+  "description": "One entry of fleet control's usage log: a usage record and its place in the log.",
+  "type": "object",
+  "required": ["seq", "record"],
+  "properties": {
+    "seq": { "type": "integer", "minimum": 1, "description": "The entry's number. Numbers only grow, so a reader resumes after the last one it applied." },
+    "record": { "$ref": "usage-record.schema.json" }
+  }
+}

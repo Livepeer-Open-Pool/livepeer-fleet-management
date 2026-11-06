@@ -63,7 +63,8 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/cmd/fleet` | The operator's CLI | planned |
 | `pool/cmd/pool` | The pool service and its API | planned |
 | `pool/cmd/pool-redemption-reader` | Reads settled tickets from the node's database | planned |
-| `contracts/` | Control API (OpenAPI), usage record and redemption schemas | planned |
+| `contracts/` | Go module: the schemas, the Control API (OpenAPI), examples, and the generated Go types | exists |
+| `web/packages/contracts` | `@lfm/contracts`: the generated Zod schemas | exists |
 | `web/apps/fleet-console` | The operator's fleet console | planned |
 | `web/apps/{marketing,member,admin}` | Open Pool's sites | planned |
 | `tools/archlint`, `tools/cmd/archlint` | The layers, logging and filesize analyzers | exists |
@@ -72,9 +73,9 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `dev/` | Boots the whole system per worktree | planned |
 | `e2e/` | The devnet end-to-end run | planned |
 
-`fleet/`, `pool/` and `tools/` are separate Go modules in one workspace
-(`go.work`). `fleet` and `pool` never require each other; they share only what
-`contracts/` defines.
+`contracts/`, `fleet/`, `pool/` and `tools/` are separate Go modules in one
+workspace (`go.work`). `fleet` and `pool` never require each other; they share
+only what `contracts/` defines (see [contracts](docs/design-docs/contracts.md)).
 
 ## Invariants
 
@@ -139,6 +140,9 @@ request. Each message names the rule broken and how to fix it.
 | `filesize` | At most 500 lines in a code file and 800 in a test file; generated files are exempt | `tools/archlint/filesize.go` |
 | Structure tests | Module paths match their folders; `fleet` and `pool` never require each other; internal trees hold only domains, layers and providers | `tools/structure` |
 | Docs checks | Links and anchors resolve; design docs, specs and completed plans are indexed, with statuses that match; active plans name their epic; `AGENTS.md` stays under 120 lines and names only real paths | `tools/docscheck` |
+| Generated contracts | The Go types and Zod schemas match `contracts/schemas` | `tools/contractgen` |
+| Contract round trips | Go and Zod both accept every valid example unchanged and refuse every invalid one; the OpenAPI document is valid | `contracts/contracts_test.go`, `web/packages/contracts/test`, `tools/contractgen` |
+| Web | `tsc` and the tests of every web package | `web/` |
 | Formatting and vet | `gofmt` and `go vet` across every module | `Makefile` |
 
 To change a rule, change its code, its tests and this table in the same pull

@@ -1,0 +1,9 @@
+{
+  "title": "Error",
+  "description": "Why a request failed, in a sentence a person can act on.",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": { "type": "string", "pattern": "^.{1,1000}$", "description": "What went wrong and what to do about it." }
+  }
+}

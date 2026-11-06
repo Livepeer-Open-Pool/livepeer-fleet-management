@@ -68,6 +68,13 @@ node.
 - **2026-11-06. PRs are stacked.** The operator merges them in order, so each
   scaffold PR is based on the previous one's branch.
 
+- **2026-11-06. Our own contract generator** (`lfm-mha.3`): one reading of
+  each JSON Schema emits both the Go types and the Zod schemas, and anything it
+  cannot enforce is refused. See [contracts](../../design-docs/contracts.md).
+- **2026-11-06. The web workspace starts with `@lfm/contracts`.** Pinned:
+  pnpm 10.33.2, TypeScript 7.0.2, Zod 4.6.7, Vitest 4.1.12. Vitest 5.1.0 was
+  skipped because it was four days old.
+
 ## Surprises
 
 - **2026-11-06.** The latest `livepeer/node` release predates multi-app
@@ -78,6 +85,9 @@ node.
 - **2026-11-06.** `livepeer orchestrator redemptions` opens the payments
   database read-write and applies migrations, so the redemption reader must not
   use it (recorded in [settlement](../../design-docs/settlement.md)).
+
+- **2026-11-06.** Go's test cache returned a pass after a test's input file
+  outside its package changed, so `make test` runs with `-count=1`.
 
 ## Outcome
 
