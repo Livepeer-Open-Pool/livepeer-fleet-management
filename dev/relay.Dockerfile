@@ -1,5 +1,5 @@
 # A relay for the local stack and the contract test, built from
-# fleet/cmd/fleet-relay. The fleet module needs only the standard library.
+# fleet/cmd/fleet-relay.
 FROM golang:1.27.2-alpine AS build
 WORKDIR /src/fleet
 COPY fleet/go.mod fleet/go.sum ./
@@ -13,6 +13,6 @@ COPY --from=build /fleet-relay /usr/local/bin/fleet-relay
 # with this owner and mode.
 RUN install -d -o 65532 -g 65532 -m 0700 /var/lib/fleet-relay
 USER 65532:65532
-EXPOSE 7000
+EXPOSE 7000 7443
 HEALTHCHECK --interval=2s --timeout=2s --retries=15 CMD wget -qO- http://127.0.0.1:7000/healthz || exit 1
 ENTRYPOINT ["/usr/local/bin/fleet-relay"]

@@ -3,8 +3,14 @@
 # Every port listens on 127.0.0.1 only. See dev/README.md.
 #
 # Logs, metrics and traces are the "observability" profile, which the dev
-# scripts turn on. The contract test starts only the node, the app and the
-# relay, so the services that use them depend on Vector only when it runs.
+# scripts turn on. The contract test starts only the node, the relay, the agent
+# and the app, so the services that use them depend on Vector only when it runs.
+#
+# Three networks stand for where each part runs: "default" is the node's
+# private network, which the relay shares; "wan" is the internet between a
+# relay's tunnel endpoint and the servers that dial it; "server" is a GPU
+# server's own network. The app is on "server" alone, so only the agent, over
+# the tunnel it opened, can bring it work.
 name: ${LFM_PROJECT:?run dev/up.sh, which sets the project}
 
 services:
@@ -33,19 +39,21 @@ services:
     build:
       context: ..
       dockerfile: dev/fakeapp.Dockerfile
+    networks: [server]
     ports:
       - 127.0.0.1:${LFM_FAKEAPP_PORT}:9000
     depends_on:
       vector: {condition: service_started, required: false}
 
-  # A relay serving the fake app as deployment "echo" (relay.json). It
-  # registers with the node using the bootstrap secret, which it reads from a
-  # file; the node reaches it at http://relay:7000 on this project's network.
+  # A relay offering deployment "echo", which server gpu-1 serves. It registers
+  # with the node using the bootstrap secret, read from a file; the node
+  # reaches it at http://relay:7000, and servers dial ws://relay:7443/tunnel.
   relay:
     build:
       context: ..
       dockerfile: dev/relay.Dockerfile
     command: ["-config", "/etc/fleet/relay.json"]
+    networks: [default, wan]
     configs:
       - source: relay
         target: /etc/fleet/relay.json
@@ -60,6 +68,25 @@ services:
       - 127.0.0.1:${LFM_RELAY_PORT}:7000
     depends_on:
       node: {condition: service_started}
+      vector: {condition: service_started, required: false}
+
+  # The fleet agent of server gpu-1: it dials the relay, outbound, and passes
+  # the relay's requests to the fake app. It listens on no port.
+  agent:
+    build:
+      context: ..
+      dockerfile: dev/agent.Dockerfile
+    command: ["-config", "/etc/fleet/agent.json"]
+    networks: [wan, server]
+    configs:
+      - source: agent
+        target: /etc/fleet/agent.json
+    secrets:
+      - source: server_credential
+        uid: "65532"
+        mode: 0400
+    depends_on:
+      relay: {condition: service_started}
       fakeapp: {condition: service_healthy}
       vector: {condition: service_started, required: false}
 
@@ -106,19 +133,52 @@ services:
       - 127.0.0.1:${LFM_TRACES_PORT}:16686
       - 127.0.0.1:${LFM_OTLP_PORT}:4318
 
+networks:
+  default: {}
+  wan: {}
+  server: {}
+
 volumes:
   metrics: {}
   logs: {}
   relay-state: {}
 
 secrets:
-  # Compose writes it to /run/secrets/node_bootstrap in the containers that use it.
+  # Compose writes each to /run/secrets/<name> in the containers that use it.
   node_bootstrap:
     environment: LFM_BOOTSTRAP_SECRET
+  server_credential:
+    environment: LFM_SERVER_CREDENTIAL
 
 configs:
+  # Inline, so Compose fills in this worktree's credential hash; the relay
+  # never sees the credential itself.
   relay:
-    file: ./relay.json
+    content: |
+      {
+        "relay_id": "relay-1",
+        "listen": ":7000",
+        "tunnel_listen": ":7443",
+        "public_url": "http://relay:7000",
+        "node_url": "http://node:8935",
+        "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
+        "state_dir": "/var/lib/fleet-relay",
+        "deployments": [
+          {"id": "echo", "capability": "echo", "mode": "single-shot", "capacity": 4,
+           "price_usd": "0.001", "price_unit": "request"}
+        ],
+        "servers": [
+          {"id": "gpu-1", "credential_sha256": "${LFM_SERVER_CREDENTIAL_SHA256}", "deployments": ["echo"]}
+        ]
+      }
+  agent:
+    content: |
+      {
+        "server_id": "gpu-1",
+        "relay_url": "ws://relay:7443/tunnel",
+        "credential_file": "/run/secrets/server_credential",
+        "apps": [{"deployment": "echo", "url": "http://fakeapp:9000"}]
+      }
   # Ships the logs of this worktree's containers, and no one else's, to
   # VictoriaLogs, keeping each container's name as a stream field. Compose
   # fills in the project name; Vector does not substitute variables here.

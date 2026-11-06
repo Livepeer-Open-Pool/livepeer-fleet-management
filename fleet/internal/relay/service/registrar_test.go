@@ -23,15 +23,18 @@ func relayConfig() config.Config {
 	return config.Config{
 		RelayID: "relay-1", PublicURL: "http://relay:7000", Version: "fleet-relay/test", BootstrapSecret: "bootstrap",
 		Deployments: []types.Deployment{
-			{ID: "echo", Capability: "chat", Mode: types.SingleShot, Capacity: 2, PriceUSD: "0.002", PriceUnit: types.PerRequest, AppURL: "http://fakeapp:9000", Metadata: `{"v":1}`},
-			{ID: "live", Capability: "video", Mode: types.Persistent, Capacity: 1, PriceUSD: "1.50", PriceUnit: types.PerHour, AppURL: "http://fakeapp:9000"},
+			{ID: "echo", Capability: "chat", Mode: types.SingleShot, Capacity: 2, PriceUSD: "0.002", PriceUnit: types.PerRequest, Metadata: `{"v":1}`},
+			{ID: "live", Capability: "video", Mode: types.Persistent, Capacity: 1, PriceUSD: "1.50", PriceUnit: types.PerHour},
 		},
+		Servers: []types.Server{{ID: "gpu-0", Deployments: []string{"echo", "live"}}},
 	}
 }
 
 func TestTheSnapshotRegistersEveryDeploymentAtTheOperatorsPrice(t *testing.T) {
 	cfg := relayConfig()
-	req := service.Snapshot(cfg, service.NewFleet(cfg.Deployments, cfg.Servers))
+	f := service.NewFleet(cfg.Deployments, cfg.Servers)
+	f.Connect("gpu-0", link("tunnel"))
+	req := service.Snapshot(cfg, f)
 	if req.RunnerID != "relay-1" || req.Version != "fleet-relay/test" || len(req.Apps) != 2 {
 		t.Fatalf("got %+v", req)
 	}

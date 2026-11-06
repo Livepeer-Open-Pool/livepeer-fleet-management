@@ -29,9 +29,8 @@ var (
 	sha256Hex  = regexp.MustCompile(`^[0-9a-f]{64}$`)
 )
 
-// Deployment is a capability the relay offers the node. Servers serve it over
-// their tunnels, or, while the relay skeleton still allows it, an app the
-// relay reaches directly at AppURL.
+// Deployment is a capability the relay offers the node, served by the servers
+// connected to the relay, over their tunnels.
 type Deployment struct {
 	ID         string `json:"id"`
 	Capability string `json:"capability"` // the node's App: what the deployment does
@@ -39,7 +38,6 @@ type Deployment struct {
 	Capacity   int    `json:"capacity"`
 	PriceUSD   string `json:"price_usd"`  // a decimal string, never a float
 	PriceUnit  string `json:"price_unit"` // hour or request
-	AppURL     string `json:"app_url"`    // an app the relay reaches directly; empty when servers serve it
 	Metadata   string `json:"metadata"`   // the live runner standard's envelope, passed through
 }
 
@@ -58,8 +56,6 @@ func (d Deployment) Validate() error {
 		return fmt.Errorf("deployment %s has price_usd %q; write a decimal such as 0.50", d.ID, d.PriceUSD)
 	case d.PriceUnit != PerHour && d.PriceUnit != PerRequest:
 		return fmt.Errorf("deployment %s has price_unit %q; use hour or request", d.ID, d.PriceUnit)
-	case d.AppURL != "" && !AbsoluteHTTP(d.AppURL):
-		return fmt.Errorf("deployment %s has app_url %q; give an absolute http or https URL, or leave it out for servers to serve", d.ID, d.AppURL)
 	}
 	return nil
 }

@@ -74,6 +74,12 @@ over TCP 443 first, then over QUIC with TCP 443 as the fallback.
   passes the rest of the path to the deployment's app, as the relay did for
   apps it reached directly.
 
+- **2026-11-06. `app_url` is gone** (`lfm-6kd.4`): every deployment is served
+  by servers through tunnels, and a config that names one is refused.
+- **2026-11-06. The local stack gives each worktree a server credential**
+  (`tools/devenv`), and the relay's config moved inline into
+  `dev/compose.yaml`, so Compose can fill in the credential's hash.
+
 ## Surprises
 
 - **2026-11-06.** The design said the registrar advertises *free* slots. The

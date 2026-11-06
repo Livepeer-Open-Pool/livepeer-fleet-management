@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -23,25 +24,36 @@ import (
 // The relay in dev/relay.json registers deployment "echo" as this app.
 const appID = "relay-1-echo"
 
-// TestARelayWithThePinnedNode boots the pinned node, the fake app and a relay,
-// and checks the whole path: the relay registers, the node lists its app, a
-// request through the node reaches the app with session headers and without
-// payment headers, and the relay logs the session the node opened and closed.
-// Then it kills the relay and checks that the restarted relay re-attaches to
-// its registration at once.
+// TestARelayWithThePinnedNode boots the pinned node, a relay, a fleet agent
+// and the fake app, which sits on a network only the agent reaches. It checks
+// the whole path: the relay registers, the node lists its app once the agent
+// connects, a request through the node reaches the app over the agent's
+// tunnel with session headers and without payment headers, and the relay logs
+// the session the node opened and closed. Then it checks what happens when
+// the agent leaves and when the relay is killed.
 func TestARelayWithThePinnedNode(t *testing.T) {
-	stack := start(t, "node", "fakeapp", "relay")
+	stack := start(t, "node", "relay", "agent", "fakeapp")
 
 	t.Run("serves the node", func(t *testing.T) {
-		waitFor(t, "the node to list the relay's app", 90*time.Second, func() bool {
-			body, err := get(stack.node + "/discovery")
-			return err == nil && strings.Contains(body, "/apps/"+appID+"/app")
-		})
+		waitForDiscovery(t, stack, true, 90*time.Second)
 		session := request(t, stack)
 		waitFor(t, "the relay to log the session", 15*time.Second, func() bool {
 			logs := stack.logs("relay", time.Time{})
 			return hasRecord(logs, "session_reserved", session) && hasRecord(logs, "session_released", session)
 		})
+	})
+
+	t.Run("reaches the app only through the tunnel", func(t *testing.T) {
+		if out, err := stack.run(time.Minute, "exec", "-T", "relay", "wget", "-q", "-T", "2", "-O-", "http://fakeapp:9000/healthz"); err == nil {
+			t.Fatalf("the relay reached the app directly:\n%s", out)
+		}
+	})
+
+	t.Run("an agent that leaves takes its capacity", func(t *testing.T) {
+		stack.must("stop", "agent")
+		waitForDiscovery(t, stack, false, 15*time.Second)
+		stack.must("start", "agent")
+		waitForDiscovery(t, stack, true, 15*time.Second)
 	})
 
 	t.Run("re-attaches after a crash", func(t *testing.T) {
@@ -54,10 +66,25 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		if hasEvent(stack.logs("relay", restarted), "heartbeat_failed") {
 			t.Errorf("the restarted relay's heartbeat failed:\n%s", stack.logs("relay", restarted))
 		}
+		waitForDiscovery(t, stack, true, 30*time.Second) // the agent dials the new relay
 		session := request(t, stack)
 		waitFor(t, "the restarted relay to log a session", 15*time.Second, func() bool {
 			return hasRecord(stack.logs("relay", restarted), "session_released", session)
 		})
+	})
+}
+
+// waitForDiscovery waits until the node lists the relay's app, or until it
+// no longer does.
+func waitForDiscovery(t *testing.T, stack *stack, listed bool, limit time.Duration) {
+	t.Helper()
+	what := "the node to list the relay's app"
+	if !listed {
+		what = "the node to stop listing the relay's app"
+	}
+	waitFor(t, what, limit, func() bool {
+		body, err := get(stack.node + "/discovery")
+		return err == nil && strings.Contains(body, "/apps/"+appID+"/app") == listed
 	})
 }
 
@@ -121,7 +148,10 @@ func start(t *testing.T, services ...string) *stack {
 	s := &stack{t: t, project: "lfm-ct-" + randomHex(t, 4), file: filepath.Join(root, "dev", "compose.yaml")}
 	ports := map[string]int{}
 	var env strings.Builder
-	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\n", s.project, randomHex(t, 32))
+	credential := randomHex(t, 32)
+	sum := sha256.Sum256([]byte(credential))
+	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\nLFM_SERVER_CREDENTIAL=%s\nLFM_SERVER_CREDENTIAL_SHA256=%s\n",
+		s.project, randomHex(t, 32), credential, hex.EncodeToString(sum[:]))
 	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP"} {
 		ports[key] = freePort(t)
 		fmt.Fprintf(&env, "LFM_%s_PORT=%d\n", key, ports[key])
