@@ -20,6 +20,12 @@ upgrade.
 | Load | Requests per second and concurrent streams through one relay; QUIC against TCP 443 under packet loss; media through a relay against direct | On demand; sets the scaling triggers |
 | Web | Gyral components without a DOM; pages in a browser; the public site's prerendered HTML through the HTML validator | Every PR |
 
+The contract tests with the node live in `fleet/contracttest` and run with
+`make contract`. Each run starts its own Compose project from
+`dev/compose.yaml` on free ports. They cover registration, o2r events and the
+headers on proxied requests so far; the rest of the row arrives with the work
+that needs it.
+
 ## Rules
 
 - **Test lists first.** A bead's work starts from a written list of behaviors.

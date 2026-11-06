@@ -99,3 +99,25 @@ func TestNoFreeBlockIsAnError(t *testing.T) {
 		t.Fatalf("want a no-free-block error, got %v", err)
 	}
 }
+
+// A worktree's file written before the relay existed gains the relay's port
+// from the same block, and keeps everything else.
+func TestAnOlderFileGainsNewPortsFromItsOwnBlock(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "env")
+	older := "LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_NODE_METRICS_PORT=23651\nLFM_FAKEAPP_PORT=23652\n" +
+		"LFM_METRICS_PORT=23653\nLFM_LOGS_PORT=23654\nLFM_TRACES_PORT=23655\nLFM_OTLP_PORT=23656\nLFM_BOOTSTRAP_SECRET=abc\n"
+	if err := os.WriteFile(file, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.RelayPort != 23657 || env.NodePort != 23650 || env.Project != "lfm-0000abcd" {
+		t.Fatalf("got %+v", env)
+	}
+	data, _ := os.ReadFile(file)
+	if !strings.Contains(string(data), "LFM_RELAY_PORT=23657\n") {
+		t.Errorf("the file should now name the relay's port:\n%s", data)
+	}
+}

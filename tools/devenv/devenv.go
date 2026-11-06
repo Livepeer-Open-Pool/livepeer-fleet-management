@@ -35,12 +35,19 @@ type Env struct {
 	LogsPort        int
 	TracesPort      int
 	OTLPPort        int
+	RelayPort       int
 	BootstrapSecret string
 }
 
 // Ports lists every port the worktree uses.
 func (e Env) Ports() []int {
-	return []int{e.NodePort, e.NodeMetricsPort, e.FakeAppPort, e.MetricsPort, e.LogsPort, e.TracesPort, e.OTLPPort}
+	var ports []int
+	for _, f := range fields(&e) {
+		if f.port != nil {
+			ports = append(ports, *f.port)
+		}
+	}
+	return ports
 }
 
 // Allocate chooses settings for the worktree at root. The project name comes
@@ -55,11 +62,11 @@ func Allocate(root string, free func(port int) bool) (Env, error) {
 	start := int(binary.BigEndian.Uint32(sum[4:8]) % Slots)
 	for i := 0; i < Slots; i++ {
 		base := FirstPort + ((start+i)%Slots)*BlockSize
-		env := Env{
-			Project:  "lfm-" + hex.EncodeToString(sum[:4]),
-			NodePort: base, NodeMetricsPort: base + 1, FakeAppPort: base + 2,
-			MetricsPort: base + 3, LogsPort: base + 4, TracesPort: base + 5, OTLPPort: base + 6,
-			BootstrapSecret: hex.EncodeToString(secret),
+		env := Env{Project: "lfm-" + hex.EncodeToString(sum[:4]), BootstrapSecret: hex.EncodeToString(secret)}
+		for _, f := range fields(&env) {
+			if f.port != nil {
+				*f.port = base + f.offset
+			}
 		}
 		if allFree(env, free) {
 			return env, nil
@@ -92,7 +99,11 @@ func PortFree(port int) bool {
 // written file is kept, because the worktree's own running stack holds its ports.
 func LoadOrAllocate(file, root string, free func(port int) bool) (Env, error) {
 	if data, err := os.ReadFile(file); err == nil {
-		return parse(file, data)
+		env, gained, err := parse(file, data)
+		if err != nil || !gained {
+			return env, err
+		}
+		return env, os.WriteFile(file, []byte(format(env)), 0o600)
 	} else if !os.IsNotExist(err) {
 		return Env{}, err
 	}
@@ -106,26 +117,29 @@ func LoadOrAllocate(file, root string, free func(port int) bool) (Env, error) {
 	return env, os.WriteFile(file, []byte(format(env)), 0o600)
 }
 
-// fields pairs each env file key with its place in Env.
-func fields(e *Env) []struct {
-	key  string
-	text *string
-	port *int
-} {
-	return []struct {
-		key  string
-		text *string
-		port *int
-	}{
-		{"LFM_PROJECT", &e.Project, nil},
-		{"LFM_NODE_PORT", nil, &e.NodePort},
-		{"LFM_NODE_METRICS_PORT", nil, &e.NodeMetricsPort},
-		{"LFM_FAKEAPP_PORT", nil, &e.FakeAppPort},
-		{"LFM_METRICS_PORT", nil, &e.MetricsPort},
-		{"LFM_LOGS_PORT", nil, &e.LogsPort},
-		{"LFM_TRACES_PORT", nil, &e.TracesPort},
-		{"LFM_OTLP_PORT", nil, &e.OTLPPort},
-		{"LFM_BOOTSTRAP_SECRET", &e.BootstrapSecret, nil},
+// field is one env file key and its place in Env. A port's offset is its
+// place within the worktree's block, which starts at the node's port.
+type field struct {
+	key    string
+	text   *string
+	port   *int
+	offset int
+}
+
+// fields lists every key. Add a port at the end with the next offset, so a
+// worktree's existing file can gain it from its own block.
+func fields(e *Env) []field {
+	return []field{
+		{key: "LFM_PROJECT", text: &e.Project},
+		{key: "LFM_NODE_PORT", port: &e.NodePort, offset: 0},
+		{key: "LFM_NODE_METRICS_PORT", port: &e.NodeMetricsPort, offset: 1},
+		{key: "LFM_FAKEAPP_PORT", port: &e.FakeAppPort, offset: 2},
+		{key: "LFM_METRICS_PORT", port: &e.MetricsPort, offset: 3},
+		{key: "LFM_LOGS_PORT", port: &e.LogsPort, offset: 4},
+		{key: "LFM_TRACES_PORT", port: &e.TracesPort, offset: 5},
+		{key: "LFM_OTLP_PORT", port: &e.OTLPPort, offset: 6},
+		{key: "LFM_RELAY_PORT", port: &e.RelayPort, offset: 7},
+		{key: "LFM_BOOTSTRAP_SECRET", text: &e.BootstrapSecret},
 	}
 }
 
@@ -142,7 +156,9 @@ func format(env Env) string {
 	return b.String()
 }
 
-func parse(file string, data []byte) (Env, error) {
+// parse reads an env file. gained reports ports the file lacked, taken from
+// the worktree's block, because the file predates them.
+func parse(file string, data []byte) (env Env, gained bool, err error) {
 	values := map[string]string{}
 	scanner := bufio.NewScanner(strings.NewReader(string(data)))
 	for scanner.Scan() {
@@ -151,21 +167,26 @@ func parse(file string, data []byte) (Env, error) {
 			values[key] = value
 		}
 	}
-	var env Env
+	var missing []field
 	for _, f := range fields(&env) {
 		value, ok := values[f.key]
-		if !ok {
-			return Env{}, fmt.Errorf("devenv: %s lacks %s; delete the file to allocate again", file, f.key)
-		}
-		if f.text != nil {
+		switch {
+		case !ok && f.port != nil && f.offset > 0:
+			missing = append(missing, f)
+		case !ok:
+			return Env{}, false, fmt.Errorf("devenv: %s lacks %s; delete the file to allocate again", file, f.key)
+		case f.text != nil:
 			*f.text = value
-			continue
+		default:
+			port, err := strconv.Atoi(value)
+			if err != nil {
+				return Env{}, false, fmt.Errorf("devenv: %s has %s=%q, which is not a port; delete the file to allocate again", file, f.key, value)
+			}
+			*f.port = port
 		}
-		port, err := strconv.Atoi(value)
-		if err != nil {
-			return Env{}, fmt.Errorf("devenv: %s has %s=%q, which is not a port; delete the file to allocate again", file, f.key, value)
-		}
-		*f.port = port
 	}
-	return env, nil
+	for _, f := range missing {
+		*f.port = env.NodePort + f.offset
+	}
+	return env, len(missing) > 0, nil
 }

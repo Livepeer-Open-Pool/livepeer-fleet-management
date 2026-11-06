@@ -2,7 +2,7 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet lint test generate generate-check web-deps web-check docs up down prime ready
+.PHONY: help check fmt fmt-check vet lint test contract generate generate-check web-deps web-check docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -12,7 +12,7 @@ GO_FILES = $(shell find $(GO_DIRS) -name '*.go' -not -path '*/testdata/*')
 help: ## List the targets
 	@grep -E '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-check: fmt-check vet lint test generate-check web-check docs ## Run everything CI runs
+check: fmt-check vet lint test contract generate-check web-check docs ## Run everything CI runs
 
 fmt: ## Format all Go code
 	@gofmt -w $(GO_FILES)
@@ -23,15 +23,18 @@ fmt-check: ## Fail if any Go file is not formatted
 		echo "gofmt: these files are not formatted; run make fmt:"; echo "$$unformatted"; exit 1; \
 	fi
 
-vet: ## go vet every module
-	@go vet $(GO_PKGS)
+vet: ## go vet every module, contract tests included
+	@go vet -tags contract $(GO_PKGS)
 
 lint: ## Architecture lints: layers, logging, file size
 	@go run ./tools/cmd/archlint $(GO_PKGS)
 
 # -count=1: several tests read repository files, which Go's test cache can miss.
-test: ## Unit, contract and structure tests
+test: ## Unit, schema and structure tests; no Docker needed
 	@go test -count=1 $(GO_PKGS)
+
+contract: ## Run fleet components against the pinned livepeer/node image (needs Docker)
+	@go test -tags contract -count=1 -timeout 15m ./fleet/contracttest/
 
 generate: ## Regenerate Go types and Zod schemas from contracts/schemas
 	@go run ./tools/cmd/contractgen
@@ -49,7 +52,7 @@ web-check: web-deps ## Typecheck and test the web workspace
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .
 
-up: ## Start this worktree's local stack (node, fake app, logs, metrics, traces)
+up: ## Start this worktree's local stack (node, fake app, relay, logs, metrics, traces)
 	@dev/up.sh
 
 down: ## Stop this worktree's local stack and delete its data

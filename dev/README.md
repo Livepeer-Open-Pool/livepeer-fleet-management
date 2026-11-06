@@ -11,11 +11,17 @@ agents, can run at once.
 | --- | --- | --- |
 | `node` | `livepeer/node`, pinned, off-chain, taking only dynamic registrations | the node port; metrics on the next one |
 | `fakeapp` | A stand-in app container: `/healthz`, and a JSON echo of every other request with its headers | the fake app port |
+| `relay` | A relay (`fleet/cmd/fleet-relay`, configured by `relay.json`) registering the fake app as `relay-1-echo`; `curl <node>/apps/relay-1-echo/app/hello` reaches it through the node | the relay port |
 | `victoriametrics` | Metrics, scraping each service in `victoria-metrics-scrape.yaml` every 5 s | the metrics port |
 | `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
 | `jaeger` | Traces: OTLP over HTTP in, query API out | the traces port; OTLP on its own |
 
-Relays, fleet control and the pool join the stack as they are built.
+Fleet control, fleet agents and the pool join the stack as they are built.
+
+Logs, metrics and traces are the Compose profile `observability`, which the dev
+scripts always turn on. The contract tests (`make contract`) start only the
+node, the fake app and the relay, as a project of their own on free ports, and
+remove it afterwards.
 
 ## Commands
 
@@ -26,6 +32,7 @@ dev/q status                 # the containers
 dev/q node /discovery        # GET any path on the node
 dev/q metrics 'up'           # MetricsQL, e.g. 'livepeer_runners' or 'rate(livepeer_http_requests_total[1m])'
 dev/q logs 'container_name:~"node" _time:10m'   # LogsQL; JSON fields too: 'event:request'
+dev/q logs 'event:session_released'            # the sessions the relay saw end
 dev/q traces fleet-relay     # the last hour of a service's traces
 make down                    # stop and delete the data
 ```
@@ -38,6 +45,9 @@ Answers are JSON, for agents to parse.
 (`lfm-` and 8 hex digits from the worktree's path), a block of 10 free ports
 between 20000 and 24000, and a fresh bootstrap secret. Later runs reuse the
 file, because the stack itself holds those ports. Delete it to choose again.
+A file written before a service existed gains that service's port from its
+own block. The relay reads the bootstrap secret from a Compose secret file,
+never from its environment.
 Every port listens on 127.0.0.1 only.
 
 ## Requirements and known differences

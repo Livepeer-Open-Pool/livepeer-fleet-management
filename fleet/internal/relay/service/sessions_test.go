@@ -1,0 +1,74 @@
+package service_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"log/slog"
+	"strings"
+	"testing"
+	"time"
+
+	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
+)
+
+func TestASessionIsLoggedWhenReservedAndWhenReleasedWithItsDuration(t *testing.T) {
+	var out bytes.Buffer
+	sessions := service.NewSessions(slog.New(slog.NewJSONHandler(&out, nil)))
+	start := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC)
+
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-echo", Session: "s1", Token: "tok-secret", At: start})
+	if sessions.Open() != 1 {
+		t.Fatalf("want 1 open session, got %d", sessions.Open())
+	}
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-echo", Session: "s1", At: start.Add(2 * time.Second)})
+	if sessions.Open() != 0 {
+		t.Fatalf("want no open sessions, got %d", sessions.Open())
+	}
+
+	records := logRecords(t, &out)
+	if len(records) != 2 {
+		t.Fatalf("want two records, got %d:\n%s", len(records), out.String())
+	}
+	if r := records[0]; r["event"] != "session_reserved" || r["app_id"] != "relay-1-echo" || r["session_id"] != "s1" {
+		t.Errorf("reserved record: %v", r)
+	}
+	if r := records[1]; r["event"] != "session_released" || r["session_id"] != "s1" || r["duration_ms"] != float64(2000) {
+		t.Errorf("released record: %v", r)
+	}
+	if strings.Contains(out.String(), "tok-secret") {
+		t.Error("the session token is a credential and must never be logged")
+	}
+}
+
+func TestAReleaseWithoutItsReservationIsLoggedWithoutADuration(t *testing.T) {
+	var out bytes.Buffer
+	sessions := service.NewSessions(slog.New(slog.NewJSONHandler(&out, nil)))
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-echo", Session: "s7", At: time.Now()})
+	records := logRecords(t, &out)
+	if len(records) != 1 || records[0]["event"] != "session_released" {
+		t.Fatalf("got %v", records)
+	}
+	if _, ok := records[0]["duration_ms"]; ok {
+		t.Errorf("a duration needs the reservation; got %v", records[0])
+	}
+	if sessions.Open() != 0 {
+		t.Errorf("want no open sessions, got %d", sessions.Open())
+	}
+}
+
+func logRecords(t *testing.T, out *bytes.Buffer) []map[string]any {
+	t.Helper()
+	var records []map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		if line == "" {
+			continue
+		}
+		var r map[string]any
+		if err := json.Unmarshal([]byte(line), &r); err != nil {
+			t.Fatalf("not a JSON record: %s", line)
+		}
+		records = append(records, r)
+	}
+	return records
+}

@@ -58,7 +58,11 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | Path | What it is | Status |
 | --- | --- | --- |
 | `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | planned |
-| `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, usage outbox | planned |
+| `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, usage outbox | skeleton: registrar, runner endpoint and session log, reaching apps directly |
+| `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |
+| `fleet/internal/relay` | The relay's domain: deployments, config, the registrar and session table, the runner endpoint | exists |
+| `fleet/internal/providers/logging` | The JSON logger every fleet component takes | exists |
+| `fleet/contracttest` | Fleet components against the pinned node image (`make contract`, needs Docker) | exists |
 | `fleet/cmd/fleet-agent` | The agent on each GPU server | planned |
 | `fleet/cmd/fleet` | The operator's CLI | planned |
 | `pool/cmd/pool` | The pool service and its API | planned |
@@ -142,6 +146,7 @@ request. Each message names the rule broken and how to fix it.
 | Structure tests | Module paths match their folders; `fleet` and `pool` never require each other; internal trees hold only domains, layers and providers | `tools/structure` |
 | Docs checks | Links and anchors resolve; design docs, specs and completed plans are indexed, with statuses that match; active plans name their epic; `AGENTS.md` stays under 120 lines and names only real paths | `tools/docscheck` |
 | Generated contracts | The Go types and Zod schemas match `contracts/schemas` | `tools/contractgen` |
+| Contract with the node | A relay registers with the pinned node image, which lists its app and proxies a request through it to an app; payment headers stop at the relay; the relay logs the session the node opened and closed | `fleet/contracttest` |
 | Contract round trips | Go and Zod both accept every valid example unchanged and refuse every invalid one; the OpenAPI document is valid | `contracts/contracts_test.go`, `web/packages/contracts/test`, `tools/contractgen` |
 | Web | `tsc` and the tests of every web package | `web/` |
 | Formatting and vet | `gofmt` and `go vet` across every module | `Makefile` |
