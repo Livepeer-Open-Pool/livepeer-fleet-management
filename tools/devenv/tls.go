@@ -14,27 +14,29 @@ import (
 	"time"
 )
 
-// Files EnsureRelayTLS writes.
-const (
-	RelayCertFile = "relay-tls.crt"
-	RelayKeyFile  = "relay-tls.key" // a secret, kept private by its directory
-)
+// The names the local stack serves TLS as: the relay's QUIC endpoint, and the
+// node's public HTTPS address.
+var TLSNames = []string{"relay", "node-public"}
 
-// EnsureRelayTLS writes a self-signed certificate for the name "relay" and
-// its key into dir, unless they are there already. The local relay serves
-// QUIC with it, and the local agent trusts it, as it would a real relay's.
+// CertFile and KeyFile name the files EnsureTLS writes for name.
+func CertFile(name string) string { return name + "-tls.crt" }
+func KeyFile(name string) string  { return name + "-tls.key" } // a secret, kept private by its directory
+
+// EnsureTLS writes a self-signed certificate for name and its key into dir,
+// unless they are there already. The local stack serves TLS with it, and its
+// clients trust it, as they would a real certificate.
 //
 // Compose mounts the key into the relay's container with the file's own mode,
 // and the relay does not run as the file's owner, so the key file is
 // readable; dir is made 0700 so that, on the host, only its owner reaches it.
-func EnsureRelayTLS(dir string) error {
+func EnsureTLS(dir, name string) error {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
 		return err
 	}
-	certPath, keyPath := filepath.Join(dir, RelayCertFile), filepath.Join(dir, RelayKeyFile)
+	certPath, keyPath := filepath.Join(dir, CertFile(name)), filepath.Join(dir, KeyFile(name))
 	if exists(certPath) && exists(keyPath) {
 		return nil
 	}
@@ -47,7 +49,7 @@ func EnsureRelayTLS(dir string) error {
 		return err
 	}
 	tmpl := &x509.Certificate{
-		SerialNumber: serial, Subject: pkix.Name{CommonName: "relay"}, DNSNames: []string{"relay"},
+		SerialNumber: serial, Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().AddDate(5, 0, 0),
 		IsCA: true, BasicConstraintsValid: true, // the agent trusts it as its own root
 		KeyUsage:    x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,

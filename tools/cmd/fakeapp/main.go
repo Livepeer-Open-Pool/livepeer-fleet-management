@@ -3,6 +3,8 @@
 package main
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"flag"
 	"log/slog"
 	"net/http"
@@ -15,10 +17,21 @@ import (
 func main() {
 	listen := flag.String("listen", ":9000", "address to serve on")
 	name := flag.String("name", "echo", "the app's name, repeated in every echo")
+	ca := flag.String("ca", "", "a PEM file of certificates to trust the node's public address by")
 	flag.Parse()
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("component", "fakeapp", "app", *name)
-	handler := fakeapp.Handler(*name)
+	client := http.DefaultClient
+	if *ca != "" {
+		pem, err := os.ReadFile(*ca)
+		pool := x509.NewCertPool()
+		if err != nil || !pool.AppendCertsFromPEM(pem) {
+			logger.Error("no certificate to trust", "event", "stop", "ca", *ca, "error", err)
+			os.Exit(2)
+		}
+		client = &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{RootCAs: pool}}}
+	}
+	handler := fakeapp.NewHandler(*name, client)
 	server := &http.Server{
 		Addr:              *listen,
 		ReadHeaderTimeout: 5 * time.Second,

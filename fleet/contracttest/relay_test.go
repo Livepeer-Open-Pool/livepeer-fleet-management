@@ -38,7 +38,7 @@ const appID = "relay-1-echo"
 // the session the node opened and closed. Then it checks what happens when
 // the agent leaves and when the relay is killed.
 func TestARelayWithThePinnedNode(t *testing.T) {
-	stack := start(t, "node", "relay", "agent", "fakeapp")
+	stack := start(t, "node", "nodeproxy", "relay", "agent", "fakeapp")
 
 	t.Run("serves the node", func(t *testing.T) {
 		waitForDiscovery(t, stack, true, 90*time.Second)
@@ -47,6 +47,33 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 			logs := stack.logs("relay", time.Time{})
 			return hasRecord(logs, "session_reserved", session) && hasRecord(logs, "session_released", session)
 		})
+	})
+
+	t.Run("a live session sends its media straight to the node", func(t *testing.T) {
+		session, appURL := reserve(t, stack, "relay-1-live")
+		defer stop(t, stack, "relay-1-live", session)
+		resp, err := http.Post(appURL+"/v1/live/start", "application/json", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		var started struct {
+			Channels []struct {
+				URL         string `json:"url"`
+				InternalURL string `json:"internal_url"`
+			} `json:"channels"`
+		}
+		if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &started) != nil || len(started.Channels) != 1 {
+			t.Fatalf("starting the live session: %d %s", resp.StatusCode, body)
+		}
+		if !strings.HasPrefix(started.Channels[0].InternalURL, "https://node-public:8443/") {
+			t.Errorf("the app should publish at the node's public address, not %s", started.Channels[0].InternalURL)
+		}
+		segment, err := get(started.Channels[0].URL + "/0")
+		if err != nil || segment != "hello from "+session {
+			t.Fatalf("reading the app's segment from the node: %q, %v", segment, err)
+		}
 	})
 
 	t.Run("tunnels over QUIC", func(t *testing.T) {
@@ -84,7 +111,7 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 	})
 
 	t.Run("a session whose server leaves is released on the node", func(t *testing.T) {
-		session := reserve(t, stack, "relay-1-live")
+		session, _ := reserve(t, stack, "relay-1-live")
 		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
 			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
 		})
@@ -134,8 +161,8 @@ func waitForDiscovery(t *testing.T, stack *stack, listed bool, limit time.Durati
 }
 
 // reserve opens a persistent session on app through the node, as a gateway
-// would, and returns its id.
-func reserve(t *testing.T, stack *stack, app string) string {
+// would, and returns its id and the URL its requests go to.
+func reserve(t *testing.T, stack *stack, app string) (session, appURL string) {
 	t.Helper()
 	resp, err := http.Post(stack.node+"/apps/"+app+"/session", "application/json", nil)
 	if err != nil {
@@ -144,11 +171,23 @@ func reserve(t *testing.T, stack *stack, app string) string {
 	defer resp.Body.Close()
 	var body struct {
 		SessionID string `json:"session_id"`
+		AppURL    string `json:"app_url"`
 	}
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&body) != nil || body.SessionID == "" {
 		t.Fatalf("reserving a session on %s: %d", app, resp.StatusCode)
 	}
-	return body.SessionID
+	return body.SessionID, body.AppURL
+}
+
+// stop ends a persistent session through the node, as its gateway would.
+func stop(t *testing.T, stack *stack, app, session string) {
+	t.Helper()
+	resp, err := http.Post(stack.node+"/apps/"+app+"/session/"+session+"/stop", "application/json", nil)
+	if err != nil {
+		t.Errorf("stopping %s: %v", session, err)
+		return
+	}
+	resp.Body.Close()
 }
 
 // request sends one request through the node to the relay's app, checks what
@@ -220,7 +259,12 @@ func start(t *testing.T, services ...string) *stack {
 		fmt.Fprintf(&env, "LFM_%s_PORT=%d\n", key, ports[key])
 	}
 	tlsDir := filepath.Join(t.TempDir(), "tls")
-	relayTLS(t, tlsDir)
+	if err := os.Mkdir(tlsDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"relay", "node-public"} {
+		selfSigned(t, tlsDir, name)
+	}
 	fmt.Fprintf(&env, "LFM_TLS_DIR=%s\n", tlsDir)
 	s.envFile = filepath.Join(t.TempDir(), "env")
 	if err := os.WriteFile(s.envFile, []byte(env.String()), 0o600); err != nil {
@@ -332,16 +376,16 @@ func get(url string) (string, error) {
 	return string(body), err
 }
 
-// relayTLS writes a self-signed certificate for "relay" and its key into
-// dir, as tools/devenv does for the local stack. The key is readable, since
+// selfSigned writes a self-signed certificate for name and its key into dir,
+// as tools/devenv does for the local stack. The key is readable, since
 // Compose mounts it with its own mode; the directory keeps it private.
-func relayTLS(t *testing.T, dir string) {
+func selfSigned(t *testing.T, dir, name string) {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "relay"}, DNSNames: []string{"relay"},
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: name}, DNSNames: []string{name},
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true,
 		KeyUsage: x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
@@ -349,14 +393,11 @@ func relayTLS(t *testing.T, dir string) {
 		t.Fatal(err)
 	}
 	keyDER, _ := x509.MarshalECPrivateKey(key)
-	if err := os.Mkdir(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	for name, block := range map[string]*pem.Block{
-		"relay-tls.crt": {Type: "CERTIFICATE", Bytes: der},
-		"relay-tls.key": {Type: "EC PRIVATE KEY", Bytes: keyDER},
+	for file, block := range map[string]*pem.Block{
+		name + "-tls.crt": {Type: "CERTIFICATE", Bytes: der},
+		name + "-tls.key": {Type: "EC PRIVATE KEY", Bytes: keyDER},
 	} {
-		if err := os.WriteFile(filepath.Join(dir, name), pem.EncodeToMemory(block), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, file), pem.EncodeToMemory(block), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

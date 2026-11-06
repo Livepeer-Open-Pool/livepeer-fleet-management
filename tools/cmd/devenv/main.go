@@ -1,7 +1,7 @@
 // Command devenv writes this worktree's settings for the local stack to
 // dev/.state/env, once: its Compose project name, its block of local ports,
 // its runner bootstrap secret and its agent's credential; and, beside them,
-// the local relay's TLS certificate. Later runs keep what is there.
+// the local stack's TLS certificates. Later runs keep what is there.
 // dev/up.sh runs it.
 package main
 
@@ -29,9 +29,12 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	// Beside the settings: the local relay's certificate for QUIC.
-	if err := devenv.EnsureRelayTLS(filepath.Dir(path)); err != nil {
-		fmt.Fprintln(os.Stderr, "devenv:", err)
-		os.Exit(1)
+	// Beside the settings: certificates for the relay's QUIC endpoint and the
+	// node's public HTTPS address.
+	for _, name := range devenv.TLSNames {
+		if err := devenv.EnsureTLS(filepath.Dir(path), name); err != nil {
+			fmt.Fprintln(os.Stderr, "devenv:", err)
+			os.Exit(1)
+		}
 	}
 }

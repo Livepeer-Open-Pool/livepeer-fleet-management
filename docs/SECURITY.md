@@ -23,6 +23,10 @@ Who can reach what, and which secret lives where.
 - Never committed. `.gitignore` excludes `secrets/` and `.env` files.
 - Credentials and session tokens are stored as hashes where the system only needs
   to check them.
+- The node's public address serves HTTPS from the operator's reverse proxy; the
+  relay trusts it by `node_ca_file` or the system's roots. Apps reach it with
+  the session token the node gave them, so a server reaches only its own
+  sessions' callbacks and channels.
 - A relay that takes QUIC tunnels reads its TLS certificate and key from files
   its config names; agents check the certificate against `relay_ca_file` or the
   system's roots. The local stack's certificate is self-signed, made by
