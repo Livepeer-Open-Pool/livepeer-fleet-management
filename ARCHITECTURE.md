@@ -66,12 +66,15 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `contracts/` | Control API (OpenAPI), usage record and redemption schemas | planned |
 | `web/apps/fleet-console` | The operator's fleet console | planned |
 | `web/apps/{marketing,member,admin}` | Open Pool's sites | planned |
-| `tools/` | Custom lints, structure tests, docs checks | planned |
+| `tools/archlint`, `tools/cmd/archlint` | The layers, logging and filesize analyzers | exists |
+| `tools/docscheck`, `tools/cmd/docscheck` | The knowledge-base checks | exists |
+| `tools/structure` | Module and layout checks, run as tests | exists |
 | `dev/` | Boots the whole system per worktree | planned |
 | `e2e/` | The devnet end-to-end run | planned |
 
-`fleet/` and `pool/` are separate Go modules, so neither can import the other.
-They share only what `contracts/` defines.
+`fleet/`, `pool/` and `tools/` are separate Go modules in one workspace
+(`go.work`). `fleet` and `pool` never require each other; they share only what
+`contracts/` defines.
 
 ## Invariants
 
@@ -112,9 +115,34 @@ types → config → store → service → runtime
 - **runtime**: HTTP handlers, workers and wiring.
 - **providers**: the single entry for cross-cutting concerns.
 
+The import rules, exactly:
+
+- A layer imports only its own domain's lower layers, or its own layer.
+- Across domains, only the other domain's `types` may be imported.
+- Only `service` and `runtime` import providers, and providers import no domain.
+- A domain folder holds only the five layers; nothing sits directly in a domain
+  or directly in `internal/`.
+- Commands (`cmd/`) and test files may import anything.
+
 The web follows the same idea: generated API types and Zod schemas, then
-services, then Gyral components. Enforcement arrives with the lints in
-`lfm-mha.2`.
+services, then Gyral components.
+
+## Enforcement
+
+`make check` runs every check below, and CI runs `make check` on every pull
+request. Each message names the rule broken and how to fix it.
+
+| Check | Enforces | Code |
+| --- | --- | --- |
+| `layers` | The import rules above | `tools/archlint/layers.go` |
+| `logging` | Internal code logs through the `*slog.Logger` it is given: no `fmt.Print*`, `print`, the `log` package, or slog's global logger outside providers | `tools/archlint/logging.go` |
+| `filesize` | At most 500 lines in a code file and 800 in a test file; generated files are exempt | `tools/archlint/filesize.go` |
+| Structure tests | Module paths match their folders; `fleet` and `pool` never require each other; internal trees hold only domains, layers and providers | `tools/structure` |
+| Docs checks | Links and anchors resolve; design docs, specs and completed plans are indexed, with statuses that match; active plans name their epic; `AGENTS.md` stays under 120 lines and names only real paths | `tools/docscheck` |
+| Formatting and vet | `gofmt` and `go vet` across every module | `Makefile` |
+
+To change a rule, change its code, its tests and this table in the same pull
+request.
 
 ## Cross-cutting concerns
 
