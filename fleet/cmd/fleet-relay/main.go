@@ -14,6 +14,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -78,7 +79,7 @@ func run(ctx context.Context, path string) error {
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "deployments", len(cfg.Deployments))
 	servers := []*http.Server{runner}
 	if len(cfg.Servers) > 0 {
-		tunnels, err := serve(cfg.TunnelListen, runtime.TunnelHandler(cfg.Servers, fleet, log), failed, cancel)
+		tunnels, err := serve(cfg.TunnelListen, tunnelsFor(cfg, fleet, log).Handler(), failed, cancel)
 		if err != nil {
 			return err
 		}
@@ -91,7 +92,7 @@ func run(ctx context.Context, path string) error {
 			return err
 		}
 		defer quicTunnels.Close()
-		go runtime.ServeQUIC(runCtx, quicTunnels, cfg.Servers, fleet, log)
+		go tunnelsFor(cfg, fleet, log).ServeQUIC(runCtx, quicTunnels)
 		log.Info("accepting tunnels", "event", "tunnels_start", "transport", "quic", "listen", cfg.QUICListen)
 	}
 
@@ -128,4 +129,8 @@ func serve(addr string, handler http.Handler, failed chan<- error, cancel contex
 		}
 	}()
 	return server, nil
+}
+
+func tunnelsFor(cfg config.Config, fleet *service.Fleet, log *slog.Logger) runtime.Tunnels {
+	return runtime.Tunnels{Servers: cfg.Servers, Fleet: fleet, Log: log}
 }
