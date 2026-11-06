@@ -8,7 +8,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/hex"
@@ -153,6 +152,24 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 			return hasRecord(stack.logs("relay", restarted), "session_released", session)
 		})
 	})
+
+	t.Run("a credential replaced in fleet control disconnects its server at once", func(t *testing.T) {
+		replaced := time.Now()
+		req, _ := http.NewRequest(http.MethodPost, stack.control+"/v1/servers/gpu-1/credential", nil)
+		req.Header.Set("Authorization", "Bearer "+stack.apiToken)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("replacing gpu-1's credential: %v, %v", resp, err)
+		}
+		resp.Body.Close()
+		waitFor(t, "the relay to disconnect gpu-1", 10*time.Second, func() bool {
+			return hasField(stack.logs("relay", replaced), "server_disconnected", "server_id", "gpu-1")
+		})
+		waitFor(t, "gpu-1's old credential to be refused", 30*time.Second, func() bool {
+			return hasEvent(stack.logs("agent", replaced), "tunnel_refused")
+		})
+		waitForDiscovery(t, stack, false, 15*time.Second)
+	})
 }
 
 // waitForDiscovery waits until the node lists the relay's app, or until it
@@ -270,12 +287,16 @@ func request(t *testing.T, stack *stack) string {
 
 // stack is one Compose project of the local stack, on its own free ports.
 type stack struct {
-	t       *testing.T
-	project string
-	envFile string
-	file    string
-	node    string // the node's base URL
-	fakeapp string // gpu-1's fake app, on the port the stack publishes for poking it
+	t        *testing.T
+	project  string
+	envFile  string
+	file     string
+	node     string // the node's base URL
+	fakeapp  string // gpu-1's fake app, on the port the stack publishes for poking it
+	control  string // fleet control's API
+	apiToken string
+	state    string // the state folder: certificates and credentials
+	root     string // the repository
 }
 
 func start(t *testing.T, services ...string) *stack {
@@ -290,30 +311,34 @@ func start(t *testing.T, services ...string) *stack {
 	s := &stack{t: t, project: "lfm-ct-" + randomHex(t, 4), file: filepath.Join(root, "dev", "compose.yaml")}
 	ports := map[string]int{}
 	var env strings.Builder
-	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\n", s.project, randomHex(t, 32))
-	for _, key := range []string{"LFM_SERVER_CREDENTIAL", "LFM_SERVER2_CREDENTIAL"} {
-		credential := randomHex(t, 32)
-		sum := sha256.Sum256([]byte(credential))
-		fmt.Fprintf(&env, "%s=%s\n%s_SHA256=%s\n", key, credential, key, hex.EncodeToString(sum[:]))
-	}
-	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP"} {
+	s.apiToken = randomHex(t, 32)
+	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\nLFM_API_TOKEN=%s\nLFM_RELAY_TOKEN=%s\n",
+		s.project, randomHex(t, 32), s.apiToken, randomHex(t, 32))
+	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP", "CONTROL"} {
 		ports[key] = freePort(t)
 		fmt.Fprintf(&env, "LFM_%s_PORT=%d\n", key, ports[key])
 	}
-	tlsDir := filepath.Join(t.TempDir(), "tls")
-	if err := os.Mkdir(tlsDir, 0o700); err != nil {
+	s.state = filepath.Join(t.TempDir(), "state")
+	if err := os.Mkdir(s.state, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	for _, name := range []string{"relay", "node-public"} {
-		selfSigned(t, tlsDir, name)
+		selfSigned(t, s.state, name)
 	}
-	fmt.Fprintf(&env, "LFM_TLS_DIR=%s\n", tlsDir)
+	for _, server := range []string{"gpu-1", "gpu-2"} { // devseed writes them; Compose wants them at once
+		if err := os.WriteFile(filepath.Join(s.state, server+".credential"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fmt.Fprintf(&env, "LFM_STATE_DIR=%s\n", s.state)
 	s.envFile = filepath.Join(t.TempDir(), "env")
 	if err := os.WriteFile(s.envFile, []byte(env.String()), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	s.node = fmt.Sprintf("http://127.0.0.1:%d", ports["NODE"])
 	s.fakeapp = fmt.Sprintf("http://127.0.0.1:%d", ports["FAKEAPP"])
+	s.control = fmt.Sprintf("http://127.0.0.1:%d", ports["CONTROL"])
+	s.root = root
 
 	t.Cleanup(func() {
 		if t.Failed() {
@@ -325,11 +350,40 @@ func start(t *testing.T, services ...string) *stack {
 			_ = exec.Command("docker", append([]string{"rm", "--force"}, strings.Fields(string(left))...)...).Run()
 		}
 	})
+	// The agents read the credentials fleet control issues: start everything
+	// else, seed fleet control as dev/up.sh does, then the agents.
+	var agents, others []string
+	for _, service := range services {
+		if strings.HasPrefix(service, "agent") {
+			agents = append(agents, service)
+		} else {
+			others = append(others, service)
+		}
+	}
+	s.up(others...)
+	s.seed()
+	s.up(agents...)
+	return s
+}
+
+func (s *stack) up(services ...string) {
+	s.t.Helper()
 	args := append([]string{"up", "--detach", "--build", "--wait", "--wait-timeout", "180"}, services...)
 	if out, err := s.run(10*time.Minute, args...); err != nil {
-		t.Fatalf("compose up: %v\n%s", err, out)
+		s.t.Fatalf("compose up: %v\n%s", err, out)
 	}
-	return s
+}
+
+// seed puts the stack's deployments and servers into fleet control with
+// tools/cmd/devseed, which writes each server's credential for its agent.
+func (s *stack) seed() {
+	s.t.Helper()
+	cmd := exec.Command("go", "run", "./tools/cmd/devseed", "-control", s.control, "-state", s.state)
+	cmd.Dir = s.root
+	cmd.Env = append(os.Environ(), "LFM_API_TOKEN="+s.apiToken)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		s.t.Fatalf("devseed: %v\n%s", err, out)
+	}
 }
 
 // logs returns a service's logs, from since on unless since is zero.

@@ -14,8 +14,9 @@ case "${DOCKER_HOST:-}" in
   unix://*) LFM_DOCKER_SOCKET="${DOCKER_HOST#unix://}" ;;
   *) LFM_DOCKER_SOCKET=/var/run/docker.sock ;;
 esac
-# The local relay's TLS certificate and key, which devenv writes beside the env file.
-LFM_TLS_DIR="$root/dev/.state"
+# The state folder: the env file, the TLS certificates devenv makes, and the
+# servers' credentials devseed writes.
+LFM_STATE_DIR="$root/dev/.state"
 set +a
 # The dev scripts run the whole stack, logs, metrics and traces included.
 compose() { docker compose --env-file "$env_file" -f "$root/dev/compose.yaml" --profile observability "$@"; }

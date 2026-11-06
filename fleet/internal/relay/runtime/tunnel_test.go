@@ -31,9 +31,9 @@ func relayWithServers(t *testing.T) (runner, tunnels string, fleet *service.Flee
 	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"gpu"}}}
 	fleet = service.NewFleet(deployments, servers)
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	r := httptest.NewServer(runtime.Handler(deployments, fleet, log))
+	r := httptest.NewServer(runtime.Handler(fleet, log))
 	t.Cleanup(r.Close)
-	tn := httptest.NewServer(runtime.Tunnels{Servers: servers, Fleet: fleet, Log: log}.Handler())
+	tn := httptest.NewServer(runtime.Tunnels{Fleet: fleet, Log: log}.Handler())
 	t.Cleanup(tn.Close)
 	return r.URL, "ws" + strings.TrimPrefix(tn.URL, "http") + "/tunnel", fleet
 }

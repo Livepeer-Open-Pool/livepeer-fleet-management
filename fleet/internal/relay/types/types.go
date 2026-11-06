@@ -88,8 +88,6 @@ func (s Server) Validate() error {
 		return fmt.Errorf("server id %q must be lower-case letters, digits, '-' or '_'", s.ID)
 	case !sha256Hex.MatchString(s.CredentialSHA256):
 		return fmt.Errorf("server %s has credential_sha256 %q; give the credential's SHA-256 as 64 lower-case hex digits", s.ID, s.CredentialSHA256)
-	case len(s.Deployments) == 0:
-		return fmt.Errorf("server %s serves no deployments", s.ID)
 	}
 	return nil
 }
@@ -103,4 +101,11 @@ func (s Server) Accepts(credential string) bool {
 func HashCredential(credential string) string {
 	sum := sha256.Sum256([]byte(credential))
 	return hex.EncodeToString(sum[:])
+}
+
+// Catalog is what a relay serves, as of a revision of fleet control's state.
+type Catalog struct {
+	Revision    int64
+	Deployments []Deployment
+	Servers     []Server
 }

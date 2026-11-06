@@ -78,11 +78,37 @@ services:
     depends_on:
       vector: {condition: service_started, required: false}
 
-  # A relay offering deployments "echo" (single-shot) and "live" (persistent),
-  # which server gpu-1 serves. It registers
+  # A relay serving what fleet control says: in this stack, deployments "echo"
+  # (single-shot) and "live" (persistent) on server gpu-1, and "live-far" on
+  # gpu-2. It registers
   # with the node using the bootstrap secret, read from a file; the node
   # reaches it at http://relay:7000, and servers dial it on port 7443: QUIC
   # over UDP, or a WebSocket at ws://relay:7443/tunnel over TCP.
+  # Fleet control: the system of record for the stack's deployments and
+  # servers, which dev/up.sh seeds through the Control API (tools/devseed).
+  # The operator's API is on the control port; relays use the relay token.
+  fleet-control:
+    build:
+      context: ..
+      dockerfile: dev/control.Dockerfile
+    command: ["-config", "/etc/fleet/control.json"]
+    configs:
+      - source: control
+        target: /etc/fleet/control.json
+    secrets:
+      - source: api_token
+        uid: "65532"
+        mode: 0400
+      - source: relay_token
+        uid: "65532"
+        mode: 0400
+    volumes:
+      - control-data:/var/lib/fleet-control
+    ports:
+      - 127.0.0.1:${LFM_CONTROL_PORT}:8080
+    depends_on:
+      vector: {condition: service_started, required: false}
+
   relay:
     build:
       context: ..
@@ -103,7 +129,10 @@ services:
       - source: relay_tls_key
         uid: "65532"
         mode: 0400
-    # Keeps the runner credential, so a restarted relay re-attaches at once.
+      - source: relay_token
+        uid: "65532"
+        mode: 0400
+    # Keeps the runner credential and the last catalog across restarts.
     volumes:
       - relay-state:/var/lib/fleet-relay
     ports:
@@ -111,6 +140,7 @@ services:
     depends_on:
       node: {condition: service_started}
       nodeproxy: {condition: service_started}
+      fleet-control: {condition: service_healthy}
       vector: {condition: service_started, required: false}
 
   # The fleet agent of server gpu-1: it dials the relay, outbound, and passes
@@ -128,8 +158,6 @@ services:
         target: /etc/fleet/relay-ca.pem
     secrets:
       - source: server_credential
-        uid: "65532"
-        mode: 0400
     depends_on:
       relay: {condition: service_started}
       fakeapp: {condition: service_healthy}
@@ -166,8 +194,6 @@ services:
         target: /etc/fleet/relay-ca.pem
     secrets:
       - source: server2_credential
-        uid: "65532"
-        mode: 0400
     depends_on:
       relay: {condition: service_started}
       fakeapp2: {condition: service_healthy}
@@ -190,8 +216,6 @@ services:
         target: /etc/fleet/relay-ca.pem
     secrets:
       - source: server_credential
-        uid: "65532"
-        mode: 0400
     depends_on:
       relay: {condition: service_started}
       fakeapp: {condition: service_healthy}
@@ -250,24 +274,39 @@ volumes:
   metrics: {}
   logs: {}
   relay-state: {}
+  control-data: {}
 
 secrets:
   # Compose writes each to /run/secrets/<name> in the containers that use it.
   node_bootstrap:
     environment: LFM_BOOTSTRAP_SECRET
+  # The servers' credentials, issued by fleet control and written by
+  # tools/devseed to the state folder.
   server_credential:
-    environment: LFM_SERVER_CREDENTIAL
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/gpu-1.credential
   server2_credential:
-    environment: LFM_SERVER2_CREDENTIAL
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/gpu-2.credential
+  api_token:
+    environment: LFM_API_TOKEN
+  relay_token:
+    environment: LFM_RELAY_TOKEN
   # The relay's self-signed certificate for QUIC; tools/devenv writes both.
   relay_tls_key:
-    file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.key
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/relay-tls.key
   node_public_tls_key:
-    file: ${LFM_TLS_DIR:?run dev/up.sh}/node-public-tls.key
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/node-public-tls.key
 
 configs:
   # Inline, so Compose fills in this worktree's credential hash; the relay
   # never sees the credential itself.
+  control:
+    content: |
+      {
+        "listen": ":8080",
+        "database": "/var/lib/fleet-control/fleet.db",
+        "api_token_file": "/run/secrets/api_token",
+        "relay_token_file": "/run/secrets/relay_token"
+      }
   relay:
     content: |
       {
@@ -283,23 +322,13 @@ configs:
         "node_tls_address": "node-public:8443",
         "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
         "state_dir": "/var/lib/fleet-relay",
-        "deployments": [
-          {"id": "echo", "capability": "echo", "mode": "single-shot", "capacity": 4,
-           "price_usd": "0.001", "price_unit": "request"},
-          {"id": "live", "capability": "live-echo", "mode": "persistent", "capacity": 2,
-           "price_usd": "0.60", "price_unit": "hour", "events_path": "/v1/live/events"},
-          {"id": "live-far", "capability": "live-echo", "mode": "persistent", "capacity": 2,
-           "price_usd": "0.60", "price_unit": "hour"}
-        ],
-        "servers": [
-          {"id": "gpu-1", "credential_sha256": "${LFM_SERVER_CREDENTIAL_SHA256}", "deployments": ["echo", "live"]},
-          {"id": "gpu-2", "credential_sha256": "${LFM_SERVER2_CREDENTIAL_SHA256}", "deployments": ["live-far"]}
-        ]
+        "control_url": "http://fleet-control:8080",
+        "control_token_file": "/run/secrets/relay_token"
       }
   relay_tls_cert:
-    file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.crt
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/relay-tls.crt
   node_public_tls_cert:
-    file: ${LFM_TLS_DIR:?run dev/up.sh}/node-public-tls.crt
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/node-public-tls.crt
   agent2:
     content: |
       {

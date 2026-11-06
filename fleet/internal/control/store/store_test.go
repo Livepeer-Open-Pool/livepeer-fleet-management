@@ -163,3 +163,25 @@ func TestTheDatabaseOpensAgainWithWhatItHeld(t *testing.T) {
 		t.Fatalf("reopened: %v", err)
 	}
 }
+
+// A relay reads everything it serves, and the revision it is as of, at once.
+func TestARelaysViewIsOneConsistentRead(t *testing.T) {
+	s, _ := open(t)
+	_ = s.PutDeployment(ctx, chat("0.002"))
+	_ = s.AddServer(ctx, "gpu-2", []string{"chat"}, "hash-2", added)
+	_ = s.AddServer(ctx, "gpu-1", []string{}, "hash-1", added)
+	view, err := s.RelayView(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rev, _ := s.Revision(ctx)
+	if view.Revision != rev || len(view.Deployments) != 1 || len(view.Servers) != 2 {
+		t.Fatalf("got %+v at revision %d", view, rev)
+	}
+	if v := view.Servers[0]; v.ID != "gpu-1" || v.CredentialSHA256 != "hash-1" || len(v.Deployments) != 0 {
+		t.Fatalf("first server: %+v", v)
+	}
+	if v := view.Servers[1]; v.ID != "gpu-2" || v.CredentialSHA256 != "hash-2" || len(v.Deployments) != 1 {
+		t.Fatalf("second server: %+v", v)
+	}
+}

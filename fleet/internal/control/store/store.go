@@ -285,11 +285,7 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 		if srv.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {
 			return nil, err
 		}
-		srv.Deployments = []string{}
-		if deployments != "" {
-			srv.Deployments = strings.Split(deployments, ",")
-			sort.Strings(srv.Deployments)
-		}
+		srv.Deployments = splitSorted(deployments)
 		out = append(out, srv)
 	}
 	return out, rows.Err()
@@ -318,4 +314,57 @@ func affected(res sql.Result, err error) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+// RelayView reads what relays serve, and the revision it is as of, in one
+// transaction, so a relay never sees half of a change.
+func (s *Store) RelayView(ctx context.Context) (types.RelayView, error) {
+	var view types.RelayView
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := tx.QueryRow(`SELECT number FROM revision WHERE id = 1`).Scan(&view.Revision); err != nil {
+			return err
+		}
+		rows, err := tx.Query(`SELECT ` + deploymentColumns + ` FROM deployments ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		view.Deployments = []types.Deployment{}
+		for rows.Next() {
+			d, err := scanDeployment(rows)
+			if err != nil {
+				rows.Close()
+				return err
+			}
+			view.Deployments = append(view.Deployments, d)
+		}
+		rows.Close()
+		rows, err = tx.Query(`SELECT s.id, s.credential_sha256, coalesce(group_concat(a.deployment_id, ','), '')
+			FROM servers s LEFT JOIN assignments a ON a.server_id = s.id GROUP BY s.id ORDER BY s.id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		view.Servers = []types.RelayServer{}
+		for rows.Next() {
+			var srv types.RelayServer
+			var deployments string
+			if err := rows.Scan(&srv.ID, &srv.CredentialSHA256, &deployments); err != nil {
+				return err
+			}
+			srv.Deployments = splitSorted(deployments)
+			view.Servers = append(view.Servers, srv)
+		}
+		return rows.Err()
+	})
+	return view, err
+}
+
+// splitSorted splits a group_concat of ids into a sorted list.
+func splitSorted(joined string) []string {
+	out := []string{}
+	if joined != "" {
+		out = strings.Split(joined, ",")
+		sort.Strings(out)
+	}
+	return out
 }

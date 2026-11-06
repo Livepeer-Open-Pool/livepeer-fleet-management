@@ -1,0 +1,15 @@
+{
+  "title": "RelayDeployment",
+  "description": "A deployment as a relay registers and serves it.",
+  "type": "object",
+  "required": ["id", "capability", "mode", "capacity", "price_usd", "price_unit", "events_path"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+    "mode": { "type": "string", "enum": ["single-shot", "persistent"] },
+    "capacity": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "The requests or sessions one server serves at once." },
+    "price_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$" },
+    "price_unit": { "type": "string", "enum": ["hour", "request"] },
+    "events_path": { "type": "string", "pattern": "^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$" }
+  }
+}

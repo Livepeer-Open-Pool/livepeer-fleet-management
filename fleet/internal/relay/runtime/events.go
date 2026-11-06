@@ -11,7 +11,6 @@ import (
 
 	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
-	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
 // eventTimeout bounds one delivery of a session event to an app.
@@ -31,13 +30,7 @@ type sessionEvent struct {
 // server's tunnel, with the session's headers. Apps live behind the relay, so
 // they cannot follow the node's o2r channel themselves. Delivery is tried once,
 // on its own goroutine; a failure is logged.
-func SessionEvents(deployments []types.Deployment, fleet *service.Fleet, log *slog.Logger) func(deployment, server string, e nodetypes.SessionEvent) {
-	paths := map[string]string{}
-	for _, d := range deployments {
-		if d.EventsPath != "" {
-			paths[d.ID] = d.EventsPath
-		}
-	}
+func SessionEvents(fleet *service.Fleet, log *slog.Logger) func(deployment, server string, e nodetypes.SessionEvent) {
 	client := &http.Client{Timeout: eventTimeout, Transport: &http.Transport{
 		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
 			host, _, _ := net.SplitHostPort(addr)
@@ -50,10 +43,11 @@ func SessionEvents(deployments []types.Deployment, fleet *service.Fleet, log *sl
 		DisableKeepAlives: true,
 	}}
 	return func(deployment, server string, e nodetypes.SessionEvent) {
-		path, ok := paths[deployment]
-		if !ok {
+		d, ok := fleet.Deployment(deployment)
+		if !ok || d.EventsPath == "" {
 			return
 		}
+		path := d.EventsPath
 		body, _ := json.Marshal(sessionEvent{Event: e.Kind, AppID: e.AppID, Session: e.Session, Timestamp: e.At.UTC().Format(time.RFC3339Nano)})
 		go func() {
 			req, err := http.NewRequest(http.MethodPost, "http://"+server+"/d/"+deployment+path, bytes.NewReader(body))

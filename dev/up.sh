@@ -5,6 +5,12 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 go run ./tools/cmd/devenv
 . dev/lib.sh
+# The agents read the credentials fleet control issues, so: start everything
+# else, seed fleet control (which writes the credentials), then the agents.
+# Compose wants each agent's credential file to exist from the start.
+for server in gpu-1 gpu-2; do touch "$LFM_STATE_DIR/$server.credential"; done
+compose up --detach --build --wait --wait-timeout 180 $(compose config --services | grep -v '^agent')
+go run ./tools/cmd/devseed -control "http://127.0.0.1:${LFM_CONTROL_PORT}" -state "$LFM_STATE_DIR"
 compose up --detach --build --wait --wait-timeout 180
 # The node's image has no health check, so wait here for its readiness probe.
 for _ in $(seq 1 60); do

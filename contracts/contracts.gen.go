@@ -235,6 +235,134 @@ func (v *Redemption) Validate() error {
 	)
 }
 
+// RelayDeployment is a deployment as a relay registers and serves it.
+type RelayDeployment struct {
+	ID string `json:"id"`
+
+	Capability string `json:"capability"`
+
+	Mode string `json:"mode"`
+
+	// The requests or sessions one server serves at once.
+	Capacity int64 `json:"capacity"`
+
+	PriceUSD string `json:"price_usd"`
+
+	PriceUnit string `json:"price_unit"`
+
+	EventsPath string `json:"events_path"`
+}
+
+var relayDeploymentKeys = []string{"id", "capability", "mode", "capacity", "price_usd", "price_unit", "events_path"}
+
+var relayDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var relayDeploymentCapabilityPattern = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
+
+var relayDeploymentPriceUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+var relayDeploymentEventsPathPattern = regexp.MustCompile("^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$")
+
+// UnmarshalJSON decodes a RelayDeployment strictly: every field must be present and valid.
+func (v *RelayDeployment) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RelayDeployment", relayDeploymentKeys); err != nil {
+		return err
+	}
+	type plain RelayDeployment
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RelayDeployment) Validate() error {
+	return firstError(
+		checkPattern("RelayDeployment.id", v.ID, relayDeploymentIDPattern),
+		checkPattern("RelayDeployment.capability", v.Capability, relayDeploymentCapabilityPattern),
+		checkEnum("RelayDeployment.mode", v.Mode, "single-shot", "persistent"),
+		checkRange("RelayDeployment.capacity", v.Capacity, 1, 10000),
+		checkPattern("RelayDeployment.price_usd", v.PriceUSD, relayDeploymentPriceUSDPattern),
+		checkEnum("RelayDeployment.price_unit", v.PriceUnit, "hour", "request"),
+		checkPattern("RelayDeployment.events_path", v.EventsPath, relayDeploymentEventsPathPattern),
+	)
+}
+
+// RelayServer is a server as a relay knows it: by its credential's SHA-256,
+// and what it serves.
+type RelayServer struct {
+	ID string `json:"id"`
+
+	// What the server's agent presents, hashed; the relay never sees the
+	// credential stored.
+	CredentialSHA256 string `json:"credential_sha256"`
+
+	Deployments []string `json:"deployments"`
+}
+
+var relayServerKeys = []string{"id", "credential_sha256", "deployments"}
+
+var relayServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var relayServerCredentialSHA256Pattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+var relayServerDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a RelayServer strictly: every field must be present and valid.
+func (v *RelayServer) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RelayServer", relayServerKeys); err != nil {
+		return err
+	}
+	type plain RelayServer
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RelayServer) Validate() error {
+	return firstError(
+		checkPattern("RelayServer.id", v.ID, relayServerIDPattern),
+		checkPattern("RelayServer.credential_sha256", v.CredentialSHA256, relayServerCredentialSHA256Pattern),
+		checkStrings("RelayServer.deployments", v.Deployments, relayServerDeploymentsPattern),
+	)
+}
+
+// RelayConfig is what a relay serves: the operator's deployments and the
+// servers allowed to serve them, as of a revision of fleet control's state.
+type RelayConfig struct {
+	// Raised by every change; ask after it to wait for the next.
+	Revision int64 `json:"revision"`
+
+	Deployments []RelayDeployment `json:"deployments"`
+
+	Servers []RelayServer `json:"servers"`
+}
+
+var relayConfigKeys = []string{"revision", "deployments", "servers"}
+
+// UnmarshalJSON decodes a RelayConfig strictly: every field must be present and valid.
+func (v *RelayConfig) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RelayConfig", relayConfigKeys); err != nil {
+		return err
+	}
+	type plain RelayConfig
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RelayConfig) Validate() error {
+	return firstError(
+		checkMin("RelayConfig.revision", v.Revision, 0),
+		checkList("RelayConfig.deployments", v.Deployments),
+		checkList("RelayConfig.servers", v.Servers),
+	)
+}
+
 // Server is a GPU server in the operator's fleet. It holds a credential,
 // shown once, and opens a tunnel to a relay.
 type Server struct {

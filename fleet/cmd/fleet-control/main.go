@@ -23,6 +23,9 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 )
 
+// relayWait is how long a relay's request for its config waits for a change.
+const relayWait = 30 * time.Second
+
 func main() {
 	path := flag.String("config", "control.json", "fleet control's JSON config")
 	flag.Parse()
@@ -49,7 +52,9 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	defer s.Close()
-	server := &http.Server{Addr: cfg.Listen, Handler: runtime.Handler(service.New(s), cfg.APITokenSHA256, log), ReadHeaderTimeout: 10 * time.Second}
+	api := runtime.API{Control: service.New(s), OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
+		RelayWait: relayWait, Log: log}
+	server := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- server.ListenAndServe() }()
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "database", cfg.Database)

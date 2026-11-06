@@ -52,13 +52,14 @@ func NewRegistrar(cfg config.Config, node Node, fleet *Fleet, sessions *Sessions
 	return &Registrar{cfg: cfg, node: node, fleet: fleet, sessions: sessions, credentials: credentials, log: log}
 }
 
-// Snapshot is the heartbeat that registers every deployment in cfg, at the
+// Snapshot is the heartbeat that registers every deployment in the catalog, at the
 // operator's prices. The node replaces a runner's apps with each snapshot. A
 // deployment served by servers takes their capacity; with none connected it
 // stays registered, so its id and URL stay put, but unavailable.
 func Snapshot(cfg config.Config, fleet *Fleet) nodetypes.HeartbeatRequest {
-	apps := make([]nodetypes.App, 0, len(cfg.Deployments))
-	for _, d := range cfg.Deployments {
+	deployments := fleet.Deployments()
+	apps := make([]nodetypes.App, 0, len(deployments))
+	for _, d := range deployments {
 		capacity, status := min(fleet.Capacity(d.ID), maxCapacity), "ready"
 		if capacity == 0 {
 			capacity, status = 1, "unavailable" // the node takes no less than 1
@@ -177,6 +178,11 @@ func (r *Registrar) unfollow() {
 // registration expires. When servers connect or leave it beats early, at
 // most once a second, so the node's capacity follows the fleet.
 func (r *Registrar) Run(ctx context.Context) error {
+	select { // register nothing until the relay knows what it serves
+	case <-r.fleet.Loaded():
+	case <-ctx.Done():
+		return nil
+	}
 	for {
 		last := time.Now()
 		next, err := r.Beat(ctx)

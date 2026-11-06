@@ -7,8 +7,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/runtime"
@@ -16,10 +18,11 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
 )
 
-// token is the operator's API token.
+// token is the operator's API token; relayToken is the relays'.
 const (
-	token = "operator-token"
-	image = "ghcr.io/example/vllm@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+	token      = "operator-token"
+	relayToken = "relay-token"
+	image      = "ghcr.io/example/vllm@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 )
 
 type api struct {
@@ -34,7 +37,9 @@ func controlAPI(t *testing.T) api {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	srv := httptest.NewServer(runtime.Handler(service.New(s), runtime.HashToken(token), slog.New(slog.NewJSONHandler(io.Discard, nil))))
+	srv := httptest.NewServer(runtime.API{Control: service.New(s), OperatorSHA256: runtime.HashToken(token),
+		RelaySHA256: runtime.HashToken(relayToken), RelayWait: 200 * time.Millisecond,
+		Log: slog.New(slog.NewJSONHandler(io.Discard, nil))}.Handler())
 	t.Cleanup(srv.Close)
 	return api{t, srv.URL}
 }
@@ -43,8 +48,14 @@ func controlAPI(t *testing.T) api {
 // out with the generated contract, and returns the status and raw body.
 func (a api) call(method, path, body string, out any) (int, string) {
 	a.t.Helper()
+	return a.callAs(token, method, path, body, out)
+}
+
+// callAs is call with another token.
+func (a api) callAs(bearer, method, path, body string, out any) (int, string) {
+	a.t.Helper()
 	req, _ := http.NewRequest(method, a.url+path, strings.NewReader(body))
-	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Authorization", "Bearer "+bearer)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		a.t.Fatal(err)
@@ -174,5 +185,66 @@ func TestAServersAssignmentsChangeAndItCanBeRemoved(t *testing.T) {
 	}
 	if status, _ := a.call("DELETE", "/v1/deployments/chat", "", nil); status != 204 {
 		t.Fatalf("delete: %d", status)
+	}
+}
+
+func TestEachTokenOpensOnlyItsOwnEndpoints(t *testing.T) {
+	a := controlAPI(t)
+	if status, _ := a.callAs(token, "GET", "/v1/relay/config", "", nil); status != 401 {
+		t.Errorf("the operator's token on the relay endpoint: want 401, got %d", status)
+	}
+	if status, _ := a.callAs(relayToken, "GET", "/v1/deployments", "", nil); status != 401 {
+		t.Errorf("the relay token on an operator endpoint: want 401, got %d", status)
+	}
+}
+
+func TestARelayGetsEveryDeploymentAndServerWithItsCredentialsHash(t *testing.T) {
+	a := controlAPI(t)
+	a.call("PUT", "/v1/deployments/chat", deployment("chat", "0.002"), nil)
+	var added contracts.ServerCredential
+	a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":["chat"]}`, &added)
+	var cfg contracts.RelayConfig
+	if status, body := a.callAs(relayToken, "GET", "/v1/relay/config", "", &cfg); status != 200 {
+		t.Fatalf("%d %s", status, body)
+	}
+	if cfg.Revision < 2 || len(cfg.Deployments) != 1 || cfg.Deployments[0].PriceUSD != "0.002" || len(cfg.Servers) != 1 {
+		t.Fatalf("got %+v", cfg)
+	}
+	if cfg.Servers[0].CredentialSHA256 != runtime.HashToken(added.Credential) {
+		t.Fatal("the relay should get the credential's SHA-256")
+	}
+}
+
+func TestARelayWaitingAfterItsRevisionHearsOfTheNextChange(t *testing.T) {
+	a := controlAPI(t)
+	a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":[]}`, nil)
+	var now contracts.RelayConfig
+	a.callAs(relayToken, "GET", "/v1/relay/config", "", &now)
+	got := make(chan contracts.RelayConfig, 1)
+	go func() {
+		var next contracts.RelayConfig
+		a.callAs(relayToken, "GET", "/v1/relay/config?after="+strconv.FormatInt(now.Revision, 10), "", &next)
+		got <- next
+	}()
+	time.Sleep(50 * time.Millisecond)
+	var fresh contracts.ServerCredential
+	a.call("POST", "/v1/servers/gpu-1/credential", "", &fresh)
+	next := <-got
+	if next.Revision <= now.Revision || next.Servers[0].CredentialSHA256 != runtime.HashToken(fresh.Credential) {
+		t.Fatalf("want the new credential at a later revision than %d, got %+v", now.Revision, next)
+	}
+}
+
+func TestAWaitWithNothingNewEndsWithTheSameRevision(t *testing.T) {
+	a := controlAPI(t)
+	var now, later contracts.RelayConfig
+	a.callAs(relayToken, "GET", "/v1/relay/config", "", &now)
+	start := time.Now()
+	a.callAs(relayToken, "GET", "/v1/relay/config?after="+strconv.FormatInt(now.Revision, 10), "", &later)
+	if later.Revision != now.Revision || time.Since(start) < 150*time.Millisecond {
+		t.Fatalf("want the same revision after the wait, got %d after %v", later.Revision, time.Since(start))
+	}
+	if status, _ := a.callAs(relayToken, "GET", "/v1/relay/config?after=soon", "", nil); status != 400 {
+		t.Errorf("a revision that is not a number: want 400, got %d", status)
 	}
 }

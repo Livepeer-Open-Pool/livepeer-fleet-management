@@ -65,6 +65,37 @@ export const Redemption = z.object({
 });
 export type Redemption = z.infer<typeof Redemption>;
 
+/** A deployment as a relay registers and serves it. */
+export const RelayDeployment = z.object({
+  id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  capability: z.string().regex(new RegExp("^[a-z][a-z0-9-]{0,62}$")),
+  mode: z.enum(["single-shot", "persistent"]),
+  /** The requests or sessions one server serves at once. */
+  capacity: z.int().min(1).max(10000),
+  price_usd: z.string().regex(new RegExp("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")),
+  price_unit: z.enum(["hour", "request"]),
+  events_path: z.string().regex(new RegExp("^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$")),
+});
+export type RelayDeployment = z.infer<typeof RelayDeployment>;
+
+/** A server as a relay knows it: by its credential's SHA-256, and what it serves. */
+export const RelayServer = z.object({
+  id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** What the server's agent presents, hashed; the relay never sees the credential stored. */
+  credential_sha256: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+  deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
+});
+export type RelayServer = z.infer<typeof RelayServer>;
+
+/** What a relay serves: the operator's deployments and the servers allowed to serve them, as of a revision of fleet control's state. */
+export const RelayConfig = z.object({
+  /** Raised by every change; ask after it to wait for the next. */
+  revision: z.int().min(0),
+  deployments: z.array(RelayDeployment),
+  servers: z.array(RelayServer),
+});
+export type RelayConfig = z.infer<typeof RelayConfig>;
+
 /** A GPU server in the operator's fleet. It holds a credential, shown once, and opens a tunnel to a relay. */
 export const Server = z.object({
   /** Names the server. */

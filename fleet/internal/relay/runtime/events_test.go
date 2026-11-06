@@ -23,7 +23,7 @@ func TestAnAppThatAsksIsToldOfItsSessionsEvents(t *testing.T) {
 	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"live", "quiet"}}}
 	fleet := service.NewFleet(deployments, servers)
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	tn := httptest.NewServer(runtime.Tunnels{Servers: servers, Fleet: fleet, Log: log}.Handler())
+	tn := httptest.NewServer(runtime.Tunnels{Fleet: fleet, Log: log}.Handler())
 	defer tn.Close()
 	_, got, err := agent(t, "ws"+strings.TrimPrefix(tn.URL, "http")+"/tunnel", credential)
 	if err != nil {
@@ -33,7 +33,7 @@ func TestAnAppThatAsksIsToldOfItsSessionsEvents(t *testing.T) {
 	for fleet.Capacity("live") == 0 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	send := runtime.SessionEvents(deployments, fleet, log)
+	send := runtime.SessionEvents(fleet, log)
 	at := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC)
 
 	send("quiet", "gpu-1", nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-quiet", Session: "s0", Token: "t0", At: at})

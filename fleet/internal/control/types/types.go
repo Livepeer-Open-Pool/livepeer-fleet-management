@@ -31,3 +31,17 @@ type Server struct {
 	Rotation    string
 	CreatedAt   time.Time
 }
+
+// RelayServer is a server as a relay knows it.
+type RelayServer struct {
+	ID               string
+	CredentialSHA256 string
+	Deployments      []string
+}
+
+// RelayView is what relays serve, as of one revision.
+type RelayView struct {
+	Revision    int64
+	Deployments []Deployment
+	Servers     []RelayServer
+}

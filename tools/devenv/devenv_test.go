@@ -1,8 +1,6 @@
 package devenv_test
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -124,49 +122,21 @@ func TestAnOlderFileGainsNewPortsFromItsOwnBlock(t *testing.T) {
 	}
 }
 
-func TestAWorktreeHasAServerCredentialAndItsHash(t *testing.T) {
+// Fleet control's operator API token and the relays' token are made once per
+// worktree; an older file gains them.
+func TestAWorktreeHasItsOwnTokensForFleetControl(t *testing.T) {
 	env, _ := devenv.Allocate("/work/one", allFree)
-	if !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(env.ServerCredential) {
-		t.Fatalf("credential %q is not 32 bytes of hex", env.ServerCredential)
-	}
-	sum := sha256.Sum256([]byte(env.ServerCredential))
-	if env.ServerCredentialSHA256 != hex.EncodeToString(sum[:]) {
-		t.Fatalf("hash %q is not the credential's SHA-256", env.ServerCredentialSHA256)
-	}
-}
-
-func TestAnOlderFileGainsAServerCredential(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "env")
-	older := "LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_BOOTSTRAP_SECRET=abc\n"
-	if err := os.WriteFile(file, []byte(older), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	env, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sum := sha256.Sum256([]byte(env.ServerCredential))
-	if env.ServerCredential == "" || env.ServerCredentialSHA256 != hex.EncodeToString(sum[:]) || env.BootstrapSecret != "abc" {
+	hexToken := regexp.MustCompile(`^[0-9a-f]{64}$`)
+	if !hexToken.MatchString(env.APIToken) || !hexToken.MatchString(env.RelayToken) || env.APIToken == env.RelayToken {
 		t.Fatalf("got %+v", env)
 	}
-	again, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
-	if err != nil || again != env {
-		t.Fatalf("the gained credential was not kept: %+v, %v", again, err)
-	}
-}
-
-// The local stack has two servers: gpu-1, which reaches the node directly,
-// and gpu-2, which reaches it only through its tunnel. Each has a credential.
-func TestTheSecondServerHasItsOwnCredential(t *testing.T) {
-	env, _ := devenv.Allocate("/work/one", allFree)
-	sum := sha256.Sum256([]byte(env.Server2Credential))
-	if env.Server2Credential == "" || env.Server2Credential == env.ServerCredential || env.Server2CredentialSHA256 != hex.EncodeToString(sum[:]) {
-		t.Fatalf("got %+v", env)
+	if env.ControlPort != env.NodePort+8 {
+		t.Fatalf("fleet control's port should be the block's ninth: %+v", env)
 	}
 	file := filepath.Join(t.TempDir(), "env")
 	_ = os.WriteFile(file, []byte("LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_BOOTSTRAP_SECRET=abc\n"), 0o600)
 	older, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
-	if err != nil || older.Server2Credential == "" {
-		t.Fatalf("an older file should gain the second credential: %+v, %v", older, err)
+	if err != nil || older.APIToken == "" || older.RelayToken == "" || older.ControlPort != 23658 {
+		t.Fatalf("an older file should gain the tokens and the port: %+v, %v", older, err)
 	}
 }

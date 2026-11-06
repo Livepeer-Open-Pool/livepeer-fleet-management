@@ -308,6 +308,44 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/relay/config:
+    get:
+      operationId: relayConfig
+      summary: What a relay serves, waiting for a change after a revision
+      description: >
+        A relay asks after the revision it holds, and the answer comes as soon
+        as fleet control's state is past it, or after about 30 seconds with
+        the same revision. Revoking a credential therefore reaches every relay
+        at once. Relays authenticate with the relay token.
+      security:
+        - bearer: []
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: The revision the relay holds. Without it, the answer is immediate.
+          schema:
+            type: integer
+            minimum: 0
+      responses:
+        "200":
+          description: The relay's config.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/relay-config.schema.json"
+        "400":
+          description: The revision is not a number.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid relay token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/usage:
     get:
       operationId: listUsage

@@ -2,7 +2,10 @@ package service
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"io"
 	"math/rand/v2"
 	"net"
 	"slices"
@@ -18,36 +21,42 @@ var (
 	ErrFull     = errors.New("every connected server of this deployment is full")
 )
 
-// Link is a server's tunnel, as the fleet needs it.
+// Link is a server's tunnel, as the fleet needs it. A link that is also an
+// io.Closer is closed when its server is removed or its credential replaced.
 type Link interface {
 	Open(ctx context.Context) (net.Conn, error)
 }
 
-// Fleet is the relay's table of connected servers and the sessions bound to
-// them. It lives in memory: tunnels and sessions end with the relay anyway.
-// It is safe for concurrent use.
+// Fleet is the relay's table of what it serves (the catalog, from fleet
+// control), the servers connected to it, and the sessions bound to them. It
+// lives in memory: tunnels and sessions end with the relay anyway. It is safe
+// for concurrent use.
 type Fleet struct {
 	Pick func(n int) int // chooses among n tied servers; random unless a test sets it
 	// OnDrop is told, once, of each session no server can serve: its server
 	// left, or none could take it. It is called outside the fleet's lock.
 	OnDrop func(deployment, session, token string)
 
-	perServer map[string]int             // deployment → sessions one server takes
-	allowed   map[string]map[string]bool // server → the deployments it serves
-
-	mu        sync.Mutex
-	connected map[string]*connection // by server id
-	bound     map[string]*binding    // by session id
-	dropped   map[string]bool        // sessions reported to OnDrop, until released
-	changed   chan struct{}
+	mu          sync.Mutex
+	revision    int64
+	deployments map[string]types.Deployment
+	servers     map[string]types.Server
+	serves      map[string]map[string]bool // server → the deployments it serves
+	byHash      map[string]string          // credential SHA-256 → server
+	connected   map[string]*connection     // by server id
+	bound       map[string]*binding        // by session id
+	dropped     map[string]bool            // sessions reported to OnDrop, until released
+	changed     chan struct{}
+	loaded      chan struct{} // closed by the first Update
+	loadedOnce  sync.Once
 }
 
-// connection is one server's current tunnel.
+// connection is one server's current tunnel, and the credential it opened
+// it with.
 type connection struct {
-	server   string
-	link     Link
-	serves   map[string]bool
-	sessions int
+	server, hash string
+	link         Link
+	sessions     int
 }
 
 // binding is a session placed on a server.
@@ -56,36 +65,125 @@ type binding struct {
 	deployment, session, token string
 }
 
-// NewFleet returns a table for these deployments and the servers allowed to
-// serve them.
+// NewFleet returns a table serving these deployments and servers; with none,
+// it serves nothing until its first Update.
 func NewFleet(deployments []types.Deployment, servers []types.Server) *Fleet {
 	f := &Fleet{
-		Pick:      rand.IntN,
-		perServer: map[string]int{},
-		allowed:   map[string]map[string]bool{},
-		connected: map[string]*connection{},
-		bound:     map[string]*binding{},
-		dropped:   map[string]bool{},
-		changed:   make(chan struct{}, 1),
+		Pick:        rand.IntN,
+		revision:    -1,
+		deployments: map[string]types.Deployment{},
+		servers:     map[string]types.Server{},
+		serves:      map[string]map[string]bool{},
+		byHash:      map[string]string{},
+		connected:   map[string]*connection{},
+		bound:       map[string]*binding{},
+		dropped:     map[string]bool{},
+		changed:     make(chan struct{}, 1),
+		loaded:      make(chan struct{}),
 	}
-	for _, d := range deployments {
-		f.perServer[d.ID] = d.Capacity
-	}
-	for _, s := range servers {
-		f.allowed[s.ID] = map[string]bool{}
-		for _, d := range s.Deployments {
-			f.allowed[s.ID][d] = true
-		}
+	if deployments != nil || servers != nil {
+		f.Update(types.Catalog{Revision: 0, Deployments: deployments, Servers: servers})
 	}
 	return f
 }
 
-// Connect records a server's tunnel, replacing any earlier one, and returns
-// what to call when this tunnel ends. Sessions bound to a replaced or ended
-// tunnel are dropped with it.
-func (f *Fleet) Connect(serverID string, link Link) (disconnect func()) {
-	c := &connection{server: serverID, link: link, serves: f.allowed[serverID]}
+// Update replaces what the relay serves. A connected server that the catalog
+// no longer lists, or lists with another credential, is disconnected at once,
+// and its sessions dropped.
+func (f *Fleet) Update(c types.Catalog) {
 	f.mu.Lock()
+	f.revision = c.Revision
+	f.deployments = make(map[string]types.Deployment, len(c.Deployments))
+	for _, d := range c.Deployments {
+		f.deployments[d.ID] = d
+	}
+	f.servers = make(map[string]types.Server, len(c.Servers))
+	f.serves = make(map[string]map[string]bool, len(c.Servers))
+	f.byHash = make(map[string]string, len(c.Servers))
+	for _, s := range c.Servers {
+		f.servers[s.ID] = s
+		f.byHash[s.CredentialSHA256] = s.ID
+		f.serves[s.ID] = map[string]bool{}
+		for _, d := range s.Deployments {
+			f.serves[s.ID][d] = true
+		}
+	}
+	var lost []*binding
+	var closing []Link
+	for id, conn := range f.connected {
+		if s, ok := f.servers[id]; ok && s.CredentialSHA256 == conn.hash {
+			continue
+		}
+		delete(f.connected, id)
+		lost = append(lost, f.unbindLocked(conn)...)
+		closing = append(closing, conn.link)
+	}
+	f.mu.Unlock()
+	for _, l := range closing {
+		if c, ok := l.(io.Closer); ok {
+			_ = c.Close()
+		}
+	}
+	f.drop(lost...)
+	f.signal()
+	f.loadedOnce.Do(func() { close(f.loaded) })
+}
+
+// Loaded is closed once the fleet has had its first catalog.
+func (f *Fleet) Loaded() <-chan struct{} { return f.loaded }
+
+// Revision is the catalog's revision, or -1 before the first.
+func (f *Fleet) Revision() int64 {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.revision
+}
+
+// Deployments are the deployments the relay serves, in id order.
+func (f *Fleet) Deployments() []types.Deployment {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]types.Deployment, 0, len(f.deployments))
+	for _, d := range f.deployments {
+		out = append(out, d)
+	}
+	slices.SortFunc(out, func(a, b types.Deployment) int { return strings.Compare(a.ID, b.ID) })
+	return out
+}
+
+// Deployment returns one deployment the relay serves.
+func (f *Fleet) Deployment(id string) (types.Deployment, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	d, ok := f.deployments[id]
+	return d, ok
+}
+
+// Authorize finds the server a credential belongs to, and the credential's
+// SHA-256, which Join takes.
+func (f *Fleet) Authorize(credential string) (server, credentialSHA256 string, ok bool) {
+	if credential == "" {
+		return "", "", false
+	}
+	sum := sha256.Sum256([]byte(credential))
+	hash := hex.EncodeToString(sum[:])
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	server, ok = f.byHash[hash]
+	return server, hash, ok
+}
+
+// Join records a server's tunnel, opened with the credential whose SHA-256
+// is given, replacing any earlier tunnel of that server. It refuses, false, a
+// server the catalog no longer lists with that credential. It returns what to
+// call when this tunnel ends.
+func (f *Fleet) Join(serverID, credentialSHA256 string, link Link) (disconnect func(), ok bool) {
+	c := &connection{server: serverID, hash: credentialSHA256, link: link}
+	f.mu.Lock()
+	if s, known := f.servers[serverID]; !known || s.CredentialSHA256 != credentialSHA256 {
+		f.mu.Unlock()
+		return func() {}, false
+	}
 	var lost []*binding
 	if old := f.connected[serverID]; old != nil {
 		lost = f.unbindLocked(old)
@@ -107,7 +205,16 @@ func (f *Fleet) Connect(serverID string, link Link) (disconnect func()) {
 			f.drop(lost...)
 			f.signal()
 		}
-	}
+	}, true
+}
+
+// Connect records a known server's tunnel under its current credential.
+func (f *Fleet) Connect(serverID string, link Link) (disconnect func()) {
+	f.mu.Lock()
+	hash := f.servers[serverID].CredentialSHA256
+	f.mu.Unlock()
+	disconnect, _ = f.Join(serverID, hash, link)
+	return disconnect
 }
 
 // unbindLocked removes c's bindings and returns them, marked dropped.
@@ -131,8 +238,8 @@ func (f *Fleet) Capacity(deployment string) int {
 	defer f.mu.Unlock()
 	total := 0
 	for _, c := range f.connected {
-		if c.serves[deployment] {
-			total += f.perServer[deployment]
+		if f.serves[c.server][deployment] {
+			total += f.deployments[deployment].Capacity
 		}
 	}
 	return total
@@ -170,13 +277,14 @@ func (f *Fleet) Bind(deployment, session, token string) (serverID string, link L
 func (f *Fleet) chooseLocked(deployment string) (*connection, error) {
 	var fewest []*connection
 	any := false
+	perServer := f.deployments[deployment].Capacity
 	for _, c := range f.connected {
-		if !c.serves[deployment] {
+		if !f.serves[c.server][deployment] {
 			continue
 		}
 		any = true
 		switch {
-		case c.sessions >= f.perServer[deployment]:
+		case c.sessions >= perServer:
 		case len(fewest) == 0 || c.sessions < fewest[0].sessions:
 			fewest = []*connection{c}
 		case c.sessions == fewest[0].sessions:
@@ -225,7 +333,8 @@ func (f *Fleet) Release(session string) {
 	delete(f.dropped, session)
 }
 
-// Changed signals, once per batch of changes, that Capacity may have changed.
+// Changed signals, once per batch of changes, that what the relay registers
+// may have changed: servers came or went, or the catalog changed.
 func (f *Fleet) Changed() <-chan struct{} { return f.changed }
 
 func (f *Fleet) signal() {
