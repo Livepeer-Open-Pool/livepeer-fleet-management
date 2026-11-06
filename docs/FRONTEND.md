@@ -15,7 +15,8 @@ that any web server or CDN can host, and calls APIs from the visitor's browser.
 - **Gyral 0.3.10** for every component and page. Load `skills/gyral`, and use the
   `gyral` MCP server: start from an example or a scaffold, then typecheck.
 - **Zod** parses every API answer and every piece of stored data at the
-  boundary. Schemas come from `contracts/`; components never see raw JSON.
+  boundary. The schemas come from `@lfm/contracts`, generated from
+  `contracts/schemas`; components never see raw JSON.
 - **TypeScript**, strict. No Lit, no Effect.
 - **Modern CSS** (`skills/modern-css`): platform features before JavaScript,
   design tokens, both themes, the feature tiers in that skill.

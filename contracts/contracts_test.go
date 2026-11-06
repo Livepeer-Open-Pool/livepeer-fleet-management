@@ -1,0 +1,94 @@
+package contracts
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// decoders map an example's file prefix to its contract. The web package's
+// tests read the same examples with the Zod schemas.
+var decoders = map[string]func([]byte) (any, error){
+	"error":            decode[Error],
+	"redemption":       decode[Redemption],
+	"usage-feed-entry": decode[UsageFeedEntry],
+	"usage-feed-page":  decode[UsageFeedPage],
+	"usage-record":     decode[UsageRecord],
+}
+
+func decode[T any](data []byte) (any, error) {
+	var v T
+	err := json.Unmarshal(data, &v)
+	return v, err
+}
+
+// TestValidExamplesRoundTrip decodes each valid example and encodes it again,
+// which must give back the same document.
+func TestValidExamplesRoundTrip(t *testing.T) {
+	seen := map[string]bool{}
+	for _, path := range examples(t, "valid") {
+		prefix, data := read(t, path)
+		seen[prefix] = true
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			value, err := decoders[prefix](data)
+			if err != nil {
+				t.Fatalf("a valid example must decode: %v", err)
+			}
+			again, err := json.Marshal(value)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var want, got any
+			_ = json.Unmarshal(data, &want)
+			_ = json.Unmarshal(again, &got)
+			if !reflect.DeepEqual(want, got) {
+				t.Fatalf("round trip changed the document:\nwant %s\ngot  %s", data, again)
+			}
+		})
+	}
+	for prefix := range decoders {
+		if !seen[prefix] {
+			t.Errorf("contract %s has no valid example in examples/valid", prefix)
+		}
+	}
+}
+
+func TestInvalidExamplesAreRefused(t *testing.T) {
+	for _, path := range examples(t, "invalid") {
+		prefix, data := read(t, path)
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			_, err := decoders[prefix](data)
+			if err == nil {
+				t.Fatal("an invalid example must not decode")
+			}
+			t.Logf("refused: %v", err)
+		})
+	}
+}
+
+func examples(t *testing.T, kind string) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join("examples", kind, "*.json"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no %s examples: %v", kind, err)
+	}
+	return paths
+}
+
+// read returns the example's contract prefix (the name up to its first dot)
+// and its content.
+func read(t *testing.T, path string) (string, []byte) {
+	t.Helper()
+	prefix, _, _ := strings.Cut(filepath.Base(path), ".")
+	if decoders[prefix] == nil {
+		t.Fatalf("%s names no known contract; name examples <contract>[.<case>].json", path)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return prefix, data
+}

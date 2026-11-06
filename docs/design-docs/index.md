@@ -18,6 +18,7 @@ stays accepted, however confident it sounds.
 | [Settlement](settlement.md) | Accepted | Where the pot and the weights come from, and how windows close |
 | [Testing strategy](testing-strategy.md) | Accepted | Test levels, contract tests against the pinned node, fault and load tests |
 | [Carry-over from the fork](carry-over.md) | Accepted | What moves here from the go-livepeer pool, and what is dropped |
+| [Contracts](contracts.md) | Accepted | How the shapes our parts exchange are defined, generated and changed |
 
 Agreed with the operator on 2026-11-06, after a review of the earlier
 go-livepeer fork and a reading of `livepeer/node` at commit `d5af6f1`.

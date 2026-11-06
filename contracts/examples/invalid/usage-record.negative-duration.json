@@ -1,0 +1,16 @@
+{
+  "record_id": "relay-1:2f9c41d0a7b3",
+  "kind": "session",
+  "relay_id": "relay-1",
+  "server_id": "srv-alice-1",
+  "deployment_id": "chat-qwen3",
+  "owner_id": "member:mbr_01",
+  "session_id": "2f9c41d0a7b3",
+  "started_at": "2026-11-06T10:00:00Z",
+  "ended_at": "2026-11-06T11:30:00Z",
+  "duration_ms": -1,
+  "requests": 0,
+  "price_usd": "0.50",
+  "price_unit": "hour",
+  "value_usd": "0.75"
+}

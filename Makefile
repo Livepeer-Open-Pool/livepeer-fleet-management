@@ -2,17 +2,17 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet lint test docs prime ready
+.PHONY: help check fmt fmt-check vet lint test generate generate-check web-deps web-check docs prime ready
 
-GO_DIRS := fleet pool tools
+GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
 # Test fixtures keep their exact shape, so formatting skips testdata/.
 GO_FILES = $(shell find $(GO_DIRS) -name '*.go' -not -path '*/testdata/*')
 
 help: ## List the targets
-	@grep -E '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
+	@grep -E '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-check: fmt-check vet lint test docs ## Run everything CI runs
+check: fmt-check vet lint test generate-check web-check docs ## Run everything CI runs
 
 fmt: ## Format all Go code
 	@gofmt -w $(GO_FILES)
@@ -29,8 +29,22 @@ vet: ## go vet every module
 lint: ## Architecture lints: layers, logging, file size
 	@go run ./tools/cmd/archlint $(GO_PKGS)
 
+# -count=1: several tests read repository files, which Go's test cache can miss.
 test: ## Unit, contract and structure tests
-	@go test $(GO_PKGS)
+	@go test -count=1 $(GO_PKGS)
+
+generate: ## Regenerate Go types and Zod schemas from contracts/schemas
+	@go run ./tools/cmd/contractgen
+
+generate-check: ## Fail if generated contract code is out of date
+	@go run ./tools/cmd/contractgen -check
+
+web-deps: ## Install the web workspace's dependencies from its lockfile
+	@pnpm -C web install --frozen-lockfile --silent
+
+web-check: web-deps ## Typecheck and test the web workspace
+	@pnpm -C web --silent -r typecheck
+	@pnpm -C web --silent -r test
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .

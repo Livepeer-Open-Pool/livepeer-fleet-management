@@ -1,0 +1,66 @@
+openapi: 3.0.3
+info:
+  title: Fleet Control API
+  version: 0.1.0
+  description: >
+    How operators' tools and the pool talk to fleet control. Every body is JSON
+    described by a schema in contracts/schemas. Endpoints arrive with the
+    features that need them; see docs/PLANS.md.
+paths:
+  /healthz:
+    get:
+      operationId: health
+      summary: Whether fleet control is serving
+      responses:
+        "200":
+          description: Serving.
+  /v1/usage:
+    get:
+      operationId: listUsage
+      summary: Read the usage log, oldest entry first
+      description: >
+        Readers keep the number of the last entry they applied and ask for the
+        entries after it. Entries are never rewritten, so reading a page twice
+        is harmless.
+      security:
+        - bearer: []
+      parameters:
+        - name: after
+          in: query
+          required: false
+          description: Return entries numbered after this one. Defaults to 0, the start of the log.
+          schema:
+            type: integer
+            minimum: 0
+        - name: limit
+          in: query
+          required: false
+          description: The most entries to return. Defaults to 500.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        "200":
+          description: A page of the usage log.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/usage-feed-page.schema.json"
+        "400":
+          description: A parameter is not a number in range.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer

@@ -39,10 +39,10 @@ This file is a map. Read it, then open only what your task needs.
 | --- | --- |
 | `docs/` | The system of record: design, specs, plans, references |
 | `skills/` | Pinned agent skills; `.claude/skills` and `.agents/skills` link here |
-| `contracts/` | The Control API and record schemas shared by Go and web *(planned)* |
+| `contracts/` | The shapes Go and web share; change them as `docs/design-docs/contracts.md` says |
 | `fleet/` | Go module: fleet control, relay, fleet agent, CLI (layout only so far) |
 | `pool/` | Go module: pool service, redemption reader (layout only so far) |
-| `web/` | pnpm workspace: marketing, member, admin, fleet console *(planned)* |
+| `web/` | pnpm workspace: `@lfm/contracts` now; the four sites *(planned)* |
 | `tools/` | Custom lints, structure tests, docs checks (`ARCHITECTURE.md#enforcement`) |
 | `dev/` | Per-worktree boot of the whole system *(planned)* |
 

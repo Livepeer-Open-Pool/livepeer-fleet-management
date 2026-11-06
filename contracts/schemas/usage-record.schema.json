@@ -1,0 +1,22 @@
+{
+  "title": "UsageRecord",
+  "description": "What one session, or one instance's single-shot requests in one minute, was worth at the agreed price. Relays write it, fleet control's usage log keeps it, and the pool's ledger reads it.",
+  "type": "object",
+  "required": ["record_id", "kind", "relay_id", "server_id", "deployment_id", "owner_id", "session_id", "started_at", "ended_at", "duration_ms", "requests", "price_usd", "price_unit", "value_usd"],
+  "properties": {
+    "record_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,200}$", "description": "Unique per record: the relay and the session for a session, the instance and the minute for requests. Receiving the same id twice changes nothing." },
+    "kind": { "type": "string", "enum": ["session", "requests"], "description": "A persistent session, or one minute of an instance's single-shot requests." },
+    "relay_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$", "description": "The relay that served it." },
+    "server_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$", "description": "The GPU server that served it." },
+    "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$", "description": "The deployment it ran." },
+    "owner_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$", "description": "Who owns the server, as fleet control records it: the operator, or the pool's reference for a member." },
+    "session_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,200}$", "description": "The node's session id for a session; empty for requests." },
+    "started_at": { "type": "string", "format": "date-time", "description": "When the session started, or the start of the minute." },
+    "ended_at": { "type": "string", "format": "date-time", "description": "When the session ended, or the end of the minute. A record counts in the payout window this falls in." },
+    "duration_ms": { "type": "integer", "minimum": 0, "description": "How long a session ran; 0 for requests." },
+    "requests": { "type": "integer", "minimum": 0, "description": "How many single-shot requests completed in the minute; 0 for a session." },
+    "price_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$", "description": "The agreed price in USD per price_unit, as a decimal string." },
+    "price_unit": { "type": "string", "enum": ["hour", "request"], "description": "What price_usd is charged per." },
+    "value_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$", "description": "What the record was worth in USD, rounded down to 18 decimal places: duration times the hourly price, or requests times the per-request price." }
+  }
+}

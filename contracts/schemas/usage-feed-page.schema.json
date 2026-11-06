@@ -1,0 +1,10 @@
+{
+  "title": "UsageFeedPage",
+  "description": "A page of fleet control's usage log, oldest entry first.",
+  "type": "object",
+  "required": ["entries", "next_after"],
+  "properties": {
+    "entries": { "type": "array", "items": { "$ref": "usage-feed-entry.schema.json" }, "description": "The entries after the requested number, at most the requested limit." },
+    "next_after": { "type": "integer", "minimum": 0, "description": "The number to ask after for the next page: the last entry's number, or the requested one when the page is empty." }
+  }
+}

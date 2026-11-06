@@ -1,0 +1,9 @@
+{
+  "ticket_id": "0xababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababababab",
+  "node_id": "us-east-1",
+  "face_value_wei": "4e11",
+  "sender": "0x1111111111111111111111111111111111111111",
+  "recipient": "0x2222222222222222222222222222222222222222",
+  "tx_hash": "0xcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+  "settled_at": "2026-11-06T12:00:05Z"
+}
