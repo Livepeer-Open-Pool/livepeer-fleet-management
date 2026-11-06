@@ -1,6 +1,7 @@
 // Package fakeapp is a stand-in for the app container a deployment runs on a
-// GPU server. It answers health checks and echoes every other request, headers
-// included, so tests can see exactly what reached the server.
+// GPU server. It answers health checks, starts live sessions the way a live
+// runner does, and echoes every other request, headers included, so tests can
+// see exactly what reached the server.
 package fakeapp
 
 import (
@@ -20,11 +21,15 @@ type Echo struct {
 }
 
 // Handler serves the fake app named name.
-func Handler(name string) http.Handler {
+func Handler(name string) http.Handler { return NewHandler(name, http.DefaultClient) }
+
+// NewHandler serves the fake app named name, calling the node with client.
+func NewHandler(name string, client *http.Client) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = io.WriteString(w, "ok\n")
 	})
+	mux.HandleFunc("POST /v1/live/start", liveStart(client))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")

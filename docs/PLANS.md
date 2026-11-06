@@ -40,7 +40,7 @@ Each step becomes an epic when it starts.
 | 0 | Repository scaffold | Knowledge base, enforcement, contracts, per-worktree boot | `lfm-mha` |
 | 1 | Relay skeleton under contract tests | A relay registers a deployment with the pinned node, receives its o2r events, and serves a proxied request from a local app | `lfm-mha.5` |
 | 2 | Tunnel and agent | A single-shot request reaches an app on a server that opens no ports, over TCP 443; then over QUIC | `lfm-6kd` |
-| 3 | Live-video sessions | A persistent session runs media directly to the node, and through the tunnel for a server forced to fall back | — |
+| 3 | Live-video sessions | A persistent session runs media directly to the node, and through the tunnel for a server forced to fall back | `lfm-6nx` |
 | 4 | Fleet control | Servers, credentials, deployments, prices and rotation drive the relays and the agents' desired state, ported from the fork | — |
 | 5 | Fleet console and CLI | A non-pool operator adds a server, a deployment and its price, puts the instance in rotation and sees its usage | — |
 | 6 | Usage and the pot | The usage log and the redemption reader feed the pool's ledger; a calendar window closes into the batch the rule predicts | — |

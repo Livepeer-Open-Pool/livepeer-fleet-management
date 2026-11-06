@@ -196,3 +196,24 @@ func TestQUICNeedsAUsableCertificate(t *testing.T) {
 		})
 	}
 }
+
+func TestTheRelayMayTrustTheNodesPublicAddressByAGivenCertificate(t *testing.T) {
+	withCA := strings.Replace(valid, `"node_url": "http://node:8935",`, `"node_url": "http://node:8935", "node_ca_file": "/etc/fleet/node-ca.pem",`, 1)
+	good := tlsFiles(t)
+	good["/etc/fleet/node-ca.pem"] = good["/etc/fleet/relay.crt"]
+	cfg, err := config.Parse([]byte(withCA), files(good))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.NodeCAs == nil {
+		t.Fatal("the certificates were not loaded")
+	}
+	if _, err := config.Parse([]byte(withCA), secretFile); err == nil || !strings.Contains(err.Error(), "/etc/fleet/node-ca.pem") {
+		t.Errorf("an unreadable file: want an error naming it, got %v", err)
+	}
+	bad := tlsFiles(t)
+	bad["/etc/fleet/node-ca.pem"] = "not a certificate"
+	if _, err := config.Parse([]byte(withCA), files(bad)); err == nil || !strings.Contains(err.Error(), "node_ca_file") {
+		t.Errorf("a file with no certificate: want an error mentioning node_ca_file, got %v", err)
+	}
+}

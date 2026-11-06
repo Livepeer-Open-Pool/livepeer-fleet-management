@@ -6,11 +6,12 @@
 # scripts turn on. The contract test starts only the node, the relay, the agent
 # and the app, so the services that use them depend on Vector only when it runs.
 #
-# Three networks stand for where each part runs: "default" is the node's
+# Four networks stand for where each part runs: "default" is the node's
 # private network, which the relay shares; "wan" is the internet between a
-# relay's tunnel endpoint and the servers that dial it; "server" is a GPU
-# server's own network. The app is on "server" alone, so only the agent, over
-# the tunnel it opened, can bring it work.
+# relay's tunnel endpoint and the servers that dial it; "public" is the
+# internet between servers and the node's public HTTPS address; "server" is a
+# GPU server's own network. The relay is on neither "public" nor "server", so
+# only the agent, over the tunnel it opened, can bring the app work.
 name: ${LFM_PROJECT:?run dev/up.sh, which sets the project}
 
 services:
@@ -22,7 +23,9 @@ services:
       LIVEPEER_ORCHESTRATOR_LISTEN: unsafe@0.0.0.0:8935
       LIVEPEER_ORCHESTRATOR_METRICS_LISTEN: unsafe@0.0.0.0:8936
       LIVEPEER_ORCHESTRATOR_SERVICE_URL: http://127.0.0.1:${LFM_NODE_PORT}
-      LIVEPEER_ORCHESTRATOR_RUNNER_SERVICE_URL: http://node:8935
+      # Runner callbacks, trickle and the o2r channel go to the node's public
+      # HTTPS address, as in production (docs/design-docs/media-path.md).
+      LIVEPEER_ORCHESTRATOR_RUNNER_SERVICE_URL: https://node-public:8443
       LIVEPEER_ORCHESTRATOR_BOOTSTRAP_SECRET: ${LFM_BOOTSTRAP_SECRET}
       # Relays reach the node, and the node reaches relays, on this project's
       # private network.
@@ -34,12 +37,39 @@ services:
     depends_on:
       vector: {condition: service_started, required: false}
 
-  # The stand-in for a deployment's app container on a GPU server.
+  # The node's public HTTPS address: TLS in front of the node, as an
+  # operator's reverse proxy would be. Reachable as node-public by the relay and
+  # from the internet ("public").
+  nodeproxy:
+    build:
+      context: ..
+      dockerfile: dev/tlsproxy.Dockerfile
+    command: ["-listen", ":8443", "-cert", "/etc/fleet/node-public-tls.crt", "-key", "/run/secrets/node_public_tls_key", "-upstream", "http://node:8935"]
+    networks:
+      default:
+        aliases: [node-public]
+      public:
+        aliases: [node-public]
+    configs:
+      - source: node_public_tls_cert
+        target: /etc/fleet/node-public-tls.crt
+    secrets:
+      - source: node_public_tls_key
+    depends_on:
+      node: {condition: service_started}
+      vector: {condition: service_started, required: false}
+
+  # The stand-in for a deployment's app container on a GPU server. It reaches
+  # the node's public address directly, as a live runner does to send media.
   fakeapp:
     build:
       context: ..
       dockerfile: dev/fakeapp.Dockerfile
-    networks: [server]
+    command: ["-ca", "/etc/fleet/node-ca.pem"]
+    networks: [server, public]
+    configs:
+      - source: node_public_tls_cert
+        target: /etc/fleet/node-ca.pem
     ports:
       - 127.0.0.1:${LFM_FAKEAPP_PORT}:9000
     depends_on:
@@ -61,6 +91,8 @@ services:
         target: /etc/fleet/relay.json
       - source: relay_tls_cert
         target: /etc/fleet/relay-tls.crt
+      - source: node_public_tls_cert # to follow the node's o2r channel at its public address
+        target: /etc/fleet/node-ca.pem
     secrets:
       - source: node_bootstrap
         uid: "65532"
@@ -75,6 +107,7 @@ services:
       - 127.0.0.1:${LFM_RELAY_PORT}:7000
     depends_on:
       node: {condition: service_started}
+      nodeproxy: {condition: service_started}
       vector: {condition: service_started, required: false}
 
   # The fleet agent of server gpu-1: it dials the relay, outbound, and passes
@@ -169,6 +202,7 @@ networks:
   default: {}
   wan: {}
   server: {}
+  public: {}
 
 volumes:
   metrics: {}
@@ -184,6 +218,8 @@ secrets:
   # The relay's self-signed certificate for QUIC; tools/devenv writes both.
   relay_tls_key:
     file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.key
+  node_public_tls_key:
+    file: ${LFM_TLS_DIR:?run dev/up.sh}/node-public-tls.key
 
 configs:
   # Inline, so Compose fills in this worktree's credential hash; the relay
@@ -199,6 +235,7 @@ configs:
         "tls_key_file": "/run/secrets/relay_tls_key",
         "public_url": "http://relay:7000",
         "node_url": "http://node:8935",
+        "node_ca_file": "/etc/fleet/node-ca.pem",
         "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
         "state_dir": "/var/lib/fleet-relay",
         "deployments": [
@@ -213,6 +250,8 @@ configs:
       }
   relay_tls_cert:
     file: ${LFM_TLS_DIR:?run dev/up.sh}/relay-tls.crt
+  node_public_tls_cert:
+    file: ${LFM_TLS_DIR:?run dev/up.sh}/node-public-tls.crt
   agent-tcp:
     content: |
       {

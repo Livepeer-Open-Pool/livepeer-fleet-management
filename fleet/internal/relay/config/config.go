@@ -4,6 +4,7 @@ package config
 import (
 	"bytes"
 	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,6 +26,8 @@ type Config struct {
 	TLS             *tls.Certificate   `json:"-"`             // read from the two files
 	PublicURL       string             `json:"public_url"`    // where the node reaches this relay
 	NodeURL         string             `json:"node_url"`
+	NodeCAFile      string             `json:"node_ca_file"` // certificates to trust the node's public address by; the system's when empty
+	NodeCAs         *x509.CertPool     `json:"-"`
 	SecretFile      string             `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
 	StateDir        string             `json:"state_dir"`                  // what the relay keeps across restarts
 	Version         string             `json:"version"`
@@ -54,6 +57,16 @@ func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) 
 	}
 	if cfg.BootstrapSecret = strings.TrimSpace(string(secret)); cfg.BootstrapSecret == "" {
 		return Config{}, fmt.Errorf("relay config: the secret file %s is empty", cfg.SecretFile)
+	}
+	if cfg.NodeCAFile != "" {
+		pem, err := read(cfg.NodeCAFile)
+		if err != nil {
+			return Config{}, fmt.Errorf("relay config: read node_ca_file %s: %w", cfg.NodeCAFile, err)
+		}
+		cfg.NodeCAs = x509.NewCertPool()
+		if !cfg.NodeCAs.AppendCertsFromPEM(pem) {
+			return Config{}, fmt.Errorf("relay config: node_ca_file %s holds no PEM certificate", cfg.NodeCAFile)
+		}
 	}
 	if cfg.QUICListen != "" {
 		if cfg.TLS, err = loadTLS(cfg.TLSCertFile, cfg.TLSKeyFile, read); err != nil {

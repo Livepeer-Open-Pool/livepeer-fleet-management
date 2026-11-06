@@ -77,7 +77,8 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `tools/docscheck`, `tools/cmd/docscheck` | The knowledge-base checks | exists |
 | `tools/structure` | Module and layout checks, run as tests | exists |
 | `dev/` | Boots the whole system per worktree, with logs, metrics and traces | exists |
-| `tools/devenv`, `tools/fakeapp` | Per-worktree ports and secret; the stand-in app container | exists |
+| `tools/devenv`, `tools/fakeapp` | Per-worktree ports, secrets and certificates; the stand-in app container, which also starts live sessions | exists |
+| `tools/tlsproxy` | The local stack's stand-in for the HTTPS proxy in front of the node's public address | exists |
 | `e2e/` | The devnet end-to-end run | planned |
 
 `contracts/`, `fleet/`, `pool/` and `tools/` are separate Go modules in one
@@ -148,7 +149,7 @@ request. Each message names the rule broken and how to fix it.
 | Structure tests | Module paths match their folders; `fleet` and `pool` never require each other; internal trees hold only domains, layers and providers | `tools/structure` |
 | Docs checks | Links and anchors resolve; design docs, specs and completed plans are indexed, with statuses that match; active plans name their epic; `AGENTS.md` stays under 120 lines and names only real paths | `tools/docscheck` |
 | Generated contracts | The Go types and Zod schemas match `contracts/schemas` | `tools/contractgen` |
-| Contract with the node | A relay registers with the pinned node image; the node lists its app once an agent connects, and proxies a request through relay and tunnel to an app only the agent can reach; payment headers stop at the relay; the relay logs the session; an agent leaving removes the app, and the node releases its persistent sessions; a killed relay re-attaches | `fleet/contracttest` |
+| Contract with the node | A relay registers with the pinned node image; the node lists its app once an agent connects, and proxies a request through relay and tunnel to an app only the agent can reach; payment headers stop at the relay; the relay logs the session; a live session's app publishes media to the node over its public address; an agent leaving removes the app, and the node releases its persistent sessions; a killed relay re-attaches | `fleet/contracttest` |
 | Contract round trips | Go and Zod both accept every valid example unchanged and refuse every invalid one; the OpenAPI document is valid | `contracts/contracts_test.go`, `web/packages/contracts/test`, `tools/contractgen` |
 | Web | `tsc` and the tests of every web package | `web/` |
 | Formatting and vet | `gofmt` and `go vet` across every module | `Makefile` |
