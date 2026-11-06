@@ -56,6 +56,22 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		waitForDiscovery(t, stack, true, 15*time.Second)
 	})
 
+	t.Run("a session whose server leaves is released on the node", func(t *testing.T) {
+		session := reserve(t, stack, "relay-1-live")
+		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
+		})
+		stack.must("stop", "agent")
+		defer func() { // even on failure, so the next subtest has its agent
+			_, _ = stack.run(time.Minute, "start", "agent")
+			waitForDiscovery(t, stack, true, 15*time.Second)
+		}()
+		waitFor(t, "the relay to stop the session and the node to release it", 15*time.Second, func() bool {
+			logs := stack.logs("relay", time.Time{})
+			return hasRecord(logs, "session_stopped", session) && hasRecord(logs, "session_released", session)
+		})
+	})
+
 	t.Run("re-attaches after a crash", func(t *testing.T) {
 		stack.must("kill", "relay") // SIGKILL: no chance to unregister
 		restarted := time.Now()
@@ -86,6 +102,24 @@ func waitForDiscovery(t *testing.T, stack *stack, listed bool, limit time.Durati
 		body, err := get(stack.node + "/discovery")
 		return err == nil && strings.Contains(body, "/apps/"+appID+"/app") == listed
 	})
+}
+
+// reserve opens a persistent session on app through the node, as a gateway
+// would, and returns its id.
+func reserve(t *testing.T, stack *stack, app string) string {
+	t.Helper()
+	resp, err := http.Post(stack.node+"/apps/"+app+"/session", "application/json", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var body struct {
+		SessionID string `json:"session_id"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&body) != nil || body.SessionID == "" {
+		t.Fatalf("reserving a session on %s: %d", app, resp.StatusCode)
+	}
+	return body.SessionID
 }
 
 // request sends one request through the node to the relay's app, checks what

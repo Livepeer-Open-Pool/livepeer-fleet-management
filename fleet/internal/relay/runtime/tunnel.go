@@ -86,7 +86,7 @@ func tunneled(deployment string, fleet *service.Fleet, log *slog.Logger) http.Ha
 			fail(w, http.StatusBadRequest, "no Livepeer-Session-Id; requests come through the node")
 			return
 		}
-		server, _, err := fleet.Bind(deployment, session)
+		server, _, err := fleet.Bind(deployment, session, r.Header.Get("Livepeer-Session-Token"))
 		if errors.Is(err, service.ErrNoServer) || errors.Is(err, service.ErrFull) {
 			log.Warn("no server for a session", "event", "session_unplaced", "deployment_id", deployment, "session_id", session, "error", err)
 			fail(w, http.StatusServiceUnavailable, err.Error())

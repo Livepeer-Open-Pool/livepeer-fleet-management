@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"net"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
@@ -59,7 +61,7 @@ func TestAFullDeploymentTakesNoMoreSessionsUntilOneIsReleased(t *testing.T) {
 	f := fleet(1, "gpu-1")
 	f.Connect("gpu-1", link("a"))
 	bind(t, f, "s1")
-	if _, _, err := f.Bind("echo", "s2"); !errors.Is(err, service.ErrFull) {
+	if _, _, err := f.Bind("echo", "s2", "tok-s2"); !errors.Is(err, service.ErrFull) {
 		t.Fatalf("want ErrFull, got %v", err)
 	}
 	f.Release("s1")
@@ -68,7 +70,7 @@ func TestAFullDeploymentTakesNoMoreSessionsUntilOneIsReleased(t *testing.T) {
 
 func TestNoConnectedServerIsItsOwnError(t *testing.T) {
 	f := fleet(1, "gpu-1")
-	if _, _, err := f.Bind("echo", "s1"); !errors.Is(err, service.ErrNoServer) {
+	if _, _, err := f.Bind("echo", "s1", "tok-s1"); !errors.Is(err, service.ErrNoServer) {
 		t.Fatalf("want ErrNoServer, got %v", err)
 	}
 }
@@ -98,7 +100,7 @@ func TestAReconnectReplacesTheOldTunnel(t *testing.T) {
 	if got := f.Capacity("echo"); got != 1 {
 		t.Fatalf("want the reconnected server's capacity, got %d", got)
 	}
-	_, l, err := f.Bind("echo", "s1")
+	_, l, err := f.Bind("echo", "s1", "tok-s1")
 	if err != nil || l != link("new") {
 		t.Fatalf("want the new tunnel, got %v, %v", l, err)
 	}
@@ -129,9 +131,71 @@ func expectSignal(t *testing.T, f *service.Fleet) {
 
 func bind(t *testing.T, f *service.Fleet, session string) string {
 	t.Helper()
-	server, _, err := f.Bind("echo", session)
+	server, _, err := f.Bind("echo", session, "tok-"+session)
 	if err != nil {
 		t.Fatal(err)
 	}
 	return server
+}
+
+// drops records what a fleet reports dropping.
+type drops struct {
+	mu  sync.Mutex
+	got []string
+}
+
+func (d *drops) record(deployment, session, token string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.got = append(d.got, deployment+" "+session+" "+token)
+}
+
+func (d *drops) all() []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	got := slices.Clone(d.got)
+	slices.Sort(got)
+	return got
+}
+
+func TestTheSessionsOfAServerThatLeavesAreDropped(t *testing.T) {
+	f := fleet(2, "gpu-1")
+	d := &drops{}
+	f.OnDrop = d.record
+	disconnect := f.Connect("gpu-1", link("a"))
+	bind(t, f, "s1")
+	bind(t, f, "s2")
+	disconnect()
+	if got := d.all(); !slices.Equal(got, []string{"echo s1 tok-s1", "echo s2 tok-s2"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestTheSessionsOfAReplacedTunnelAreDropped(t *testing.T) {
+	f := fleet(1, "gpu-1")
+	d := &drops{}
+	f.OnDrop = d.record
+	f.Connect("gpu-1", link("old"))
+	bind(t, f, "s1")
+	f.Connect("gpu-1", link("new"))
+	if got := d.all(); !slices.Equal(got, []string{"echo s1 tok-s1"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestASessionNoServerCanTakeIsDroppedOnce(t *testing.T) {
+	f := fleet(1, "gpu-1")
+	d := &drops{}
+	f.OnDrop = d.record
+	_, _, _ = f.Bind("echo", "s1", "tok-s1") // reserved, with no server connected
+	_, _, _ = f.Bind("echo", "s1", "tok-s1") // its first request
+	if got := d.all(); !slices.Equal(got, []string{"echo s1 tok-s1"}) {
+		t.Fatalf("want one drop, got %v", got)
+	}
+	f.Connect("gpu-1", link("a"))
+	bind(t, f, "s2")
+	_, _, _ = f.Bind("echo", "s3", "tok-s3") // full
+	if got := d.all(); !slices.Equal(got, []string{"echo s1 tok-s1", "echo s3 tok-s3"}) {
+		t.Fatalf("got %v", got)
+	}
 }

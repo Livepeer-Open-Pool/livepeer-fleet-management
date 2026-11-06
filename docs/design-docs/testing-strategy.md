@@ -25,7 +25,8 @@ The contract tests with the node live in `fleet/contracttest` and run with
 `dev/compose.yaml` on free ports. They cover registration, o2r events, the
 headers on proxied requests, a relay killed and restarted, and a request
 reaching an app only through an agent's tunnel, with capacity following the
-agent, so far; the rest of the row arrives with the work
+agent, and the runner stop callback releasing a session whose server left, so
+far; the rest of the row arrives with the work
 that needs it.
 
 ## Rules

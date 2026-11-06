@@ -45,7 +45,8 @@ services:
     depends_on:
       vector: {condition: service_started, required: false}
 
-  # A relay offering deployment "echo", which server gpu-1 serves. It registers
+  # A relay offering deployments "echo" (single-shot) and "live" (persistent),
+  # which server gpu-1 serves. It registers
   # with the node using the bootstrap secret, read from a file; the node
   # reaches it at http://relay:7000, and servers dial ws://relay:7443/tunnel.
   relay:
@@ -165,10 +166,12 @@ configs:
         "state_dir": "/var/lib/fleet-relay",
         "deployments": [
           {"id": "echo", "capability": "echo", "mode": "single-shot", "capacity": 4,
-           "price_usd": "0.001", "price_unit": "request"}
+           "price_usd": "0.001", "price_unit": "request"},
+          {"id": "live", "capability": "live-echo", "mode": "persistent", "capacity": 2,
+           "price_usd": "0.60", "price_unit": "hour"}
         ],
         "servers": [
-          {"id": "gpu-1", "credential_sha256": "${LFM_SERVER_CREDENTIAL_SHA256}", "deployments": ["echo"]}
+          {"id": "gpu-1", "credential_sha256": "${LFM_SERVER_CREDENTIAL_SHA256}", "deployments": ["echo", "live"]}
         ]
       }
   agent:
@@ -177,7 +180,10 @@ configs:
         "server_id": "gpu-1",
         "relay_url": "ws://relay:7443/tunnel",
         "credential_file": "/run/secrets/server_credential",
-        "apps": [{"deployment": "echo", "url": "http://fakeapp:9000"}]
+        "apps": [
+          {"deployment": "echo", "url": "http://fakeapp:9000"},
+          {"deployment": "live", "url": "http://fakeapp:9000"}
+        ]
       }
   # Ships the logs of this worktree's containers, and no one else's, to
   # VictoriaLogs, keeping each container's name as a stream field. Compose
