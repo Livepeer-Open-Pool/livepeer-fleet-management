@@ -65,6 +65,15 @@ over TCP 443 first, then over QUIC with TCP 443 as the fallback.
 - **2026-11-06. `app_url` stays, optional, until the contract test runs through
   an agent** (`lfm-6kd.4`), which removes it.
 
+- **2026-11-06. The agent retries a refused credential**, at the backoff's
+  cap, and logs the relay's reason: the fix is usually on the relay's side,
+  and an agent that gave up would need someone on the server to restart it.
+  Backoff doubles from 1 s to 30 s and starts over after a tunnel that lasted a
+  minute, as the fork's tunnel client did.
+- **2026-11-06. The agent strips the relay's `/d/<deployment>` prefix** and
+  passes the rest of the path to the deployment's app, as the relay did for
+  apps it reached directly.
+
 ## Surprises
 
 - **2026-11-06.** The design said the registrar advertises *free* slots. The
