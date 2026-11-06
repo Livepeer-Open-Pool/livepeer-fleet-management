@@ -8,13 +8,14 @@ behind this is in [the Fleet Manager design](design-docs/fleet-manager.md).
 | Failure | What breaks | Recovery |
 | --- | --- | --- |
 | A server's network drops | Its sessions end | The relay releases them on the node and lowers capacity at once. The agent reconnects, to the same relay or another. Usage closes at the last moment the server was seen. |
-| A relay crashes | Its sessions end. Until its registration expires (30 s by default) the node can still send it new sessions, which fail | A clean shutdown unregisters first. Its servers reconnect to another relay. A restarted relay reads the node's open sessions from its heartbeat answer and closes any usage left open. |
+| A relay crashes | Its sessions end. Until its registration expires (the node's `HeartbeatTTL`, 30 s by default) the node still sends it new sessions. If it restarts at the same address in that time, those sessions are served but go unlogged: the node refuses its bootstrap secret while it still holds the old registration, so the relay cannot follow the o2r channel until the registration expires (measured: 30 s) | A clean shutdown unregisters first and has no gap. Its servers reconnect to another relay. After the registration expires the relay registers again under the same app ids. `lfm-3d3` keeps the relay's credential across restarts, closing the gap. |
 | Fleet control is down | No config changes, no new credentials, no tests | Relays serve from their cached config; usage waits in their outboxes. |
 | The pool is down | Sign-ups, trust decisions and payouts pause | Serving is unaffected; the ledger catches up from its cursors. |
-| The node restarts | Every session ends; the node keeps them in memory | Relays register again under the same app ids and close open usage. |
+| The node restarts | Every session ends; the node keeps them in memory | The node refuses the relays' heartbeat secrets (401); each relay registers again with the bootstrap secret under the same app ids and closes open usage. |
 | A usage record or redemption arrives twice | Nothing | The ledger keeps one copy per id. |
 | `reserved` arrives after the first request, or never | Nothing for the customer | The relay binds on the first request and reconciles against the node's session list. |
 | A node upgrade changes its payments database | The redemption reader stops, so the pot stops growing | The reader refuses migrations it does not know and alerts; the contract test against the new version runs before the upgrade. |
+| The node is unreachable | Relays cannot register or heartbeat | A relay retries every 2 s and serves sessions already open. |
 
 ## Observability
 

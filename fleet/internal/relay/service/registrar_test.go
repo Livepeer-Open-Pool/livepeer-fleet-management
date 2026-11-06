@@ -1,0 +1,268 @@
+package service_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"sync"
+	"testing"
+	"time"
+
+	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/config"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
+)
+
+func relayConfig() config.Config {
+	return config.Config{
+		RelayID: "relay-1", PublicURL: "http://relay:7000", Version: "fleet-relay/test", BootstrapSecret: "bootstrap",
+		Deployments: []types.Deployment{
+			{ID: "echo", Capability: "chat", Mode: types.SingleShot, Capacity: 2, PriceUSD: "0.002", PriceUnit: types.PerRequest, AppURL: "http://fakeapp:9000", Metadata: `{"v":1}`},
+			{ID: "live", Capability: "video", Mode: types.Persistent, Capacity: 1, PriceUSD: "1.50", PriceUnit: types.PerHour, AppURL: "http://fakeapp:9000"},
+		},
+	}
+}
+
+func TestTheSnapshotRegistersEveryDeploymentAtTheOperatorsPrice(t *testing.T) {
+	req := service.Snapshot(relayConfig())
+	if req.RunnerID != "relay-1" || req.Version != "fleet-relay/test" || len(req.Apps) != 2 {
+		t.Fatalf("got %+v", req)
+	}
+	want := nodetypes.App{
+		ID: "relay-1-echo", App: "chat", RunnerURL: "http://relay:7000/d/echo", Mode: "single-shot", Capacity: 2,
+		PriceInfo: nodetypes.PriceInfo{Price: json.Number("0.002"), Currency: "usd", Unit: "fixed"},
+		Status:    "ready", Metadata: `{"v":1}`, SessionIDs: []string{},
+	}
+	if got := req.Apps[0]; !sameApp(got, want) {
+		t.Errorf("per-request deployment:\n got %+v\nwant %+v", got, want)
+	}
+	if got := req.Apps[1].PriceInfo; got.Price != "1.50" || got.Unit != "hour" {
+		t.Errorf("an hourly price goes to the node per hour, got %+v", got)
+	}
+}
+
+func TestLaterBeatsUseTheSecretTheNodeGave(t *testing.T) {
+	node := newFakeNode(answer{resp: registered("sec", "http://node/ai/trickle/c1")})
+	r := registrar(node)
+	beat(t, r)
+	beat(t, r)
+	if got := node.credentialsUsed(); len(got) != 2 || got[0] != "bootstrap" || got[1] != "sec" {
+		t.Fatalf("want bootstrap then the runner's secret, got %v", got)
+	}
+}
+
+func TestARefusedCredentialRegistersAgainWithTheBootstrapSecret(t *testing.T) {
+	node := newFakeNode(
+		answer{resp: registered("sec", "")},
+		answer{err: &nodetypes.Refusal{Status: http.StatusUnauthorized, Message: "invalid runner credential"}},
+		answer{resp: registered("sec2", "")},
+	)
+	r := registrar(node)
+	beat(t, r)
+	if _, err := r.Beat(context.Background()); err == nil {
+		t.Fatal("the refusal should be reported")
+	}
+	beat(t, r)
+	beat(t, r)
+	want := []string{"bootstrap", "sec", "bootstrap", "sec2"}
+	if got := node.credentialsUsed(); !equal(got, want) {
+		t.Fatalf("want %v, got %v", want, got)
+	}
+}
+
+func TestOtherFailuresKeepTheRunnersSecret(t *testing.T) {
+	node := newFakeNode(
+		answer{resp: registered("sec", "")},
+		answer{err: errors.New("connection refused")},
+		answer{resp: registered("", "")},
+	)
+	r := registrar(node)
+	beat(t, r)
+	_, _ = r.Beat(context.Background())
+	beat(t, r)
+	want := []string{"bootstrap", "sec", "sec"}
+	if got := node.credentialsUsed(); !equal(got, want) {
+		t.Fatalf("want %v, got %v", want, got)
+	}
+}
+
+func TestABeatSaysWhenToBeatAgain(t *testing.T) {
+	resp := registered("sec", "")
+	resp.HeartbeatInterval = "7s"
+	r := registrar(newFakeNode(answer{resp: resp}))
+	if got := beat(t, r); got != 7*time.Second {
+		t.Fatalf("want the node's interval, got %v", got)
+	}
+}
+
+func TestTheChannelIsSubscribedOnceAndAgainWhenItChanges(t *testing.T) {
+	node := newFakeNode(
+		answer{resp: registered("sec", "http://node/ai/trickle/c1")},
+		answer{resp: registered("", "http://node/ai/trickle/c1")},
+		answer{resp: registered("", "http://node/ai/trickle/c2")},
+	)
+	r := registrar(node)
+	beat(t, r)
+	beat(t, r)
+	beat(t, r)
+	if got := node.subscribedTo(2); !equal(got, []string{"http://node/ai/trickle/c1", "http://node/ai/trickle/c2"}) {
+		t.Fatalf("got %v", got)
+	}
+}
+
+func TestAnEndedSubscriptionIsStartedAgain(t *testing.T) {
+	node := newFakeNode(answer{resp: registered("sec", "http://node/ai/trickle/c1")})
+	node.subscriptionsEnd = true
+	r := registrar(node)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(node.subscribedTo(0)) < 2 && time.Now().Before(deadline) {
+		beat(t, r)
+		time.Sleep(5 * time.Millisecond)
+	}
+	if got := node.subscribedTo(0); len(got) < 2 {
+		t.Fatalf("want the channel subscribed again after it ended, got %v", got)
+	}
+}
+
+func TestRunUnregistersOnShutdown(t *testing.T) {
+	resp := registered("sec", "")
+	resp.HeartbeatInterval = "1ms"
+	node := newFakeNode(answer{resp: resp})
+	ctx, cancel := context.WithCancel(context.Background())
+	node.onHeartbeat = func(n int) {
+		if n == 3 {
+			cancel()
+		}
+	}
+	if err := registrar(node).Run(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := node.unregisteredWith(); !equal(got, []string{"relay-1 sec"}) {
+		t.Fatalf("want one unregister with the runner's secret, got %v", got)
+	}
+}
+
+// fakeNode answers heartbeats from a queue, repeating the last answer, and
+// records what the relay sent.
+type fakeNode struct {
+	mu               sync.Mutex
+	answers          []answer
+	credentials      []string
+	subscriptions    []string
+	unregistered     []string
+	subscriptionsEnd bool
+	onHeartbeat      func(n int)
+}
+
+type answer struct {
+	resp nodetypes.HeartbeatResponse
+	err  error
+}
+
+func newFakeNode(answers ...answer) *fakeNode { return &fakeNode{answers: answers} }
+
+func (n *fakeNode) Heartbeat(_ context.Context, credential string, _ nodetypes.HeartbeatRequest) (nodetypes.HeartbeatResponse, error) {
+	n.mu.Lock()
+	n.credentials = append(n.credentials, credential)
+	a := n.answers[0]
+	if len(n.answers) > 1 {
+		n.answers = n.answers[1:]
+	}
+	count, hook := len(n.credentials), n.onHeartbeat
+	n.mu.Unlock()
+	if hook != nil {
+		hook(count)
+	}
+	return a.resp, a.err
+}
+
+func (n *fakeNode) Subscribe(ctx context.Context, url string, _ func(nodetypes.SessionEvent)) error {
+	n.mu.Lock()
+	n.subscriptions = append(n.subscriptions, url)
+	ends := n.subscriptionsEnd
+	n.mu.Unlock()
+	if ends {
+		return errors.New("channel gone")
+	}
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+func (n *fakeNode) Unregister(_ context.Context, runnerID, credential string) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.unregistered = append(n.unregistered, runnerID+" "+credential)
+	return nil
+}
+
+func (n *fakeNode) credentialsUsed() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string{}, n.credentials...)
+}
+
+func (n *fakeNode) unregisteredWith() []string {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]string{}, n.unregistered...)
+}
+
+// subscribedTo waits briefly for at least want subscriptions, which start on
+// their own goroutine, then returns them all.
+func (n *fakeNode) subscribedTo(want int) []string {
+	deadline := time.Now().Add(time.Second)
+	for {
+		n.mu.Lock()
+		got := append([]string{}, n.subscriptions...)
+		n.mu.Unlock()
+		if len(got) >= want || time.Now().After(deadline) {
+			return got
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+func registered(secret, channel string) nodetypes.HeartbeatResponse {
+	resp := nodetypes.HeartbeatResponse{RunnerID: "relay-1", HeartbeatInterval: "5s", HeartbeatSecret: secret}
+	if channel != "" {
+		resp.O2R = &nodetypes.Channel{Name: "o2r", URL: channel}
+	}
+	return resp
+}
+
+func registrar(node service.Node) *service.Registrar {
+	return service.NewRegistrar(relayConfig(), node, service.NewSessions(quiet()), quiet())
+}
+
+func beat(t *testing.T, r *service.Registrar) time.Duration {
+	t.Helper()
+	next, err := r.Beat(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return next
+}
+
+func quiet() *slog.Logger { return slog.New(slog.NewJSONHandler(io.Discard, nil)) }
+
+func sameApp(a, b nodetypes.App) bool {
+	x, _ := json.Marshal(a)
+	y, _ := json.Marshal(b)
+	return string(x) == string(y) && a.SessionIDs != nil
+}
+
+func equal(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}

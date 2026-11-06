@@ -1,0 +1,82 @@
+// Package config reads a relay's settings.
+package config
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"strings"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
+)
+
+// Config is a relay's settings.
+type Config struct {
+	RelayID         string             `json:"relay_id"`
+	Listen          string             `json:"listen"`
+	PublicURL       string             `json:"public_url"` // where the node reaches this relay
+	NodeURL         string             `json:"node_url"`
+	SecretFile      string             `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
+	Version         string             `json:"version"`
+	Deployments     []types.Deployment `json:"deployments"`
+	BootstrapSecret string             `json:"-"` // read from SecretFile; never in the config itself
+}
+
+var relayID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+
+// Parse reads a relay's JSON config, and the node's bootstrap secret from the
+// file it names, using read. Unknown fields are refused, so a typo is not
+// silently ignored.
+func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) {
+	var cfg Config
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&cfg); err != nil {
+		return Config{}, fmt.Errorf("relay config: %w", err)
+	}
+	if cfg.SecretFile == "" {
+		return Config{}, errors.New("relay config: node_bootstrap_secret_file is empty; name the file holding the node's bootstrap secret")
+	}
+	secret, err := read(cfg.SecretFile)
+	if err != nil {
+		return Config{}, fmt.Errorf("relay config: read the secret file %s (node_bootstrap_secret_file): %w", cfg.SecretFile, err)
+	}
+	if cfg.BootstrapSecret = strings.TrimSpace(string(secret)); cfg.BootstrapSecret == "" {
+		return Config{}, fmt.Errorf("relay config: the secret file %s is empty", cfg.SecretFile)
+	}
+	if cfg.Version == "" {
+		cfg.Version = "fleet-relay/dev"
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("relay config: %w", err)
+	}
+	return cfg, nil
+}
+
+func (c Config) validate() error {
+	switch {
+	case !relayID.MatchString(c.RelayID):
+		return fmt.Errorf("relay_id %q must be lower-case letters, digits, '-' or '_'", c.RelayID)
+	case c.Listen == "":
+		return errors.New("listen is empty; give an address such as :7000")
+	case !types.AbsoluteHTTP(c.PublicURL):
+		return fmt.Errorf("public_url %q must be an absolute http or https URL the node can reach", c.PublicURL)
+	case !types.AbsoluteHTTP(c.NodeURL):
+		return fmt.Errorf("node_url %q must be an absolute http or https URL", c.NodeURL)
+	case len(c.Deployments) == 0:
+		return errors.New("give at least one deployment")
+	}
+	seen := map[string]bool{}
+	for _, d := range c.Deployments {
+		if err := d.Validate(); err != nil {
+			return err
+		}
+		if seen[d.ID] {
+			return fmt.Errorf("deployment id %s is used twice", d.ID)
+		}
+		seen[d.ID] = true
+	}
+	return nil
+}

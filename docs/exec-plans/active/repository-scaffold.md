@@ -79,6 +79,21 @@ node.
   each worktree gets its own Compose project, port block and bootstrap secret
   from `tools/devenv`. Images pinned to releases at least two weeks old.
 
+- **2026-11-06. The relay skeleton** (`lfm-mha.5`) registers each deployment as
+  app `<relay_id>-<deployment>`, with `runner_url` `<public_url>/d/<deployment>`,
+  so app ids and discovery URLs survive restarts. Prices go to the node in USD,
+  per request as the node's `fixed` unit. It reaches apps directly; the tunnel
+  replaces that in roadmap step 2.
+- **2026-11-06. The node's refusal is a `node/types` value**, so the relay's
+  service can tell a refused credential (re-register) from a network failure
+  (keep the credential) without importing the node's client.
+- **2026-11-06. The relay reads the bootstrap secret from a file it names**
+  (`node_bootstrap_secret_file`), as `docs/SECURITY.md` requires; the local
+  stack hands it over as a Compose secret.
+- **2026-11-06. Contract tests run in `make check`, so in CI.** They start the
+  pinned node, the fake app and the relay as a Compose project of their own,
+  which is why the observability services became an opt-in profile.
+
 ## Surprises
 
 - **2026-11-06.** The latest `livepeer/node` release predates multi-app
@@ -98,6 +113,14 @@ node.
   where `DOCKER_HOST` says and refuses a read-only mount of it; VictoriaMetrics
   hides the newest 30 s of data by default; Jaeger 2's query API lives under
   `/api/v3`.
+
+- **2026-11-06.** A relay that crashes and restarts within the node's
+  `HeartbeatTTL` cannot register for up to 30 s: the node still holds its old
+  registration and refuses the bootstrap secret. The node keeps routing to the
+  relay's unchanged URL meanwhile, so sessions are served but unlogged.
+  `docs/RELIABILITY.md` had assumed otherwise; `lfm-3d3` fixes it.
+- **2026-11-06.** Off-chain, the node accepts a runner's price but neither
+  advertises nor charges it, so discovery shows no price in the local stack.
 
 ## Outcome
 

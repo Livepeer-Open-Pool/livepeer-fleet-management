@@ -1,0 +1,188 @@
+// Package store is how a relay reaches livepeer/node: the runner heartbeat,
+// unregistering, and the o2r channel of session events.
+package store
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
+)
+
+// ErrChannelGone means the node no longer has the o2r channel; heartbeat again
+// for a new one.
+var ErrChannelGone = errors.New("node: the o2r channel is gone")
+
+// statusSegmentMissing is trickle's answer for a segment the channel no longer
+// or does not yet hold; Lp-Trickle-Latest says where to resume.
+const statusSegmentMissing = 470
+
+// callTimeout bounds every call except the long poll for the next event.
+const callTimeout = 10 * time.Second
+
+// Client talks to one node.
+type Client struct {
+	base *url.URL
+	http *http.Client
+}
+
+// New returns a client for the node at baseURL.
+func New(baseURL string, httpClient *http.Client) (*Client, error) {
+	base, err := url.Parse(strings.TrimRight(baseURL, "/"))
+	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
+		return nil, fmt.Errorf("node URL %q must be an absolute http or https URL", baseURL)
+	}
+	return &Client{base: base, http: httpClient}, nil
+}
+
+// Heartbeat registers or refreshes the runner and its apps. The credential is
+// the bootstrap secret for a first registration, and the runner's own secret
+// after that.
+func (c *Client) Heartbeat(ctx context.Context, credential string, req types.HeartbeatRequest) (types.HeartbeatResponse, error) {
+	body, err := json.Marshal(req)
+	if err != nil {
+		return types.HeartbeatResponse{}, err
+	}
+	var resp types.HeartbeatResponse
+	err = c.call(ctx, http.MethodPost, "/runners/heartbeat", credential, body, &resp)
+	return resp, err
+}
+
+// Unregister removes the runner and its apps from the node.
+func (c *Client) Unregister(ctx context.Context, runnerID, credential string) error {
+	return c.call(ctx, http.MethodPost, "/runners/"+url.PathEscape(runnerID)+"/unregister", credential, nil, nil)
+}
+
+func (c *Client) call(ctx context.Context, method, path, credential string, body []byte, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, c.base.String()+path, bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", credential)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return err
+	}
+	if resp.StatusCode < 200 || resp.StatusCode > 299 {
+		return refusal(resp.StatusCode, data)
+	}
+	if out == nil {
+		return nil
+	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("node answered %s %s with something other than its JSON: %w", method, path, err)
+	}
+	return nil
+}
+
+func refusal(status int, body []byte) *types.Refusal {
+	var answer struct {
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(body, &answer) != nil || answer.Error == "" {
+		answer.Error = strings.TrimSpace(string(body))
+	}
+	return &types.Refusal{Status: status, Message: answer.Error}
+}
+
+// Subscribe reads the o2r channel at channelURL and calls handle with each
+// session event, in order, until ctx ends or the channel is gone. A segment
+// that is not a valid event is skipped. After falling behind, it resumes at
+// the newest segment.
+func (c *Client) Subscribe(ctx context.Context, channelURL string, handle func(types.SessionEvent)) error {
+	seq, err := c.next(ctx, channelURL)
+	if err != nil {
+		return err
+	}
+	for {
+		data, status, latest, err := c.segment(ctx, channelURL, seq)
+		switch {
+		case err != nil:
+			return err
+		case status == http.StatusOK:
+			if event, ok, err := types.ParseSessionEvent(data); err == nil && ok {
+				handle(event)
+			}
+			seq++
+		case status == statusSegmentMissing && latest >= 0:
+			seq = latest
+		case status == statusSegmentMissing:
+			if seq, err = c.next(ctx, channelURL); err != nil {
+				return err
+			}
+		case status == http.StatusNotFound:
+			return ErrChannelGone
+		default:
+			return refusal(status, data)
+		}
+	}
+}
+
+// next asks the channel for the number of the next segment to be published.
+func (c *Client) next(ctx context.Context, channelURL string) (int, error) {
+	data, status, _, err := c.segment(ctx, channelURL, -2) // -2 stands for /next here
+	if err != nil {
+		return 0, err
+	}
+	switch status {
+	case http.StatusOK:
+		seq, err := strconv.Atoi(strings.TrimSpace(string(data)))
+		if err != nil {
+			return 0, fmt.Errorf("o2r channel answered /next with %q, not a number", data)
+		}
+		return seq, nil
+	case http.StatusNotFound:
+		return 0, ErrChannelGone
+	default:
+		return 0, refusal(status, data)
+	}
+}
+
+// segment fetches one segment, waiting until it is published. It returns the
+// body, the status and, when given, the Lp-Trickle-Latest header (else -1).
+func (c *Client) segment(ctx context.Context, channelURL string, seq int) ([]byte, int, int, error) {
+	target := channelURL + "/next"
+	if seq != -2 {
+		target = channelURL + "/" + strconv.Itoa(seq)
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return nil, 0, -1, err
+	}
+	resp, err := c.http.Do(req)
+	if err != nil {
+		if ctx.Err() != nil {
+			return nil, 0, -1, ctx.Err()
+		}
+		return nil, 0, -1, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	if err != nil {
+		return nil, 0, -1, err
+	}
+	latest := -1
+	if v, err := strconv.Atoi(resp.Header.Get("Lp-Trickle-Latest")); err == nil {
+		latest = v
+	}
+	return data, resp.StatusCode, latest, nil
+}

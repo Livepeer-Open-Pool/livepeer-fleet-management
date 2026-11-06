@@ -1,0 +1,18 @@
+{
+  "relay_id": "relay-1",
+  "listen": ":7000",
+  "public_url": "http://relay:7000",
+  "node_url": "http://node:8935",
+  "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
+  "deployments": [
+    {
+      "id": "echo",
+      "capability": "echo",
+      "mode": "single-shot",
+      "capacity": 4,
+      "price_usd": "0.001",
+      "price_unit": "request",
+      "app_url": "http://fakeapp:9000"
+    }
+  ]
+}

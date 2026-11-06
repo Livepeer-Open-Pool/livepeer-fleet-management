@@ -1,6 +1,10 @@
 # The whole system for one git worktree. dev/up.sh starts it with the project
 # name, ports and secret it keeps in dev/.state/env, so worktrees never clash.
 # Every port listens on 127.0.0.1 only. See dev/README.md.
+#
+# Logs, metrics and traces are the "observability" profile, which the dev
+# scripts turn on. The contract test starts only the node, the app and the
+# relay, so the services that use them depend on Vector only when it runs.
 name: ${LFM_PROJECT:?run dev/up.sh, which sets the project}
 
 services:
@@ -22,21 +26,43 @@ services:
       - 127.0.0.1:${LFM_NODE_METRICS_PORT}:8936
     # Vector captures logs only from when it starts, so it starts first.
     depends_on:
-      - vector
+      vector: {condition: service_started, required: false}
 
   # The stand-in for a deployment's app container on a GPU server.
   fakeapp:
     build:
       context: ..
       dockerfile: dev/fakeapp.Dockerfile
-    image: ${LFM_PROJECT}-fakeapp
     ports:
       - 127.0.0.1:${LFM_FAKEAPP_PORT}:9000
     depends_on:
-      - vector
+      vector: {condition: service_started, required: false}
+
+  # A relay serving the fake app as deployment "echo" (relay.json). It
+  # registers with the node using the bootstrap secret, which it reads from a
+  # file; the node reaches it at http://relay:7000 on this project's network.
+  relay:
+    build:
+      context: ..
+      dockerfile: dev/relay.Dockerfile
+    command: ["-config", "/etc/fleet/relay.json"]
+    configs:
+      - source: relay
+        target: /etc/fleet/relay.json
+    secrets:
+      - source: node_bootstrap
+        uid: "65532"
+        mode: 0400
+    ports:
+      - 127.0.0.1:${LFM_RELAY_PORT}:7000
+    depends_on:
+      node: {condition: service_started}
+      fakeapp: {condition: service_healthy}
+      vector: {condition: service_started, required: false}
 
   # Metrics: scrapes every service in victoria-metrics-scrape.yaml.
   victoriametrics:
+    profiles: [observability]
     image: victoriametrics/victoria-metrics:v1.154.1
     # latencyOffset: show what was just scraped, so a change can be checked at once.
     command: ["-promscrape.config=/etc/vm/scrape.yaml", "-retentionPeriod=7d", "-httpListenAddr=:8428", "-search.latencyOffset=1s"]
@@ -48,6 +74,7 @@ services:
 
   # Logs: every container of this project, shipped by Vector.
   victorialogs:
+    profiles: [observability]
     image: victoriametrics/victoria-logs:v1.53.0
     command: ["-retentionPeriod=7d", "-httpListenAddr=:9428"]
     volumes:
@@ -56,6 +83,7 @@ services:
       - 127.0.0.1:${LFM_LOGS_PORT}:9428
 
   vector:
+    profiles: [observability]
     image: timberio/vector:0.60.0-alpine
     command: ["--config", "/etc/vector/vector.yaml"]
     configs:
@@ -69,6 +97,7 @@ services:
 
   # Traces: OTLP over HTTP in, Jaeger's query API out.
   jaeger:
+    profiles: [observability]
     image: jaegertracing/jaeger:2.22.0
     ports:
       - 127.0.0.1:${LFM_TRACES_PORT}:16686
@@ -78,7 +107,14 @@ volumes:
   metrics: {}
   logs: {}
 
+secrets:
+  # Compose writes it to /run/secrets/node_bootstrap in the containers that use it.
+  node_bootstrap:
+    environment: LFM_BOOTSTRAP_SECRET
+
 configs:
+  relay:
+    file: ./relay.json
   # Ships the logs of this worktree's containers, and no one else's, to
   # VictoriaLogs, keeping each container's name as a stream field. Compose
   # fills in the project name; Vector does not substitute variables here.

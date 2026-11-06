@@ -15,4 +15,5 @@ case "${DOCKER_HOST:-}" in
   *) LFM_DOCKER_SOCKET=/var/run/docker.sock ;;
 esac
 set +a
-compose() { docker compose --env-file "$env_file" -f "$root/dev/compose.yaml" "$@"; }
+# The dev scripts run the whole stack, logs, metrics and traces included.
+compose() { docker compose --env-file "$env_file" -f "$root/dev/compose.yaml" --profile observability "$@"; }
