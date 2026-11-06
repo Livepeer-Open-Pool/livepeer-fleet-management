@@ -23,7 +23,7 @@ type schema struct {
 type field struct {
 	name        string // the JSON name
 	description string
-	kind        string // string, integer, boolean, ref or array
+	kind        string // string, integer, boolean, ref, array (of contracts) or strings (a list of strings)
 	pattern     string
 	enum        []string
 	format      string
@@ -146,10 +146,14 @@ func parseField(name string, raw json.RawMessage) (field, error) {
 		f.kind, f.ref = "ref", ref
 	case f.kind == "array":
 		var items map[string]json.RawMessage
-		if err := json.Unmarshal(p["items"], &items); err != nil || len(items) != 1 || items["$ref"] == nil {
-			return f, fmt.Errorf("is an array whose items are not a single $ref; arrays hold contracts")
+		if err := json.Unmarshal(p["items"], &items); err != nil {
+			return f, fmt.Errorf("is an array without items")
 		}
-		_ = json.Unmarshal(items["$ref"], &f.ref)
+		if len(items) == 1 && items["$ref"] != nil {
+			_ = json.Unmarshal(items["$ref"], &f.ref)
+			break
+		}
+		return stringList(f, items)
 	case f.kind == "string":
 		if f.pattern == "" && f.enum == nil && f.format == "" {
 			return f, fmt.Errorf("is a string without pattern, enum or format. Say what a valid value looks like")
@@ -166,6 +170,33 @@ func parseField(name string, raw json.RawMessage) (field, error) {
 	default:
 		return f, fmt.Errorf("has type %q; use string, integer, boolean, array or $ref", f.kind)
 	}
+	return f, nil
+}
+
+// stringList reads an array whose items are strings, each with a pattern or
+// an enum.
+func stringList(f field, items map[string]json.RawMessage) (field, error) {
+	var kind string
+	_ = json.Unmarshal(items["type"], &kind)
+	for key := range items {
+		if key != "type" && key != "pattern" && key != "enum" {
+			return f, fmt.Errorf("has items using %q; a list holds contracts ($ref) or strings with a pattern or enum", key)
+		}
+	}
+	if kind != "string" {
+		return f, fmt.Errorf("is an array whose items are neither a single $ref nor strings")
+	}
+	_ = json.Unmarshal(items["pattern"], &f.pattern)
+	_ = json.Unmarshal(items["enum"], &f.enum)
+	if f.pattern == "" && f.enum == nil {
+		return f, fmt.Errorf("is a list of strings without pattern or enum. Say what a valid item looks like")
+	}
+	if f.pattern != "" {
+		if _, err := regexp.Compile(f.pattern); err != nil {
+			return f, fmt.Errorf("has an item pattern Go cannot compile: %v", err)
+		}
+	}
+	f.kind = "strings"
 	return f, nil
 }
 

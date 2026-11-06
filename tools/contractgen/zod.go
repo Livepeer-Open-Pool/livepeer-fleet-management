@@ -29,6 +29,10 @@ func zodType(f field) string {
 		return f.ref
 	case f.kind == "array":
 		return "z.array(" + f.ref + ")"
+	case f.kind == "strings" && f.enum != nil:
+		return "z.array(" + zodType(field{kind: "string", enum: f.enum}) + ")"
+	case f.kind == "strings":
+		return "z.array(" + zodType(field{kind: "string", pattern: f.pattern}) + ")"
 	case f.kind == "boolean":
 		return "z.boolean()"
 	case f.kind == "integer":

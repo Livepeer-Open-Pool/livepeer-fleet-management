@@ -7,3 +7,4 @@ when no plan is active, so the folder does too.
 | Plan | Epic |
 | --- | --- |
 | [Live-video sessions](live-video-sessions.md) | `lfm-6nx` |
+| [Fleet control](fleet-control.md) | `lfm-6sx` |

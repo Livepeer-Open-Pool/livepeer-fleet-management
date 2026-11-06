@@ -57,7 +57,8 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 
 | Path | What it is | Status |
 | --- | --- | --- |
-| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | planned |
+| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, servers and credentials through the Control API, on SQLite; relays and agents do not use it yet |
+| `fleet/internal/control` | Fleet control's domain: its values, config, SQLite store and migrations, service, and the Control API's handlers | exists |
 | `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, usage outbox | registrar, tunnel endpoint, session router, runner endpoint and session log; no usage outbox yet |
 | `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |
 | `fleet/internal/relay` | The relay's domain: deployments and servers, config, the registrar, the table of connected servers and bound sessions, the runner and tunnel endpoints | exists |
@@ -178,5 +179,6 @@ request.
 | Gyral | 0.3.10 | The web framework |
 | `gorilla/websocket`, `hashicorp/yamux` | v1.5.3, v0.1.2 | The TCP 443 tunnel, as the go-livepeer pool ran it |
 | `quic-go/quic-go` | v0.64.1 | The QUIC tunnel |
+| `modernc.org/sqlite` | v1.61.0 | Fleet control's database, in pure Go |
 
 Copies of their documents are in [`docs/references/`](docs/references/index.md).

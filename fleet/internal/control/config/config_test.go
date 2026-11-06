@@ -1,0 +1,52 @@
+package config_test
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/config"
+)
+
+const valid = `{"listen": ":8080", "database": "/var/lib/fleet-control/fleet.db", "api_token_file": "/run/secrets/api_token"}`
+
+func read(path string) ([]byte, error) {
+	if path == "/run/secrets/api_token" {
+		return []byte("operator-token\n"), nil
+	}
+	return nil, errors.New("no such file")
+}
+
+func TestParsesAValidConfig(t *testing.T) {
+	cfg, err := config.Parse([]byte(valid), read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Listen != ":8080" || cfg.Database != "/var/lib/fleet-control/fleet.db" || len(cfg.APITokenSHA256) != 64 {
+		t.Fatalf("got %+v", cfg)
+	}
+	if strings.Contains(cfg.APITokenSHA256, "operator-token") {
+		t.Fatal("the token itself must not be kept")
+	}
+}
+
+func TestRefusesWhatWouldFailLater(t *testing.T) {
+	cases := []struct{ name, from, to, want string }{
+		{"no listen", `":8080"`, `""`, "listen"},
+		{"relative database", `"/var/lib/fleet-control/fleet.db"`, `"fleet.db"`, "database"},
+		{"unreadable token", `"/run/secrets/api_token"`, `"/nope"`, "/nope"},
+		{"unknown field", `"listen"`, `"port": 1, "listen"`, "port"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			_, err := config.Parse([]byte(strings.Replace(valid, c.from, c.to, 1)), read)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want an error mentioning %q, got %v", c.want, err)
+			}
+		})
+	}
+	empty := func(string) ([]byte, error) { return []byte(" \n"), nil }
+	if _, err := config.Parse([]byte(valid), empty); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Fatalf("an empty token: got %v", err)
+	}
+}

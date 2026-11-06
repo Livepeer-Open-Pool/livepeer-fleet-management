@@ -87,6 +87,14 @@ func goCheck(s *schema, f field) string {
 		return fmt.Sprintf("checkNested(%s, &%s)", name, value)
 	case f.kind == "array":
 		return fmt.Sprintf("checkList(%s, %s)", name, value)
+	case f.kind == "strings" && f.pattern != "":
+		return fmt.Sprintf("checkStrings(%s, %s, %s)", name, value, patternVar(s, f))
+	case f.kind == "strings":
+		quoted := make([]string, len(f.enum))
+		for i, e := range f.enum {
+			quoted[i] = strconv.Quote(e)
+		}
+		return fmt.Sprintf("checkStringsEnum(%s, %s, %s)", name, value, strings.Join(quoted, ", "))
 	case f.pattern != "":
 		return fmt.Sprintf("checkPattern(%s, %s, %s)", name, value, patternVar(s, f))
 	case f.enum != nil:
@@ -117,6 +125,8 @@ func goType(f field) string {
 		return f.ref
 	case "array":
 		return "[]" + f.ref
+	case "strings":
+		return "[]string"
 	}
 	return "string"
 }
