@@ -35,6 +35,7 @@ func authorizer(servers []types.Server) func(credential string) (types.Server, b
 type Tunnels struct {
 	Servers []types.Server
 	Fleet   *service.Fleet
+	NodeTLS string // the node's TLS proxy, host:port; the only place the fallback reaches
 	Log     *slog.Logger
 }
 
@@ -43,6 +44,7 @@ type Tunnels struct {
 func (t Tunnels) join(server types.Server, session tunnel.Session, transport, remote string) {
 	fleet, log := t.Fleet, t.Log
 	disconnect := fleet.Connect(server.ID, session)
+	go t.serveAgentStreams(server, session)
 	log.Info("server connected", "event", "server_connected", "server_id", server.ID, "transport", transport, "remote", remote)
 	go func() {
 		<-session.Done()
