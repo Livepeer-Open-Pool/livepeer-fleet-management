@@ -19,7 +19,7 @@ pull request that changes it.
 | Per-worktree boot and observability | B | Two worktrees run at once; logs, metrics and traces are queryable. CI boots part of the stack for the contract test, not the observability services; no service of ours sends metrics or traces yet | 2026-11-06 |
 | Relay | C | A skeleton: registers deployments, proxies to apps it reaches directly, logs sessions; unit-tested and contract-tested against the pinned node. No tunnel, metrics or traces yet | 2026-11-06 |
 | Fleet control | — | Roadmap step 4 | 2026-11-06 |
-| Fleet agent and tunnel | — | Roadmap step 2 | 2026-11-06 |
+| Fleet agent and tunnel | D | The TCP 443 transport exists and is tested, keepalive included; no relay endpoint or agent uses it yet (`lfm-6kd`) | 2026-11-06 |
 | Fleet console and CLI | — | Roadmap step 5 | 2026-11-06 |
 | Pool: people, trust policy | — | Roadmap step 7 | 2026-11-06 |
 | Pool: ledger and payouts | — | Roadmap step 6 | 2026-11-06 |
