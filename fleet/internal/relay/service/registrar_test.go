@@ -30,7 +30,8 @@ func relayConfig() config.Config {
 }
 
 func TestTheSnapshotRegistersEveryDeploymentAtTheOperatorsPrice(t *testing.T) {
-	req := service.Snapshot(relayConfig())
+	cfg := relayConfig()
+	req := service.Snapshot(cfg, service.NewFleet(cfg.Deployments, cfg.Servers))
 	if req.RunnerID != "relay-1" || req.Version != "fleet-relay/test" || len(req.Apps) != 2 {
 		t.Fatalf("got %+v", req)
 	}
@@ -201,12 +202,54 @@ func TestUnregisteringForgetsTheCredential(t *testing.T) {
 	}
 }
 
+// served is a relay whose deployment "gpu" is served by server gpu-1, two
+// sessions at a time, and reached through its tunnel.
+func served() (config.Config, *service.Fleet) {
+	cfg := relayConfig()
+	cfg.Deployments = append(cfg.Deployments, types.Deployment{ID: "gpu", Capability: "llm", Mode: types.SingleShot,
+		Capacity: 2, PriceUSD: "0.01", PriceUnit: types.PerRequest})
+	cfg.Servers = []types.Server{{ID: "gpu-1", Deployments: []string{"gpu"}}}
+	return cfg, service.NewFleet(cfg.Deployments, cfg.Servers)
+}
+
+func TestADeploymentWithNoServerConnectedIsRegisteredButUnavailable(t *testing.T) {
+	cfg, f := served()
+	app := service.Snapshot(cfg, f).Apps[2]
+	if app.ID != "relay-1-gpu" || app.Status != "unavailable" || app.Capacity != 1 {
+		t.Fatalf("want relay-1-gpu unavailable at the node's least capacity, got %+v", app)
+	}
+	f.Connect("gpu-1", link("tunnel"))
+	app = service.Snapshot(cfg, f).Apps[2]
+	if app.Status != "ready" || app.Capacity != 2 {
+		t.Fatalf("want ready with the server's 2 sessions, got %+v", app)
+	}
+}
+
+func TestAServerConnectingIsRegisteredBeforeTheInterval(t *testing.T) {
+	cfg, f := served()
+	resp := registered("sec", "")
+	resp.HeartbeatInterval = "1h"
+	node := newFakeNode(answer{resp: resp})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_ = service.NewRegistrar(cfg, node, f, service.NewSessions(f, cfg.RelayID, quiet()), &memory{}, quiet()).Run(ctx)
+	}()
+	node.waitForHeartbeats(t, 1)
+	f.Connect("gpu-1", link("tunnel"))
+	got := node.waitForHeartbeats(t, 2)
+	if app := got[1].Apps[2]; app.Status != "ready" || app.Capacity != 2 {
+		t.Fatalf("the early heartbeat should carry the new capacity, got %+v", app)
+	}
+}
+
 // fakeNode answers heartbeats from a queue, repeating the last answer, and
 // records what the relay sent.
 type fakeNode struct {
 	mu               sync.Mutex
 	answers          []answer
 	credentials      []string
+	requests         []nodetypes.HeartbeatRequest
 	subscriptions    []string
 	unregistered     []string
 	subscriptionsEnd bool
@@ -220,9 +263,10 @@ type answer struct {
 
 func newFakeNode(answers ...answer) *fakeNode { return &fakeNode{answers: answers} }
 
-func (n *fakeNode) Heartbeat(_ context.Context, credential string, _ nodetypes.HeartbeatRequest) (nodetypes.HeartbeatResponse, error) {
+func (n *fakeNode) Heartbeat(_ context.Context, credential string, req nodetypes.HeartbeatRequest) (nodetypes.HeartbeatResponse, error) {
 	n.mu.Lock()
 	n.credentials = append(n.credentials, credential)
+	n.requests = append(n.requests, req)
 	a := n.answers[0]
 	if len(n.answers) > 1 {
 		n.answers = n.answers[1:]
@@ -252,6 +296,24 @@ func (n *fakeNode) Unregister(_ context.Context, runnerID, credential string) er
 	defer n.mu.Unlock()
 	n.unregistered = append(n.unregistered, runnerID+" "+credential)
 	return nil
+}
+
+// waitForHeartbeats waits up to 3 s for want heartbeats and returns them.
+func (n *fakeNode) waitForHeartbeats(t *testing.T, want int) []nodetypes.HeartbeatRequest {
+	t.Helper()
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		n.mu.Lock()
+		got := append([]nodetypes.HeartbeatRequest{}, n.requests...)
+		n.mu.Unlock()
+		if len(got) >= want {
+			return got
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("want %d heartbeats, got %d", want, len(got))
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
 }
 
 func (n *fakeNode) credentialsUsed() []string {
@@ -294,7 +356,9 @@ func registrar(node service.Node) *service.Registrar {
 }
 
 func registrarWith(node service.Node, saved *memory, log *slog.Logger) *service.Registrar {
-	return service.NewRegistrar(relayConfig(), node, service.NewSessions(quiet()), saved, log)
+	cfg := relayConfig()
+	f := service.NewFleet(cfg.Deployments, cfg.Servers)
+	return service.NewRegistrar(cfg, node, f, service.NewSessions(f, cfg.RelayID, quiet()), saved, log)
 }
 
 // memory keeps a credential in memory, as the relay's store keeps it in a file.

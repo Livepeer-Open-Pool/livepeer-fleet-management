@@ -16,13 +16,15 @@ import (
 // Config is a relay's settings.
 type Config struct {
 	RelayID         string             `json:"relay_id"`
-	Listen          string             `json:"listen"`
-	PublicURL       string             `json:"public_url"` // where the node reaches this relay
+	Listen          string             `json:"listen"`        // where the node reaches the runner endpoint
+	TunnelListen    string             `json:"tunnel_listen"` // where servers' agents dial in; required with servers
+	PublicURL       string             `json:"public_url"`    // where the node reaches this relay
 	NodeURL         string             `json:"node_url"`
 	SecretFile      string             `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
 	StateDir        string             `json:"state_dir"`                  // what the relay keeps across restarts
 	Version         string             `json:"version"`
 	Deployments     []types.Deployment `json:"deployments"`
+	Servers         []types.Server     `json:"servers"`
 	BootstrapSecret string             `json:"-"` // read from SecretFile; never in the config itself
 }
 
@@ -72,15 +74,42 @@ func (c Config) validate() error {
 	case len(c.Deployments) == 0:
 		return errors.New("give at least one deployment")
 	}
-	seen := map[string]bool{}
+	served := map[string]bool{} // deployment id → whether something serves it
 	for _, d := range c.Deployments {
 		if err := d.Validate(); err != nil {
 			return err
 		}
-		if seen[d.ID] {
+		if _, dup := served[d.ID]; dup {
 			return fmt.Errorf("deployment id %s is used twice", d.ID)
 		}
-		seen[d.ID] = true
+		served[d.ID] = d.AppURL != ""
+	}
+	if len(c.Servers) > 0 && c.TunnelListen == "" {
+		return errors.New("tunnel_listen is empty; servers need an address to dial, such as :7443")
+	}
+	ids, hashes := map[string]bool{}, map[string]bool{}
+	for _, s := range c.Servers {
+		if err := s.Validate(); err != nil {
+			return err
+		}
+		if ids[s.ID] {
+			return fmt.Errorf("server id %s is used twice", s.ID)
+		}
+		if hashes[s.CredentialSHA256] {
+			return fmt.Errorf("server %s shares its credential with another server; give each server its own", s.ID)
+		}
+		ids[s.ID], hashes[s.CredentialSHA256] = true, true
+		for _, d := range s.Deployments {
+			if _, ok := served[d]; !ok {
+				return fmt.Errorf("server %s serves deployment %s, which this relay does not have", s.ID, d)
+			}
+			served[d] = true
+		}
+	}
+	for _, d := range c.Deployments {
+		if !served[d.ID] {
+			return fmt.Errorf("deployment %s has no app_url and no server serves it", d.ID)
+		}
 	}
 	return nil
 }

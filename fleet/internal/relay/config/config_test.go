@@ -81,3 +81,68 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		})
 	}
 }
+
+// withServers is the valid config with its deployment served by servers
+// through tunnels instead of a direct app.
+const withServers = `{
+  "relay_id": "relay-1",
+  "listen": ":7000",
+  "tunnel_listen": ":7443",
+  "public_url": "http://relay:7000",
+  "node_url": "http://node:8935",
+  "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
+  "state_dir": "/var/lib/fleet-relay",
+  "deployments": [
+    {"id": "echo", "capability": "chat", "mode": "single-shot", "capacity": 2,
+     "price_usd": "0.002", "price_unit": "request"}
+  ],
+  "servers": [
+    {"id": "gpu-1", "credential_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", "deployments": ["echo"]}
+  ]
+}`
+
+func TestServersServeDeploymentsThroughTunnels(t *testing.T) {
+	cfg, err := config.Parse([]byte(withServers), secretFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.TunnelListen != ":7443" || len(cfg.Servers) != 1 || cfg.Servers[0].ID != "gpu-1" {
+		t.Fatalf("got %+v", cfg)
+	}
+}
+
+func TestRefusesServersThatCannotServe(t *testing.T) {
+	second := `{"id": "gpu-2", "credential_sha256": "%s", "deployments": ["echo"]}`
+	cases := []struct{ name, from, to, want string }{
+		{"no tunnel listener", `"tunnel_listen": ":7443",`, "", "tunnel_listen"},
+		{"unknown deployment", `"deployments": ["echo"]}`, `"deployments": ["nope"]}`, "nope"},
+		{"bad server", `"id": "gpu-1"`, `"id": "GPU 1"`, "server id"},
+		{"duplicate server id", `["echo"]}
+  ]`, `["echo"]}, ` + strings.Replace(strings.Replace(second, "gpu-2", "gpu-1", 1), "%s", strings.Repeat("ab", 32), 1) + `
+  ]`, "gpu-1"},
+		{"shared credential", `["echo"]}
+  ]`, `["echo"]}, ` + strings.Replace(second, "%s", "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", 1) + `
+  ]`, "credential"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			input := strings.Replace(withServers, c.from, c.to, 1)
+			if input == withServers {
+				t.Fatalf("the case changed nothing; fix its from text")
+			}
+			_, err := config.Parse([]byte(input), secretFile)
+			if err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want an error mentioning %q, got %v", c.want, err)
+			}
+		})
+	}
+}
+
+func TestADeploymentNeedsAnAppOrAServer(t *testing.T) {
+	input := strings.Replace(withServers, `"price_unit": "request"}`, `"price_unit": "request"},
+    {"id": "orphan", "capability": "chat", "mode": "single-shot", "capacity": 1, "price_usd": "0.01", "price_unit": "request"}`, 1)
+	_, err := config.Parse([]byte(input), secretFile)
+	if err == nil || !strings.Contains(err.Error(), "orphan") {
+		t.Fatalf("want an error naming the deployment nothing serves, got %v", err)
+	}
+}

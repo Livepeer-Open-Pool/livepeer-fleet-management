@@ -56,41 +56,63 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	handler, err := runtime.Handler(cfg.Deployments, log)
+	fleet := service.NewFleet(cfg.Deployments, cfg.Servers)
+	handler, err := runtime.Handler(cfg.Deployments, fleet, log)
 	if err != nil {
 		return err
 	}
 
 	// Listen before registering: the node may send work as soon as it accepts
-	// the first heartbeat.
-	listener, err := net.Listen("tcp", cfg.Listen)
+	// the first heartbeat, and servers should be connected by then.
+	runCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	failed := make(chan error, 2) // an endpoint stopping on its own ends the relay
+	runner, err := serve(cfg.Listen, handler, failed, cancel)
 	if err != nil {
 		return err
 	}
-	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
-	runCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	failed := make(chan error, 1) // the endpoint stopping on its own ends the relay
-	go func() {
-		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
-			failed <- err
-			cancel()
-		}
-	}()
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "deployments", len(cfg.Deployments))
+	servers := []*http.Server{runner}
+	if len(cfg.Servers) > 0 {
+		tunnels, err := serve(cfg.TunnelListen, runtime.TunnelHandler(cfg.Servers, fleet, log), failed, cancel)
+		if err != nil {
+			return err
+		}
+		servers = append(servers, tunnels)
+		log.Info("accepting tunnels", "event", "tunnels_start", "listen", cfg.TunnelListen, "servers", len(cfg.Servers))
+	}
 
-	registrar := service.NewRegistrar(cfg, node, service.NewSessions(log), relaystore.NewCredential(cfg.StateDir), log)
+	registrar := service.NewRegistrar(cfg, node, fleet, service.NewSessions(fleet, cfg.RelayID, log), relaystore.NewCredential(cfg.StateDir), log)
 	_ = registrar.Run(runCtx) // unregisters before returning
 
 	// Unregistered, the node sends nothing new; let what is running finish.
 	drain, done := context.WithTimeout(context.Background(), drainTimeout)
 	defer done()
-	_ = server.Shutdown(drain)
+	for _, s := range servers {
+		_ = s.Shutdown(drain)
+	}
 	log.Info("stopped", "event", "stop")
 	select {
 	case err := <-failed:
-		return fmt.Errorf("the runner endpoint stopped: %w", err)
+		return fmt.Errorf("an endpoint stopped: %w", err)
 	default:
 		return nil
 	}
+}
+
+// serve listens on addr and serves handler until shut down. If the server
+// stops on its own, it reports why on failed and cancels the relay.
+func serve(addr string, handler http.Handler, failed chan<- error, cancel context.CancelFunc) (*http.Server, error) {
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, err
+	}
+	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := server.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+			failed <- fmt.Errorf("%s: %w", addr, err)
+			cancel()
+		}
+	}()
+	return server, nil
 }

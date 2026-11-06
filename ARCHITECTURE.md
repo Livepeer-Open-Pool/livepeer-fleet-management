@@ -58,9 +58,9 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | Path | What it is | Status |
 | --- | --- | --- |
 | `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | planned |
-| `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, usage outbox | skeleton: registrar, runner endpoint and session log, reaching apps directly |
+| `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, usage outbox | registrar, tunnel endpoint, session router, runner endpoint and session log; no usage outbox yet |
 | `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |
-| `fleet/internal/relay` | The relay's domain: deployments, config, the registrar and session table, the runner endpoint | exists |
+| `fleet/internal/relay` | The relay's domain: deployments and servers, config, the registrar, the table of connected servers and bound sessions, the runner and tunnel endpoints | exists |
 | `fleet/internal/providers/logging` | The JSON logger every fleet component takes | exists |
 | `fleet/internal/providers/tunnel` | The tunnel a server opens to its relay: yamux streams over a WebSocket on TCP 443 | exists; QUIC planned |
 | `fleet/contracttest` | Fleet components against the pinned node image (`make contract`, needs Docker) | exists |

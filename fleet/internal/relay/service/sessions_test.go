@@ -3,6 +3,7 @@ package service_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ import (
 
 func TestASessionIsLoggedWhenReservedAndWhenReleasedWithItsDuration(t *testing.T) {
 	var out bytes.Buffer
-	sessions := service.NewSessions(slog.New(slog.NewJSONHandler(&out, nil)))
+	sessions := service.NewSessions(service.NewFleet(nil, nil), "relay-1", slog.New(slog.NewJSONHandler(&out, nil)))
 	start := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC)
 
 	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-echo", Session: "s1", Token: "tok-secret", At: start})
@@ -43,7 +44,7 @@ func TestASessionIsLoggedWhenReservedAndWhenReleasedWithItsDuration(t *testing.T
 
 func TestAReleaseWithoutItsReservationIsLoggedWithoutADuration(t *testing.T) {
 	var out bytes.Buffer
-	sessions := service.NewSessions(slog.New(slog.NewJSONHandler(&out, nil)))
+	sessions := service.NewSessions(service.NewFleet(nil, nil), "relay-1", slog.New(slog.NewJSONHandler(&out, nil)))
 	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-echo", Session: "s7", At: time.Now()})
 	records := logRecords(t, &out)
 	if len(records) != 1 || records[0]["event"] != "session_released" {
@@ -54,6 +55,22 @@ func TestAReleaseWithoutItsReservationIsLoggedWithoutADuration(t *testing.T) {
 	}
 	if sessions.Open() != 0 {
 		t.Errorf("want no open sessions, got %d", sessions.Open())
+	}
+}
+
+func TestTheNodesEventsBindAndFreeSessions(t *testing.T) {
+	cfg, f := served() // gpu-1 takes 2 sessions of deployment gpu
+	f.Connect("gpu-1", link("tunnel"))
+	sessions := service.NewSessions(f, cfg.RelayID, quiet())
+	at := time.Now()
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-gpu", Session: "s1", At: at})
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-gpu", Session: "s2", At: at})
+	if _, _, err := f.Bind("gpu", "s3"); !errors.Is(err, service.ErrFull) {
+		t.Fatalf("two reserved sessions should fill gpu-1; got %v", err)
+	}
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-gpu", Session: "s1", At: at})
+	if _, _, err := f.Bind("gpu", "s3"); err != nil {
+		t.Fatalf("a released session frees its place; got %v", err)
 	}
 }
 
