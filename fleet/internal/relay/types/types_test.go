@@ -38,3 +38,19 @@ func TestACredentialIsKnownByItsHash(t *testing.T) {
 		t.Error("another credential was accepted")
 	}
 }
+
+func TestADeploymentsEventsPathIsAPathOnItsApp(t *testing.T) {
+	d := types.Deployment{ID: "live", Capability: "live-echo", Mode: types.Persistent, Capacity: 1, PriceUSD: "1", PriceUnit: types.PerHour}
+	for _, good := range []string{"", "/v1/live/events"} {
+		d.EventsPath = good
+		if err := d.Validate(); err != nil {
+			t.Errorf("%q refused: %v", good, err)
+		}
+	}
+	for _, bad := range []string{"v1/events", "/v1/../admin", "/events?x=1", "http://elsewhere/events"} {
+		d.EventsPath = bad
+		if err := d.Validate(); err == nil || !strings.Contains(err.Error(), "events_path") {
+			t.Errorf("%q: want an error mentioning events_path, got %v", bad, err)
+		}
+	}
+}

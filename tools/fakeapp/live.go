@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 )
 
 // Channel is one of a live session's trickle channels, as the node returns it.
@@ -87,4 +88,36 @@ func publish(client *http.Client, url, segment string) error {
 		return fmt.Errorf("node answered %d: %s", resp.StatusCode, body)
 	}
 	return nil
+}
+
+// events keeps the session events the relay tells the app, per session, so a
+// test can ask what the app was told.
+type events struct {
+	mu   sync.Mutex
+	seen map[string][]string
+}
+
+// tell serves POST /v1/live/events.
+func (ev *events) tell(w http.ResponseWriter, r *http.Request) {
+	var e struct {
+		Event   string `json:"event"`
+		Session string `json:"session"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(&e); err != nil || e.Event == "" || e.Session == "" {
+		http.Error(w, "a session event is JSON with event and session", http.StatusBadRequest)
+		return
+	}
+	ev.mu.Lock()
+	ev.seen[e.Session] = append(ev.seen[e.Session], e.Event)
+	ev.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// list serves GET /v1/live/events?session=…
+func (ev *events) list(w http.ResponseWriter, r *http.Request) {
+	ev.mu.Lock()
+	seen := append([]string{}, ev.seen[r.URL.Query().Get("session")]...)
+	ev.mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(seen)
 }

@@ -12,6 +12,10 @@ import (
 // Sessions follows the sessions the node opens on a relay's deployments. It
 // is safe for concurrent use.
 type Sessions struct {
+	// OnEvent is told of each event for a session bound to a server, with
+	// that server, after the session is bound and before it is freed.
+	OnEvent func(deployment, server string, e nodetypes.SessionEvent)
+
 	fleet  *Fleet
 	prefix string // the relay's app ids are prefix + deployment id
 	log    *slog.Logger
@@ -30,12 +34,19 @@ func NewSessions(fleet *Fleet, relayID string, log *slog.Logger) *Sessions {
 // one frees its place. The duration of a released session comes from the
 // node's own timestamps. Session tokens are credentials and are never logged.
 func (s *Sessions) Observe(e nodetypes.SessionEvent) {
+	deployment, ours := strings.CutPrefix(e.AppID, s.prefix)
 	switch e.Kind {
 	case nodetypes.Reserved:
-		if deployment, ok := strings.CutPrefix(e.AppID, s.prefix); ok {
-			_, _, _ = s.fleet.Bind(deployment, e.Session, e.Token) // a request finding no server answers for itself
+		if ours {
+			// A request finding no server answers for itself.
+			if server, _, err := s.fleet.Bind(deployment, e.Session, e.Token); err == nil {
+				s.tell(deployment, server, e)
+			}
 		}
 	case nodetypes.Released:
+		if server, ok := s.fleet.ServerOf(e.Session); ok && ours {
+			s.tell(deployment, server, e)
+		}
 		s.fleet.Release(e.Session)
 	}
 	s.mu.Lock()
@@ -59,4 +70,10 @@ func (s *Sessions) Open() int {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return len(s.open)
+}
+
+func (s *Sessions) tell(deployment, server string, e nodetypes.SessionEvent) {
+	if s.OnEvent != nil {
+		s.OnEvent(deployment, server, e)
+	}
 }

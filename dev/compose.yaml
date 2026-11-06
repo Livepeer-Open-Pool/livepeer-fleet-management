@@ -287,7 +287,7 @@ configs:
           {"id": "echo", "capability": "echo", "mode": "single-shot", "capacity": 4,
            "price_usd": "0.001", "price_unit": "request"},
           {"id": "live", "capability": "live-echo", "mode": "persistent", "capacity": 2,
-           "price_usd": "0.60", "price_unit": "hour"},
+           "price_usd": "0.60", "price_unit": "hour", "events_path": "/v1/live/events"},
           {"id": "live-far", "capability": "live-echo", "mode": "persistent", "capacity": 2,
            "price_usd": "0.60", "price_unit": "hour"}
         ],

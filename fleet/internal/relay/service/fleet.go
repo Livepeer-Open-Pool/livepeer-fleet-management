@@ -204,6 +204,16 @@ func (f *Fleet) Link(serverID string) (Link, bool) {
 	return c.link, true
 }
 
+// ServerOf returns the server a session is bound to.
+func (f *Fleet) ServerOf(session string) (string, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if b := f.bound[session]; b != nil {
+		return b.conn.server, true
+	}
+	return "", false
+}
+
 // Release frees a session's place on its server, once the node has ended it.
 func (f *Fleet) Release(session string) {
 	f.mu.Lock()
