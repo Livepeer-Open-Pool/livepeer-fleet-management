@@ -1,0 +1,1 @@
+{"id":"int-dc9a0c531770d2cb65c94645762731ec","kind":"field_change","created_at":"2026-11-06T20:12:17.188245679Z","actor":"Mike Zupper","issue_id":"lfm-mha.1","extra":{"field":"status","new_value":"closed","old_value":"in_progress","reason":"Merged in PR #1 (knowledge base and agent wiring)."}}

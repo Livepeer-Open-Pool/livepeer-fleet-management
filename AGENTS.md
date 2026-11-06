@@ -40,10 +40,10 @@ This file is a map. Read it, then open only what your task needs.
 | `docs/` | The system of record: design, specs, plans, references |
 | `skills/` | Pinned agent skills; `.claude/skills` and `.agents/skills` link here |
 | `contracts/` | The Control API and record schemas shared by Go and web *(planned)* |
-| `fleet/` | Go module: fleet control, relay, fleet agent, CLI *(planned)* |
-| `pool/` | Go module: pool service, redemption reader *(planned)* |
+| `fleet/` | Go module: fleet control, relay, fleet agent, CLI (layout only so far) |
+| `pool/` | Go module: pool service, redemption reader (layout only so far) |
 | `web/` | pnpm workspace: marketing, member, admin, fleet console *(planned)* |
-| `tools/` | Custom lints, structure tests, docs checks *(planned)* |
+| `tools/` | Custom lints, structure tests, docs checks (`ARCHITECTURE.md#enforcement`) |
 | `dev/` | Per-worktree boot of the whole system *(planned)* |
 
 ## Rules that always apply
@@ -85,7 +85,8 @@ Sources and pins: `skills/VENDORED.md`.
 
 ## Commands
 
-`make help` lists the targets. Beads: `bd ready`, `bd show`, `bd update --claim`,
+`make check` runs everything CI runs; run it before every pull request.
+`make help` lists the other targets. Beads: `bd ready`, `bd show`, `bd update --claim`,
 `bd note`, `bd close --reason`, `bd create`. Never `bd edit`, `bd setup codex`,
 `bd init` without `--skip-agents`, or `bd hooks install` (it restores a hook that
 adds an `Executed-By` trailer).

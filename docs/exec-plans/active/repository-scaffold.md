@@ -56,6 +56,18 @@ node.
   (`https://mcp.gyral.dev/mcp`): `.mcp.json` for Claude Code, `.codex/config.toml`
   for Codex.
 
+- **2026-11-06. The import rules** (`lfm-mha.2`): a layer imports its own
+  domain's lower layers; across domains only `types`; providers only from
+  `service` and `runtime`; commands and test files are exempt. Recorded in
+  `ARCHITECTURE.md#layers` and enforced by `tools/archlint`.
+- **2026-11-06. Lints are our own analyzers**, not a third-party linter
+  configuration: each rule is a few dozen lines with fixture tests, and its
+  message tells an agent how to fix what it found.
+- **2026-11-06. `make check` is the only CI step.** CI runs exactly what people
+  and agents run locally. Actions are pinned by commit.
+- **2026-11-06. PRs are stacked.** The operator merges them in order, so each
+  scaffold PR is based on the previous one's branch.
+
 ## Surprises
 
 - **2026-11-06.** The latest `livepeer/node` release predates multi-app

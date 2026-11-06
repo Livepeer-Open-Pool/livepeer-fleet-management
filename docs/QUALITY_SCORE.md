@@ -13,8 +13,8 @@ pull request that changes it.
 
 | Area | Grade | Gaps | Updated |
 | --- | --- | --- | --- |
-| Knowledge base (`AGENTS.md`, `ARCHITECTURE.md`, `docs/`) | C | Nothing checks links, indexes or freshness yet (`lfm-mha.2`) | 2026-11-06 |
-| Enforcement and CI | — | `lfm-mha.2` | 2026-11-06 |
+| Knowledge base (`AGENTS.md`, `ARCHITECTURE.md`, `docs/`) | B | Links, indexes, statuses, plans and the map are checked; nothing yet flags a doc that no longer matches the code | 2026-11-06 |
+| Enforcement and CI | B | Every rule has tests and runs on each PR; no web lints until the web workspace exists | 2026-11-06 |
 | Contracts | — | `lfm-mha.3` | 2026-11-06 |
 | Per-worktree boot and observability | — | `lfm-mha.4` | 2026-11-06 |
 | Relay | — | `lfm-mha.5` | 2026-11-06 |
