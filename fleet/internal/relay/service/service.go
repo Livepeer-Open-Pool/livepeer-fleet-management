@@ -14,3 +14,10 @@ type Node interface {
 	Subscribe(ctx context.Context, channelURL string, handle func(nodetypes.SessionEvent)) error
 	Unregister(ctx context.Context, runnerID, credential string) error
 }
+
+// Credentials keeps the runner credential the node issued, so a restarted
+// relay re-attaches to its registration.
+type Credentials interface {
+	Load() (string, error)
+	Save(secret string) error // an empty secret forgets the saved one
+}

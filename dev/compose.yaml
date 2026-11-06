@@ -53,6 +53,9 @@ services:
       - source: node_bootstrap
         uid: "65532"
         mode: 0400
+    # Keeps the runner credential, so a restarted relay re-attaches at once.
+    volumes:
+      - relay-state:/var/lib/fleet-relay
     ports:
       - 127.0.0.1:${LFM_RELAY_PORT}:7000
     depends_on:
@@ -106,6 +109,7 @@ services:
 volumes:
   metrics: {}
   logs: {}
+  relay-state: {}
 
 secrets:
   # Compose writes it to /run/secrets/node_bootstrap in the containers that use it.

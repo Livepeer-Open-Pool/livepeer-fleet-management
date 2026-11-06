@@ -11,7 +11,7 @@ agents, can run at once.
 | --- | --- | --- |
 | `node` | `livepeer/node`, pinned, off-chain, taking only dynamic registrations | the node port; metrics on the next one |
 | `fakeapp` | A stand-in app container: `/healthz`, and a JSON echo of every other request with its headers | the fake app port |
-| `relay` | A relay (`fleet/cmd/fleet-relay`, configured by `relay.json`) registering the fake app as `relay-1-echo`; `curl <node>/apps/relay-1-echo/app/hello` reaches it through the node | the relay port |
+| `relay` | A relay (`fleet/cmd/fleet-relay`, configured by `relay.json`) registering the fake app as `relay-1-echo`; `curl <node>/apps/relay-1-echo/app/hello` reaches it through the node. Its runner credential survives restarts in the `relay-state` volume | the relay port |
 | `victoriametrics` | Metrics, scraping each service in `victoria-metrics-scrape.yaml` every 5 s | the metrics port |
 | `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
 | `jaeger` | Traces: OTLP over HTTP in, query API out | the traces port; OTLP on its own |

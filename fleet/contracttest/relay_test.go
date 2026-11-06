@@ -23,18 +23,48 @@ import (
 // The relay in dev/relay.json registers deployment "echo" as this app.
 const appID = "relay-1-echo"
 
-// TestARelayServesTheNode boots the pinned node, the fake app and a relay, and
-// checks the whole path: the relay registers, the node lists its app, a
+// TestARelayWithThePinnedNode boots the pinned node, the fake app and a relay,
+// and checks the whole path: the relay registers, the node lists its app, a
 // request through the node reaches the app with session headers and without
 // payment headers, and the relay logs the session the node opened and closed.
-func TestARelayServesTheNode(t *testing.T) {
+// Then it kills the relay and checks that the restarted relay re-attaches to
+// its registration at once.
+func TestARelayWithThePinnedNode(t *testing.T) {
 	stack := start(t, "node", "fakeapp", "relay")
 
-	waitFor(t, "the node to list the relay's app", 90*time.Second, func() bool {
-		body, err := get(stack.node + "/discovery")
-		return err == nil && strings.Contains(body, "/apps/"+appID+"/app")
+	t.Run("serves the node", func(t *testing.T) {
+		waitFor(t, "the node to list the relay's app", 90*time.Second, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/"+appID+"/app")
+		})
+		session := request(t, stack)
+		waitFor(t, "the relay to log the session", 15*time.Second, func() bool {
+			logs := stack.logs("relay", time.Time{})
+			return hasRecord(logs, "session_reserved", session) && hasRecord(logs, "session_released", session)
+		})
 	})
 
+	t.Run("re-attaches after a crash", func(t *testing.T) {
+		stack.must("kill", "relay") // SIGKILL: no chance to unregister
+		restarted := time.Now()
+		stack.must("start", "relay")
+		waitFor(t, "the restarted relay to re-attach", 15*time.Second, func() bool {
+			return hasEvent(stack.logs("relay", restarted), "reattached")
+		})
+		if hasEvent(stack.logs("relay", restarted), "heartbeat_failed") {
+			t.Errorf("the restarted relay's heartbeat failed:\n%s", stack.logs("relay", restarted))
+		}
+		session := request(t, stack)
+		waitFor(t, "the restarted relay to log a session", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", restarted), "session_released", session)
+		})
+	})
+}
+
+// request sends one request through the node to the relay's app, checks what
+// the app saw, and returns the session the node opened for it.
+func request(t *testing.T, stack *stack) string {
+	t.Helper()
 	req, _ := http.NewRequest(http.MethodGet, stack.node+"/apps/"+appID+"/app/v1/echo?x=1", nil)
 	req.Header.Set("Livepeer-Payment", "a-ticket")
 	req.Header.Set("Livepeer-Segment", "a-segment")
@@ -67,11 +97,7 @@ func TestARelayServesTheNode(t *testing.T) {
 	if session == "" || first(echo.Headers["Livepeer-Runner-Route"]) != appID {
 		t.Fatalf("session headers did not reach the app: %v", echo.Headers)
 	}
-
-	waitFor(t, "the relay to log the session's release", 15*time.Second, func() bool {
-		logs := stack.logs("relay")
-		return hasRecord(logs, "session_reserved", session) && hasRecord(logs, "session_released", session)
-	})
+	return session
 }
 
 // stack is one Compose project of the local stack, on its own free ports.
@@ -119,8 +145,21 @@ func start(t *testing.T, services ...string) *stack {
 	return s
 }
 
-func (s *stack) logs(service string) string {
-	return s.compose(time.Minute, "logs", "--no-color", "--no-log-prefix", service)
+// logs returns a service's logs, from since on unless since is zero.
+func (s *stack) logs(service string, since time.Time) string {
+	args := []string{"logs", "--no-color", "--no-log-prefix"}
+	if !since.IsZero() {
+		args = append(args, "--since", since.UTC().Format(time.RFC3339Nano))
+	}
+	return s.compose(time.Minute, append(args, service)...)
+}
+
+// must runs a Compose command and fails the test if it fails.
+func (s *stack) must(args ...string) {
+	s.t.Helper()
+	if out, err := s.run(time.Minute, args...); err != nil {
+		s.t.Fatalf("compose %s: %v\n%s", strings.Join(args, " "), err, out)
+	}
 }
 
 func (s *stack) compose(timeout time.Duration, args ...string) string {
@@ -142,10 +181,14 @@ func (s *stack) run(timeout time.Duration, args ...string) (string, error) {
 	return out.String(), err
 }
 
+func hasEvent(logs, event string) bool { return hasRecord(logs, event, "") }
+
+// hasRecord reports a JSON log record with this event, and this session when
+// session is not empty.
 func hasRecord(logs, event, session string) bool {
 	for _, line := range strings.Split(logs, "\n") {
 		var r map[string]any
-		if json.Unmarshal([]byte(line), &r) == nil && r["event"] == event && r["session_id"] == session {
+		if json.Unmarshal([]byte(line), &r) == nil && r["event"] == event && (session == "" || r["session_id"] == session) {
 			return true
 		}
 	}

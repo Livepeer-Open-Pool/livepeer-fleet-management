@@ -27,20 +27,23 @@ const (
 // the node's o2r channel for the sessions it opens on them. Beat and Run are
 // not safe to call from more than one goroutine.
 type Registrar struct {
-	cfg      config.Config
-	node     Node
-	sessions *Sessions
-	log      *slog.Logger
+	cfg         config.Config
+	node        Node
+	sessions    *Sessions
+	credentials Credentials
+	log         *slog.Logger
 
-	secret  string // the runner's own credential; empty until registered
-	channel string // the o2r channel being followed
-	stop    context.CancelFunc
-	ended   chan struct{} // closed when the subscription returns
+	loaded      bool   // whether the saved credential has been read
+	reattaching bool   // whether the credential came from before a restart
+	secret      string // the runner's own credential; empty until registered
+	channel     string // the o2r channel being followed
+	stop        context.CancelFunc
+	ended       chan struct{} // closed when the subscription returns
 }
 
 // NewRegistrar returns a registrar for cfg's deployments.
-func NewRegistrar(cfg config.Config, node Node, sessions *Sessions, log *slog.Logger) *Registrar {
-	return &Registrar{cfg: cfg, node: node, sessions: sessions, log: log}
+func NewRegistrar(cfg config.Config, node Node, sessions *Sessions, credentials Credentials, log *slog.Logger) *Registrar {
+	return &Registrar{cfg: cfg, node: node, sessions: sessions, credentials: credentials, log: log}
 }
 
 // Snapshot is the heartbeat that registers every deployment in cfg, at the
@@ -71,10 +74,19 @@ func nodeUnit(unit string) string {
 	return "hour"
 }
 
-// Beat sends one heartbeat and says when to send the next. A refused
+// Beat sends one heartbeat and says when to send the next. The first beat
+// uses the credential saved before a restart, if there is one. A refused
 // credential means the node no longer knows this runner, so the next beat
 // registers again with the bootstrap secret, under the same ids.
 func (r *Registrar) Beat(ctx context.Context) (time.Duration, error) {
+	if !r.loaded {
+		r.loaded = true
+		saved, err := r.credentials.Load()
+		if err != nil {
+			r.log.Warn("could not read the saved credential; registering afresh", "event", "credential_unreadable", "error", err)
+		}
+		r.secret, r.reattaching = saved, saved != ""
+	}
 	credential := r.secret
 	if credential == "" {
 		credential = r.cfg.BootstrapSecret
@@ -83,15 +95,21 @@ func (r *Registrar) Beat(ctx context.Context) (time.Duration, error) {
 	if err != nil {
 		var refusal *nodetypes.Refusal
 		if errors.As(err, &refusal) && refusal.Status == http.StatusUnauthorized {
-			r.secret = ""
+			r.secret, r.reattaching = "", false
+			r.save("")
 		}
 		return retryAfter, err
+	}
+	if r.reattaching {
+		r.reattaching = false
+		r.log.Info("re-attached to the node with the saved credential", "event", "reattached", "runner_id", resp.RunnerID)
 	}
 	if resp.HeartbeatSecret != "" {
 		if r.secret == "" {
 			r.log.Info("registered with the node", "event", "registered", "runner_id", resp.RunnerID, "apps", len(resp.Apps))
 		}
 		r.secret = resp.HeartbeatSecret
+		r.save(r.secret)
 	}
 	if resp.O2R != nil {
 		r.follow(resp.O2R.URL)
@@ -173,5 +191,13 @@ func (r *Registrar) unregister() error {
 		return nil
 	}
 	r.log.Info("unregistered from the node", "event", "unregistered", "runner_id", r.cfg.RelayID)
+	r.save("") // the node has forgotten the runner, so the credential is useless
 	return nil
+}
+
+func (r *Registrar) save(secret string) {
+	if err := r.credentials.Save(secret); err != nil {
+		r.log.Warn("could not save the runner credential; a restart will wait for the node to expire the registration",
+			"event", "credential_not_saved", "error", err)
+	}
 }

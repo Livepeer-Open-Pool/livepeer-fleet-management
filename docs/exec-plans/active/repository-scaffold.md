@@ -118,7 +118,8 @@ node.
   `HeartbeatTTL` cannot register for up to 30 s: the node still holds its old
   registration and refuses the bootstrap secret. The node keeps routing to the
   relay's unchanged URL meanwhile, so sessions are served but unlogged.
-  `docs/RELIABILITY.md` had assumed otherwise; `lfm-3d3` fixes it.
+  `docs/RELIABILITY.md` had assumed otherwise. `lfm-3d3` fixed it: the relay
+  keeps the credential in its `state_dir` and re-attaches on its first beat.
 - **2026-11-06.** Off-chain, the node accepts a runner's price but neither
   advertises nor charges it, so discovery shows no price in the local stack.
 

@@ -20,11 +20,12 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/store"
+	nodestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
+	relaystore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/store"
 )
 
 // drainTimeout bounds how long in-flight requests may run after shutdown.
@@ -51,7 +52,7 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	log := logging.New(os.Stdout, "fleet-relay").With("relay_id", cfg.RelayID)
-	node, err := store.New(cfg.NodeURL, &http.Client{})
+	node, err := nodestore.New(cfg.NodeURL, &http.Client{})
 	if err != nil {
 		return err
 	}
@@ -78,7 +79,7 @@ func run(ctx context.Context, path string) error {
 	}()
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "deployments", len(cfg.Deployments))
 
-	registrar := service.NewRegistrar(cfg, node, service.NewSessions(log), log)
+	registrar := service.NewRegistrar(cfg, node, service.NewSessions(log), relaystore.NewCredential(cfg.StateDir), log)
 	_ = registrar.Run(runCtx) // unregisters before returning
 
 	// Unregistered, the node sends nothing new; let what is running finish.

@@ -4,6 +4,7 @@
   "public_url": "http://relay:7000",
   "node_url": "http://node:8935",
   "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
+  "state_dir": "/var/lib/fleet-relay",
   "deployments": [
     {
       "id": "echo",

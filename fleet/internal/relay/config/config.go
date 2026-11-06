@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -19,6 +20,7 @@ type Config struct {
 	PublicURL       string             `json:"public_url"` // where the node reaches this relay
 	NodeURL         string             `json:"node_url"`
 	SecretFile      string             `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
+	StateDir        string             `json:"state_dir"`                  // what the relay keeps across restarts
 	Version         string             `json:"version"`
 	Deployments     []types.Deployment `json:"deployments"`
 	BootstrapSecret string             `json:"-"` // read from SecretFile; never in the config itself
@@ -65,6 +67,8 @@ func (c Config) validate() error {
 		return fmt.Errorf("public_url %q must be an absolute http or https URL the node can reach", c.PublicURL)
 	case !types.AbsoluteHTTP(c.NodeURL):
 		return fmt.Errorf("node_url %q must be an absolute http or https URL", c.NodeURL)
+	case !filepath.IsAbs(c.StateDir):
+		return fmt.Errorf("state_dir %q must be an absolute path to a directory only the relay can write", c.StateDir)
 	case len(c.Deployments) == 0:
 		return errors.New("give at least one deployment")
 	}
