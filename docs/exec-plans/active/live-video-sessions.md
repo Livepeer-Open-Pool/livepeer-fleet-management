@@ -60,6 +60,14 @@ releases its sessions.
   On a real server the agent will point the app's containers at it when it
   starts them (roadmap step 4).
 
+- **2026-11-06. Apps learn of their sessions from the relay**
+  (`lfm-6nx.3`): apps live behind the relay and cannot follow the node's o2r
+  channel, so for a deployment with an `events_path` the relay POSTs each
+  `reserved` and `released` event, as JSON with the session's headers, to that
+  path on the session's server, over its tunnel. Delivery is tried once and a
+  failure logged: the app still has the session's requests, and the node's
+  release revokes the session whatever the app hears.
+
 ## Surprises
 
 - **2026-11-06.** Discovery lists a persistent app as

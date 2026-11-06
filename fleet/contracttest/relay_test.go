@@ -76,6 +76,15 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		}
 	})
 
+	t.Run("an app is told when its session is reserved and released", func(t *testing.T) {
+		session, _ := reserve(t, stack, "relay-1-live")
+		stop(t, stack, "relay-1-live", session)
+		waitFor(t, "the app to be told of both events", 15*time.Second, func() bool {
+			told, err := get(stack.fakeapp + "/v1/live/events?session=" + session)
+			return err == nil && strings.TrimSpace(told) == `["reserved","released"]`
+		})
+	})
+
 	t.Run("tunnels over QUIC", func(t *testing.T) {
 		if !hasField(stack.logs("agent", time.Time{}), "tunnel_open", "transport", "quic") {
 			t.Fatalf("the agent did not tunnel over QUIC:\n%s", stack.logs("agent", time.Time{}))
@@ -266,6 +275,7 @@ type stack struct {
 	envFile string
 	file    string
 	node    string // the node's base URL
+	fakeapp string // gpu-1's fake app, on the port the stack publishes for poking it
 }
 
 func start(t *testing.T, services ...string) *stack {
@@ -303,6 +313,7 @@ func start(t *testing.T, services ...string) *stack {
 		t.Fatal(err)
 	}
 	s.node = fmt.Sprintf("http://127.0.0.1:%d", ports["NODE"])
+	s.fakeapp = fmt.Sprintf("http://127.0.0.1:%d", ports["FAKEAPP"])
 
 	t.Cleanup(func() {
 		if t.Failed() {

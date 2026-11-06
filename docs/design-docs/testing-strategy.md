@@ -28,7 +28,7 @@ reaching an app only through an agent's tunnel, with capacity following the
 agent, the runner stop callback releasing a session whose server left, the
 tunnel over QUIC with its fallback to TCP, and a live session's app
 publishing media to the node over its public address, directly and through
-the tunnel, so far; the rest of the
+the tunnel, and apps told of their sessions' events, so far; the rest of the
 row arrives with the work that needs it.
 
 ## Rules

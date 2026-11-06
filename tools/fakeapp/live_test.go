@@ -77,3 +77,20 @@ func TestALiveStartWithoutItsSessionIsRefused(t *testing.T) {
 		t.Fatalf("got %d", rec.Code)
 	}
 }
+
+func TestTheAppKeepsTheSessionEventsItIsTold(t *testing.T) {
+	h := fakeapp.NewHandler("live", http.DefaultClient)
+	for _, event := range []string{"reserved", "released"} {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/live/events",
+			strings.NewReader(`{"event":"`+event+`","session":"s1","app_id":"relay-1-live","timestamp":"2026-11-06T20:00:00Z"}`)))
+		if rec.Code != http.StatusNoContent {
+			t.Fatalf("telling %s: got %d", event, rec.Code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/live/events?session=s1", nil))
+	if strings.TrimSpace(rec.Body.String()) != `["reserved","released"]` {
+		t.Fatalf("got %s", rec.Body.String())
+	}
+}

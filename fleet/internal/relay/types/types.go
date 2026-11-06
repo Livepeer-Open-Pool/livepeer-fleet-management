@@ -27,6 +27,7 @@ var (
 	routeID    = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 	decimalUSD = regexp.MustCompile(`^(0|[1-9][0-9]*)(\.[0-9]{1,18})?$`)
 	sha256Hex  = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	appPath    = regexp.MustCompile(`^(/[A-Za-z0-9_-][A-Za-z0-9._-]*)+$`) // no "..", query or scheme
 )
 
 // Deployment is a capability the relay offers the node, served by the servers
@@ -38,7 +39,8 @@ type Deployment struct {
 	Capacity   int    `json:"capacity"`
 	PriceUSD   string `json:"price_usd"`  // a decimal string, never a float
 	PriceUnit  string `json:"price_unit"` // hour or request
-	Metadata   string `json:"metadata"`   // the live runner standard's envelope, passed through
+	Metadata   string `json:"metadata"`
+	EventsPath string `json:"events_path"` // where on its app the session events go; empty sends none   // the live runner standard's envelope, passed through
 }
 
 // Validate reports the first way d cannot be registered.
@@ -56,6 +58,8 @@ func (d Deployment) Validate() error {
 		return fmt.Errorf("deployment %s has price_usd %q; write a decimal such as 0.50", d.ID, d.PriceUSD)
 	case d.PriceUnit != PerHour && d.PriceUnit != PerRequest:
 		return fmt.Errorf("deployment %s has price_unit %q; use hour or request", d.ID, d.PriceUnit)
+	case d.EventsPath != "" && !appPath.MatchString(d.EventsPath):
+		return fmt.Errorf("deployment %s has events_path %q; give a path on its app, such as /v1/live/events", d.ID, d.EventsPath)
 	}
 	return nil
 }

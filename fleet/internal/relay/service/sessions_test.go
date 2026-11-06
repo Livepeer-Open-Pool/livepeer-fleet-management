@@ -89,3 +89,21 @@ func logRecords(t *testing.T, out *bytes.Buffer) []map[string]any {
 	}
 	return records
 }
+
+func TestTheNodesEventsAreToldWithTheSessionsServer(t *testing.T) {
+	cfg, f := served() // gpu-1 serves deployment gpu
+	f.Connect("gpu-1", link("tunnel"))
+	sessions := service.NewSessions(f, cfg.RelayID, quiet())
+	var told []string
+	sessions.OnEvent = func(deployment, server string, e nodetypes.SessionEvent) {
+		told = append(told, deployment+" "+server+" "+e.Kind+" "+e.Session)
+	}
+	at := time.Now()
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-gpu", Session: "s1", Token: "tok", At: at})
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-gpu", Session: "s1", At: at})
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-gpu", Session: "never-bound", At: at})
+	want := []string{"gpu gpu-1 reserved s1", "gpu gpu-1 released s1"}
+	if strings.Join(told, "|") != strings.Join(want, "|") {
+		t.Fatalf("want %v, got %v", want, told)
+	}
+}

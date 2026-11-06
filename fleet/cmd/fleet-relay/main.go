@@ -96,7 +96,9 @@ func run(ctx context.Context, path string) error {
 		log.Info("accepting tunnels", "event", "tunnels_start", "transport", "quic", "listen", cfg.QUICListen)
 	}
 
-	registrar := service.NewRegistrar(cfg, node, fleet, service.NewSessions(fleet, cfg.RelayID, log), relaystore.NewCredential(cfg.StateDir), log)
+	sessions := service.NewSessions(fleet, cfg.RelayID, log)
+	sessions.OnEvent = runtime.SessionEvents(cfg.Deployments, fleet, log)
+	registrar := service.NewRegistrar(cfg, node, fleet, sessions, relaystore.NewCredential(cfg.StateDir), log)
 	_ = registrar.Run(runCtx) // unregisters before returning
 
 	// Unregistered, the node sends nothing new; let what is running finish.
