@@ -41,7 +41,7 @@ type Forward struct {
 const prefix = "/fleet"
 
 // serverCall matches a call on one server, with its id and what it does.
-var serverCall = regexp.MustCompile(`^/v1/servers/([A-Za-z0-9._:-]+)(/retire|/deployments)?$`)
+var serverCall = regexp.MustCompile(`^/v1/servers/([A-Za-z0-9._:-]+)(/retire|/deployments|/instances/[A-Za-z0-9._:-]+/capacity)?$`)
 
 // membersOnly are the calls on a server that the pool makes itself when the
 // server is a member's, by method and what follows the server's id, with
@@ -50,6 +50,7 @@ var membersOnly = map[string]string{
 	"POST /retire":     ": retire it on the member's page, so the pool knows",
 	"DELETE ":          ": retire it on the member's page, so the pool knows",
 	"PUT /deployments": ", and the pool keeps what it runs: change it on the member's page",
+	"PUT /capacity":    ", and the pool keeps what it runs: change it on the member's page",
 }
 
 // membersServerIn answers the member's server a call would change, if the
@@ -59,7 +60,11 @@ func (f Forward) membersServerIn(r *http.Request, path string) (server, instead 
 	if m == nil {
 		return "", "", false, nil
 	}
-	instead, ok := membersOnly[r.Method+" "+m[2]]
+	call := m[2]
+	if strings.HasSuffix(call, "/capacity") { // any of its instances
+		call = "/capacity"
+	}
+	instead, ok := membersOnly[r.Method+" "+call]
 	if !ok {
 		return "", "", false, nil
 	}

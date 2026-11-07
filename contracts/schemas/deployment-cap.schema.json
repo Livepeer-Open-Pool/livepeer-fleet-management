@@ -1,0 +1,10 @@
+{
+  "title": "DeploymentCap",
+  "description": "The most sessions a server's instance of a deployment takes, as the operator capped it, below or above the deployment's capacity.",
+  "type": "object",
+  "required": ["deployment_id", "capacity"],
+  "properties": {
+    "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "capacity": { "type": "integer", "minimum": 1, "maximum": 10000 }
+  }
+}

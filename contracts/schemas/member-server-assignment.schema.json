@@ -1,0 +1,10 @@
+{
+  "title": "MemberServerAssignment",
+  "description": "What the operator has a member's server run: its deployments, and a cap on the sessions any of their instances takes.",
+  "type": "object",
+  "required": ["deployments", "capacities"],
+  "properties": {
+    "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" } },
+    "capacities": { "type": "array", "items": { "$ref": "deployment-cap.schema.json" }, "description": "A cap for each instance the operator caps; one not named takes its deployment's capacity." }
+  }
+}

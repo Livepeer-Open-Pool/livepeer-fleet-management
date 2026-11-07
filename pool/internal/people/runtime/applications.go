@@ -194,6 +194,12 @@ func toMember(m types.Member) contracts.Member {
 }
 
 func toMemberServer(s types.MemberServer) contracts.MemberServer {
+	capacities := []contracts.DeploymentCap{}
+	for _, d := range s.Deployments { // in the order it runs them
+		if capacity, ok := s.Capacities[d]; ok {
+			capacities = append(capacities, contracts.DeploymentCap{DeploymentID: d, Capacity: int64(capacity)})
+		}
+	}
 	return contracts.MemberServer{ID: s.ID, Label: s.Label, GPUs: toGPUs(s.GPUs), Deployments: append([]string{}, s.Deployments...),
-		Registration: s.Registration, Problem: s.Problem}
+		Capacities: capacities, Registration: s.Registration, Problem: s.Problem}
 }

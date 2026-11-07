@@ -1,1 +1,1 @@
-{ "server": { "id": "5b0e7d2a91c4-1", "label": "big", "gpus": [{ "model": "NVIDIA RTX 4090", "count": 2 }], "deployments": ["chat"], "registration": "registered", "problem": "" }, "connected": true, "sessions": -1, "retiring": false, "instances": [] }
+{"server":{"id":"5b0e7d2a91c4-1","label":"big","gpus":[{"model":"NVIDIA RTX 4090","count":2}],"deployments":["chat"],"capacities":[],"registration":"registered","problem":""},"connected":true,"sessions":-1,"retiring":false,"instances":[]}

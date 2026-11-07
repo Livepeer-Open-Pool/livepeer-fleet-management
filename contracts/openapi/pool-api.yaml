@@ -1252,8 +1252,8 @@ paths:
       operationId: setMemberServerDeployments
       summary: The operator changes what a member's server runs
       description: >
-        Replaces its deployments, in fleet control and then in the pool,
-        audited. The pool keeps what it assigned each member's server: the
+        Replaces its deployments, and the caps on the sessions their
+        instances take, in fleet control and then in the pool, audited. The pool keeps what it assigned each member's server: the
         fleet pages it forwards refuse to change it, so the pool always
         knows.
       security:
@@ -1263,7 +1263,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: "../schemas/server-deployments.schema.json"
+              $ref: "../schemas/member-server-assignment.schema.json"
       responses:
         "200":
           description: The server, with what it runs now.
@@ -1272,7 +1272,7 @@ paths:
               schema:
                 $ref: "../schemas/member-server.schema.json"
         "400":
-          description: Fleet control has no such deployment, or one is named twice.
+          description: Fleet control has no such deployment, one is named twice, or a cap is not 1 to 10000 sessions on a deployment it is given.
           content:
             application/json:
               schema:

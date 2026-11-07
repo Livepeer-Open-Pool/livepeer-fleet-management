@@ -190,11 +190,14 @@ type Member struct {
 // MemberServer is a member's server: what they declared, the deployments
 // assigned on approval, and whether fleet control has it yet.
 type MemberServer struct {
-	ID           string // the server's id in fleet control
-	MemberID     string
-	Label        string
-	GPUs         []GPU
-	Deployments  []string
+	ID          string // the server's id in fleet control
+	MemberID    string
+	Label       string
+	GPUs        []GPU
+	Deployments []string
+	// Capacities is the most sessions each capped instance takes; one not
+	// in it takes its deployment's capacity.
+	Capacities   map[string]int
 	Registration string
 	Problem      string
 }

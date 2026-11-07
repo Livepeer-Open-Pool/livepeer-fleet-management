@@ -156,6 +156,17 @@ test('Alice applies, is approved, serves, is paid her share once though the pool
   const { deployments, owner_id } = await toFleet<{ deployments: string[]; owner_id: string }>('us-east', 'GET', `/v1/servers/${server}`);
   expect({ deployments, owner_id }).toEqual({ deployments: ['chat'], owner_id: `member:${id}` });
 
+  // On her member page, the operator caps her server's chat at four sessions.
+  await admin.goto(`/members/${id}?region=us-east`);
+  await admin.getByRole('button', { name: 'Change what alice-4090s runs' }).click();
+  const capping = admin.getByRole('dialog');
+  await capping.getByRole('spinbutton', { name: 'Sessions alice-4090s’s chat takes' }).fill('4');
+  await capping.getByRole('button', { name: 'Save what it runs' }).click();
+  await expect(admin.getByRole('dialog')).toHaveCount(0);
+  await expect(admin.getByRole('row', { name: /alice-4090s/ }).getByRole('cell').nth(1)).toHaveText('chat, at most 4 sessions');
+  const capped = await toFleet<{ instances: { deployment_id: string; capacity: number }[] }>('us-east', 'GET', `/v1/servers/${server}`);
+  expect(capped.instances.find((i) => i.deployment_id === 'chat')?.capacity).toBe(4);
+
   // 3. Install: her server's page shows its credential once, with the command that starts the fleet agent.
   await member.getByRole('link', { name: 'Servers', exact: true }).click();
   const card = regionSection(member, 'US East').getByRole('article').filter({ has: member.getByRole('heading', { name: 'alice-4090s' }) });

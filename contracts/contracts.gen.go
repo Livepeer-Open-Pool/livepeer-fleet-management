@@ -711,6 +711,38 @@ func (v *Deployment) Validate() error {
 	)
 }
 
+// DeploymentCap is the most sessions a server's instance of a deployment
+// takes, as the operator capped it, below or above the deployment's capacity.
+type DeploymentCap struct {
+	DeploymentID string `json:"deployment_id"`
+
+	Capacity int64 `json:"capacity"`
+}
+
+var deploymentCapKeys = []string{"deployment_id", "capacity"}
+
+var deploymentCapDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a DeploymentCap strictly: every field must be present and valid.
+func (v *DeploymentCap) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "DeploymentCap", deploymentCapKeys); err != nil {
+		return err
+	}
+	type plain DeploymentCap
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *DeploymentCap) Validate() error {
+	return firstError(
+		checkPattern("DeploymentCap.deployment_id", v.DeploymentID, deploymentCapDeploymentIDPattern),
+		checkRange("DeploymentCap.capacity", v.Capacity, 1, 10000),
+	)
+}
+
 // DeploymentList is every deployment, in id order.
 type DeploymentList struct {
 	Deployments []Deployment `json:"deployments"`
@@ -1347,6 +1379,10 @@ type MemberServer struct {
 	// or as the operator changed them since.
 	Deployments []string `json:"deployments"`
 
+	// The caps the operator set on its instances; one not named takes its
+	// deployment's capacity.
+	Capacities []DeploymentCap `json:"capacities"`
+
 	// Waiting for fleet control to take it, which the pool keeps trying; taken,
 	// owned by the member; refused, for the reason in problem; or retired
 	// through the pool, by the operator or the member: it finishes its sessions,
@@ -1357,7 +1393,7 @@ type MemberServer struct {
 	Problem string `json:"problem"`
 }
 
-var memberServerKeys = []string{"id", "label", "gpus", "deployments", "registration", "problem"}
+var memberServerKeys = []string{"id", "label", "gpus", "deployments", "capacities", "registration", "problem"}
 
 var memberServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -1386,6 +1422,7 @@ func (v *MemberServer) Validate() error {
 		checkPattern("MemberServer.label", v.Label, memberServerLabelPattern),
 		checkList("MemberServer.gpus", v.GPUs),
 		checkStrings("MemberServer.deployments", v.Deployments, memberServerDeploymentsPattern),
+		checkList("MemberServer.capacities", v.Capacities),
 		checkEnum("MemberServer.registration", v.Registration, "registering", "registered", "refused", "retired"),
 		checkPattern("MemberServer.problem", v.Problem, memberServerProblemPattern),
 	)
@@ -1526,6 +1563,40 @@ func (v *MemberList) UnmarshalJSON(data []byte) error {
 func (v *MemberList) Validate() error {
 	return firstError(
 		checkList("MemberList.members", v.Members),
+	)
+}
+
+// MemberServerAssignment is what the operator has a member's server run: its
+// deployments, and a cap on the sessions any of their instances takes.
+type MemberServerAssignment struct {
+	Deployments []string `json:"deployments"`
+
+	// A cap for each instance the operator caps; one not named takes its
+	// deployment's capacity.
+	Capacities []DeploymentCap `json:"capacities"`
+}
+
+var memberServerAssignmentKeys = []string{"deployments", "capacities"}
+
+var memberServerAssignmentDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a MemberServerAssignment strictly: every field must be present and valid.
+func (v *MemberServerAssignment) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberServerAssignment", memberServerAssignmentKeys); err != nil {
+		return err
+	}
+	type plain MemberServerAssignment
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberServerAssignment) Validate() error {
+	return firstError(
+		checkStrings("MemberServerAssignment.deployments", v.Deployments, memberServerAssignmentDeploymentsPattern),
+		checkList("MemberServerAssignment.capacities", v.Capacities),
 	)
 }
 

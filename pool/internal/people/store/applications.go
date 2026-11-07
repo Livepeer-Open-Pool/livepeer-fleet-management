@@ -231,13 +231,19 @@ func (s *Store) Approve(ctx context.Context, id string, m types.Member, at time.
 	return s.Member(ctx, m.ID)
 }
 
-const serverColumns = `id, member_id, label, gpus, deployments, registration, problem`
+const serverColumns = `id, member_id, label, gpus, deployments, registration, problem, capacities`
 
 func scanServer(row scanner) (types.MemberServer, error) {
 	var sv types.MemberServer
-	var gpus, deployments string
-	if err := row.Scan(&sv.ID, &sv.MemberID, &sv.Label, &gpus, &deployments, &sv.Registration, &sv.Problem); err != nil {
+	var gpus, deployments, capacities string
+	if err := row.Scan(&sv.ID, &sv.MemberID, &sv.Label, &gpus, &deployments, &sv.Registration, &sv.Problem, &capacities); err != nil {
 		return sv, err
+	}
+	if err := json.Unmarshal([]byte(capacities), &sv.Capacities); err != nil {
+		return sv, err
+	}
+	if len(sv.Capacities) == 0 {
+		sv.Capacities = nil // none capped
 	}
 	var stored []storedGPU
 	if err := json.Unmarshal([]byte(gpus), &stored); err != nil {
@@ -439,9 +445,18 @@ func (s *Store) RetireServer(ctx context.Context, id string, also func(*sql.Tx) 
 }
 
 // SetServerDeployments records the deployments a member's server runs now,
-// running also in the same transaction: types.Conflict for a retired server.
-func (s *Store) SetServerDeployments(ctx context.Context, id string, deployments []string, also func(*sql.Tx) error) (types.MemberServer, error) {
+// and the caps on them, running also in the same transaction: types.Conflict
+// for a retired server.
+func (s *Store) SetServerDeployments(ctx context.Context, id string, deployments []string, caps map[string]int,
+	also func(*sql.Tx) error) (types.MemberServer, error) {
 	assigned, err := json.Marshal(deployments)
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	if caps == nil {
+		caps = map[string]int{}
+	}
+	capped, err := json.Marshal(caps)
 	if err != nil {
 		return types.MemberServer{}, err
 	}
@@ -456,7 +471,8 @@ func (s *Store) SetServerDeployments(ctx context.Context, id string, deployments
 		case registration == types.Retired:
 			return types.Conflict{Reason: fmt.Sprintf("the server %s is retired, so it runs nothing", id)}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE member_servers SET deployments = ? WHERE id = ?`, string(assigned), id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE member_servers SET deployments = ?, capacities = ? WHERE id = ?`,
+			string(assigned), string(capped), id); err != nil {
 			return err
 		}
 		if also != nil {

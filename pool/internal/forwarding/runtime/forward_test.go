@@ -215,3 +215,19 @@ func TestTheFilesTestsUploadAreForwarded(t *testing.T) {
 		t.Errorf("the relays' path: %d", res.StatusCode)
 	}
 }
+
+func TestAMembersServerIsNotCappedThroughTheFleetPages(t *testing.T) {
+	pool, f, _, operator, _, stop := setup(t)
+	defer stop()
+	res, body := send(t, http.MethodPut, pool+"/fleet/v1/servers/5b0e7d2a91c4-1/instances/chat/capacity", operator, `{"capacity":4}`)
+	if res.StatusCode != http.StatusConflict || !strings.Contains(body, "server 5b0e7d2a91c4-1 is a member's, and the pool keeps what it runs: change it on the member's page") {
+		t.Errorf("a member's server: %d %s", res.StatusCode, body)
+	}
+	if len(f.asked) != 0 {
+		t.Fatalf("fleet control was asked: %+v", f.asked)
+	}
+	// The operator's own servers are capped as before.
+	if res, body := send(t, http.MethodPut, pool+"/fleet/v1/servers/gpu-1/instances/chat/capacity", operator, `{"capacity":4}`); res.StatusCode == http.StatusConflict {
+		t.Errorf("the operator's server: %d %s", res.StatusCode, body)
+	}
+}

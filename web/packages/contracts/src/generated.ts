@@ -190,6 +190,13 @@ export const Deployment = z.object({
 });
 export type Deployment = z.infer<typeof Deployment>;
 
+/** The most sessions a server's instance of a deployment takes, as the operator capped it, below or above the deployment's capacity. */
+export const DeploymentCap = z.object({
+  deployment_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  capacity: z.int().min(1).max(10000),
+});
+export type DeploymentCap = z.infer<typeof DeploymentCap>;
+
 /** Every deployment, in id order. */
 export const DeploymentList = z.object({
   deployments: z.array(Deployment),
@@ -367,6 +374,8 @@ export const MemberServer = z.object({
   gpus: z.array(DeclaredGpu),
   /** What it runs: the deployments assigned when the application was approved, or as the operator changed them since. */
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
+  /** The caps the operator set on its instances; one not named takes its deployment's capacity. */
+  capacities: z.array(DeploymentCap),
   /** Waiting for fleet control to take it, which the pool keeps trying; taken, owned by the member; refused, for the reason in problem; or retired through the pool, by the operator or the member: it finishes its sessions, then leaves the fleet. */
   registration: z.enum(["registering", "registered", "refused", "retired"]),
   /** Why fleet control refused it; empty otherwise. */
@@ -408,6 +417,14 @@ export const MemberList = z.object({
   members: z.array(Member),
 });
 export type MemberList = z.infer<typeof MemberList>;
+
+/** What the operator has a member's server run: its deployments, and a cap on the sessions any of their instances takes. */
+export const MemberServerAssignment = z.object({
+  deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
+  /** A cap for each instance the operator caps; one not named takes its deployment's capacity. */
+  capacities: z.array(DeploymentCap),
+});
+export type MemberServerAssignment = z.infer<typeof MemberServerAssignment>;
 
 /** One of a member's servers as the pool holds it, and as fleet control sees it now: whether a relay holds its tunnel, its sessions, and each instance's rotation. */
 export const MemberServerState = z.object({

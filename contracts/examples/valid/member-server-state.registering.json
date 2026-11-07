@@ -1,2 +1,2 @@
-{ "server": { "id": "5b0e7d2a91c4-2", "label": "small", "gpus": [{ "model": "NVIDIA RTX 3060", "count": 1 }], "deployments": [], "registration": "registering", "problem": "" },
+{ "server": { "id": "5b0e7d2a91c4-2", "label": "small", "gpus": [{ "model": "NVIDIA RTX 3060", "count": 1 }], "deployments": [], "capacities": [], "registration": "registering", "problem": "" },
   "connected": false, "sessions": 0, "retiring": false, "instances": [] }

@@ -274,11 +274,18 @@ func (a API) setMemberServerDeployments(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	var body contracts.ServerDeployments
+	var body contracts.MemberServerAssignment
 	if !parse(w, r, &body, bodyLimit) {
 		return
 	}
-	s, err := a.Members.SetServerDeployments(r.Context(), by, r.PathValue("id"), r.PathValue("server"), body.Deployments)
+	var caps map[string]int
+	for _, c := range body.Capacities {
+		if caps == nil {
+			caps = map[string]int{}
+		}
+		caps[c.DeploymentID] = int(c.Capacity)
+	}
+	s, err := a.Members.SetServerDeployments(r.Context(), by, r.PathValue("id"), r.PathValue("server"), body.Deployments, caps)
 	if a.failed(w, err) {
 		return
 	}
