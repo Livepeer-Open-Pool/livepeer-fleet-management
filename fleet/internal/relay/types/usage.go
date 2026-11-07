@@ -1,9 +1,6 @@
 package types
 
-import (
-	"math/big"
-	"strings"
-)
+import money "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/money/types"
 
 // Usage kinds, as usage records name them.
 const (
@@ -30,46 +27,22 @@ type UsageRecord struct {
 	ValueUSD     string `json:"value_usd"`
 }
 
-// msPerHour turns a duration in milliseconds into hours.
-var msPerHour = big.NewRat(60*60*1000, 1)
-
 // SessionValue is what a session of durationMs was worth at an hourly price,
 // a decimal string: exact, rounded down to 18 decimal places.
 func SessionValue(priceUSD string, durationMs int64) string {
-	value := new(big.Rat).Mul(rat(priceUSD), big.NewRat(durationMs, 1))
-	return decimal(value.Quo(value, msPerHour))
+	return price(priceUSD).Times(durationMs).Over(60 * 60 * 1000).String()
 }
 
 // RequestsValue is what n requests were worth at a price per request.
 func RequestsValue(priceUSD string, n int64) string {
-	return decimal(new(big.Rat).Mul(rat(priceUSD), big.NewRat(n, 1)))
+	return price(priceUSD).Times(n).String()
 }
 
-// rat reads a decimal string the catalog validated.
-func rat(s string) *big.Rat {
-	r, ok := new(big.Rat).SetString(s)
-	if !ok {
-		return new(big.Rat)
+// price reads a price the catalog validated.
+func price(s string) money.USD {
+	u, err := money.Parse(s)
+	if err != nil {
+		return money.Zero()
 	}
-	return r
-}
-
-// scale is 10^18: values are kept to 18 decimal places.
-var scale = new(big.Int).Exp(big.NewInt(10), big.NewInt(18), nil)
-
-// decimal writes a non-negative value rounded down to 18 decimal places,
-// without trailing zeros.
-func decimal(r *big.Rat) string {
-	units := new(big.Int).Mul(r.Num(), scale)
-	units.Quo(units, r.Denom()) // rounds toward zero, which is down for values
-	whole, frac := new(big.Int).QuoRem(units, scale, new(big.Int))
-	if frac.Sign() == 0 {
-		return whole.String()
-	}
-	digits := strings.TrimRight(leftPad(frac.String(), 18), "0")
-	return whole.String() + "." + digits
-}
-
-func leftPad(s string, n int) string {
-	return strings.Repeat("0", n-len(s)) + s
+	return u
 }
