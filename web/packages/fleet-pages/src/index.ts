@@ -8,3 +8,4 @@ export { emitPage, pageProps, SessionProp, type PageOut, type PageProps } from '
 export { FleetServers } from './servers.ts';
 export { FleetDeployments } from './deployments.ts';
 export { FleetUsage } from './usage.ts';
+export { FleetTestFiles } from './test-files.ts';

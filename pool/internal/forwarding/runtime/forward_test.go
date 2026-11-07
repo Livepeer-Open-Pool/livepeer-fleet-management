@@ -191,3 +191,27 @@ func TestWhatAMembersServerRunsIsNotChangedThroughTheFleetPages(t *testing.T) {
 		t.Errorf("the operator's server: %d %s", res.StatusCode, body)
 	}
 }
+
+func TestTheFilesTestsUploadAreForwarded(t *testing.T) {
+	pool, f, _, operator, _, stop := setup(t)
+	defer stop()
+	file := "sha256:" + strings.Repeat("ab", 32)
+	for _, c := range []struct{ method, path, body string }{
+		{http.MethodGet, "/fleet/v1/test-files", ""},
+		{http.MethodPost, "/fleet/v1/test-files", "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"clip.mp3\"\r\n\r\nID3\r\n--x--\r\n"},
+		{http.MethodGet, "/fleet/v1/test-files/" + file, ""},
+		{http.MethodGet, "/fleet/v1/test-files/sample:speech.wav", ""},
+	} {
+		if res, body := send(t, c.method, pool+c.path, operator, c.body); res.StatusCode == http.StatusNotFound && strings.Contains(body, "the pool forwards only") {
+			t.Errorf("%s %s was not forwarded: %s", c.method, c.path, body)
+			continue
+		}
+		if got := f.last(); got.method != c.method || got.uri != strings.TrimPrefix(c.path, "/fleet") || got.body != c.body {
+			t.Errorf("%s %s reached fleet control as %+v", c.method, c.path, got)
+		}
+	}
+	// The relays' own way to them is not the operator's.
+	if res, _ := send(t, http.MethodGet, pool+"/fleet/v1/relay/test-files/"+file, operator, ""); res.StatusCode != http.StatusNotFound {
+		t.Errorf("the relays' path: %d", res.StatusCode)
+	}
+}

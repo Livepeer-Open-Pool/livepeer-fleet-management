@@ -8,7 +8,7 @@ import { makeLocalStorageDriver, type StorageOutput } from '@gyral/core/storage'
 import { listen, routes, setHead, type RouteLocation, type RouteMatch } from '@gyral/router';
 import { ServerList } from '@lfm/contracts';
 import { z } from 'zod';
-import { call, FleetDeployments, FleetServers, FleetUsage, type PageOut, type Session } from '@lfm/fleet-pages';
+import { call, FleetDeployments, FleetServers, FleetTestFiles, FleetUsage, type PageOut, type Session } from '@lfm/fleet-pages';
 
 /** The console's pages, each at its own address. */
 export const pages = routes({ servers: '/', deployments: '/deployments', usage: '/usage' });
@@ -89,6 +89,7 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
     SignOut: true,
     ServersSaid: child(FleetServers, (out) => ({ _tag: 'PageSaid', out })),
     DeploymentsSaid: child(FleetDeployments, (out) => ({ _tag: 'PageSaid', out })),
+    TestFilesSaid: child(FleetTestFiles, (out) => ({ _tag: 'PageSaid', out })),
     UsageSaid: child(FleetUsage, (out) => ({ _tag: 'PageSaid', out })),
   },
   update: {
@@ -153,6 +154,7 @@ function nav(route: Route): TemplateResult {
 interface Said {
   readonly ServersSaid: string;
   readonly DeploymentsSaid: string;
+  readonly TestFilesSaid: string;
   readonly UsageSaid: string;
 }
 
@@ -162,7 +164,8 @@ function page(route: Route, session: Session, i: Said): TemplateResult {
     case 'servers':
       return html`<fleet-servers .session=${session} data-intent=${i.ServersSaid}></fleet-servers>`;
     case 'deployments':
-      return html`<fleet-deployments .session=${session} data-intent=${i.DeploymentsSaid}></fleet-deployments>`;
+      return html`<fleet-deployments .session=${session} data-intent=${i.DeploymentsSaid}></fleet-deployments>
+        <fleet-test-files .session=${session} data-intent=${i.TestFilesSaid}></fleet-test-files>`;
     case 'usage':
       return html`<fleet-usage .session=${session} data-intent=${i.UsageSaid}></fleet-usage>`;
     case undefined:

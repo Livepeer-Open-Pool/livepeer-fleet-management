@@ -1,4 +1,4 @@
-import { expect, signIn, test } from './console.ts';
+import { deployment, expect, operator, signIn, test } from './console.ts';
 
 const digest = `sha256:${'b'.repeat(64)}`;
 
@@ -51,6 +51,35 @@ test('creates a deployment, changes its price and keeps it, writes its test, and
   await page.getByRole('button', { name: 'Delete deploy-chat' }).click();
   await expect(page.getByRole('status')).toHaveText('Deleted deploy-chat.');
   await expect(page.getByRole('row', { name: /deploy-chat/ })).toHaveCount(0);
+});
+
+test('uploads a file a test sends, and saves a test that uploads it', async ({ page, request }) => {
+  await operator(request, 'PUT', '/v1/deployments/upload-whisper', deployment('upload-whisper'));
+  await signIn(page, '/deployments');
+  const files = page.locator('section[aria-labelledby=test-files]');
+  await expect(files.getByRole('row', { name: /speech\.wav/ })).toContainText('sample:speech.wav');
+
+  await files.getByLabel('A file to upload, at most 5 MB').setInputFiles({ name: 'clip.mp3', mimeType: 'audio/mpeg', buffer: Buffer.from('ID3 a clip') });
+  await files.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expect(files.getByRole('status')).toContainText('Uploaded clip.mp3 as sha256:');
+  const id = (await files.getByRole('row', { name: /clip\.mp3/ }).locator('code').textContent()) ?? '';
+  expect(id).toMatch(/^sha256:[0-9a-f]{64}$/);
+  await expect(files.getByRole('row', { name: /clip\.mp3/ })).toContainText('audio/mpeg');
+
+  await page.getByRole('row', { name: /upload-whisper/ }).getByRole('button', { name: 'Edit' }).click();
+  const translation = {
+    method: 'POST', path: '/v1/audio/translations', headers: [], body_kind: 'form', body: '',
+    parts: [{ name: 'file', value: '', file: id }, { name: 'model', value: 'whisper-1', file: '' }],
+    expect_status: 200, expect_content_type: '', expect_contains: [], expect_json: [], expect_min_bytes: 0,
+    expect_stream: { min_events: 0, last_contains: '' }, timeout_ms: 30000,
+  };
+  await page.getByLabel('Test, as JSON').fill(JSON.stringify(translation));
+  await page.getByRole('button', { name: 'Save test' }).click();
+  await expect(page.locator('section[aria-labelledby=test] [role=alert]')).toHaveCount(0);
+  await expect(page.locator('p.notice')).toHaveText('Saved the test of upload-whisper.');
+  await page.reload();
+  await page.getByRole('row', { name: /upload-whisper/ }).getByRole('button', { name: 'Edit' }).click();
+  await expect(page.getByLabel('Test, as JSON')).toHaveValue(new RegExp(`"file": "${id}"`));
 });
 
 test('moves between pages without loading the page again, and back', async ({ page }) => {
