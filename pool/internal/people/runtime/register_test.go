@@ -25,7 +25,7 @@ func TestWaitingServersAreRegisteredOnTheNextTick(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	tick := make(chan time.Time)
 	done := make(chan struct{})
-	go func() { runtime.RegisterWaiting(ctx, p.apps, tick); close(done) }()
+	go func() { runtime.Repeat(ctx, tick, p.apps.RegisterWaiting); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 
 	p.control.set(func(c *control) { c.addsDown = false })

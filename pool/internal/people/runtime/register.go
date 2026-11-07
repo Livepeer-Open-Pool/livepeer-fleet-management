@@ -3,15 +3,16 @@ package runtime
 import (
 	"context"
 	"time"
-
-	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
 )
 
-// RegisterWaiting registers with fleet control the members' servers it has
-// not taken yet, once at the start and then on each tick, until ctx ends.
-func RegisterWaiting(ctx context.Context, apps *service.Applications, tick <-chan time.Time) {
+// Repeat runs each pass once at the start and then on each tick, until ctx
+// ends: the people's work with fleet control that waits for it to answer,
+// such as registering members' servers it did not take at approval.
+func Repeat(ctx context.Context, tick <-chan time.Time, passes ...func(context.Context)) {
 	for {
-		apps.RegisterWaiting(ctx)
+		for _, pass := range passes {
+			pass(ctx)
+		}
 		select {
 		case <-ctx.Done():
 			return

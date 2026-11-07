@@ -163,7 +163,7 @@ func run(ctx context.Context, path string) error {
 	go func() { ran <- runtime.Run(ctx, ledger, control, rules, time.Now, ticker.C, log) }()
 	registerEvery := time.NewTicker(30 * time.Second)
 	defer registerEvery.Stop()
-	go peopleruntime.RegisterWaiting(ctx, applications, registerEvery.C)
+	go peopleruntime.Repeat(ctx, registerEvery.C, applications.RegisterWaiting)
 
 	select {
 	case err := <-served:
