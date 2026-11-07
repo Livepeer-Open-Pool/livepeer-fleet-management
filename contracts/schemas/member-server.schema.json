@@ -1,0 +1,14 @@
+{
+  "title": "MemberServer",
+  "description": "A member's server, as the pool holds it: what they declared, the deployments the operator assigned, and whether fleet control has it yet.",
+  "type": "object",
+  "required": ["id", "label", "gpus", "deployments", "registration", "problem"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "The server's id in fleet control." },
+    "label": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,40}$", "description": "The member's name for it." },
+    "gpus": { "type": "array", "items": { "$ref": "declared-gpu.schema.json" } },
+    "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "The deployments assigned when the application was approved." },
+    "registration": { "type": "string", "enum": ["registering", "registered", "refused"], "description": "Waiting for fleet control to take it, which the pool keeps trying; taken, owned by the member; or refused, for the reason in problem." },
+    "problem": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "Why fleet control refused it; empty otherwise." }
+  }
+}

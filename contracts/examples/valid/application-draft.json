@@ -1,0 +1,7 @@
+{
+  "display_name": "Alice",
+  "servers": [
+    { "label": "big", "gpus": [{ "model": "NVIDIA RTX 4090", "count": 2 }] },
+    { "label": "small", "gpus": [{ "model": "NVIDIA RTX 3060", "count": 1 }, { "model": "NVIDIA RTX 3090", "count": 1 }] }
+  ]
+}

@@ -7,6 +7,339 @@ import (
 	"regexp"
 )
 
+// DeclaredGpu is some number of one GPU model in a server, as its owner
+// declares it.
+type DeclaredGpu struct {
+	// The model, as the owner names it, such as NVIDIA RTX 4090.
+	Model string `json:"model"`
+
+	// How many of this model the server has.
+	Count int64 `json:"count"`
+}
+
+var declaredGpuKeys = []string{"model", "count"}
+
+var declaredGpuModelPattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+// UnmarshalJSON decodes a DeclaredGpu strictly: every field must be present and valid.
+func (v *DeclaredGpu) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "DeclaredGpu", declaredGpuKeys); err != nil {
+		return err
+	}
+	type plain DeclaredGpu
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *DeclaredGpu) Validate() error {
+	return firstError(
+		checkPattern("DeclaredGpu.model", v.Model, declaredGpuModelPattern),
+		checkRange("DeclaredGpu.count", v.Count, 1, 16),
+	)
+}
+
+// DeclaredServer is a GPU server, as its owner declares it when applying.
+type DeclaredServer struct {
+	// The owner's name for it, unique among their servers.
+	Label string `json:"label"`
+
+	// Its GPUs: one to eight models, each named once.
+	GPUs []DeclaredGpu `json:"gpus"`
+}
+
+var declaredServerKeys = []string{"label", "gpus"}
+
+var declaredServerLabelPattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+// UnmarshalJSON decodes a DeclaredServer strictly: every field must be present and valid.
+func (v *DeclaredServer) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "DeclaredServer", declaredServerKeys); err != nil {
+		return err
+	}
+	type plain DeclaredServer
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *DeclaredServer) Validate() error {
+	return firstError(
+		checkPattern("DeclaredServer.label", v.Label, declaredServerLabelPattern),
+		checkList("DeclaredServer.gpus", v.GPUs),
+	)
+}
+
+// SignedTerms is a version of the terms an applicant accepted by signing.
+type SignedTerms struct {
+	// The whole pool's terms, or this region's.
+	Scope string `json:"scope"`
+
+	Version int64 `json:"version"`
+
+	// The SHA-256 of the body the applicant accepted, as hex.
+	Hash string `json:"hash"`
+}
+
+var signedTermsKeys = []string{"scope", "version", "hash"}
+
+var signedTermsHashPattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+// UnmarshalJSON decodes a SignedTerms strictly: every field must be present and valid.
+func (v *SignedTerms) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "SignedTerms", signedTermsKeys); err != nil {
+		return err
+	}
+	type plain SignedTerms
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *SignedTerms) Validate() error {
+	return firstError(
+		checkEnum("SignedTerms.scope", v.Scope, "global", "regional"),
+		checkMin("SignedTerms.version", v.Version, 1),
+		checkPattern("SignedTerms.hash", v.Hash, signedTermsHashPattern),
+	)
+}
+
+// Application is a request to join the pool in this region, signed by the
+// applicant's wallet, and the operator's decision on it.
+type Application struct {
+	ID string `json:"id"`
+
+	// The wallet that applied: who the member signs in as, and where they are
+	// paid.
+	Address string `json:"address"`
+
+	DisplayName string `json:"display_name"`
+
+	Servers []DeclaredServer `json:"servers"`
+
+	// The terms in force when they applied: the whole pool's, then this region's
+	// if it had any.
+	Terms []SignedTerms `json:"terms"`
+
+	// The text the applicant signed.
+	Message string `json:"message"`
+
+	// Their signature over the message.
+	Signature string `json:"signature"`
+
+	// Waiting for the operator, or decided.
+	Status string `json:"status"`
+
+	// Why the operator rejected it, for the applicant to read; empty otherwise.
+	Reason string `json:"reason"`
+
+	// When it was made.
+	CreatedAt string `json:"created_at"`
+
+	// When the operator decided, UTC; empty while it is pending.
+	DecidedAt string `json:"decided_at"`
+}
+
+var applicationKeys = []string{"id", "address", "display_name", "servers", "terms", "message", "signature", "status", "reason", "created_at", "decided_at"}
+
+var applicationIDPattern = regexp.MustCompile("^[0-9a-f]{12}$")
+
+var applicationAddressPattern = regexp.MustCompile("^0x[0-9a-fA-F]{40}$")
+
+var applicationDisplayNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+var applicationMessagePattern = regexp.MustCompile("\\S")
+
+var applicationSignaturePattern = regexp.MustCompile("^0x[0-9a-fA-F]{130}$")
+
+var applicationReasonPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
+
+var applicationDecidedAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
+
+// UnmarshalJSON decodes an Application strictly: every field must be present and valid.
+func (v *Application) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Application", applicationKeys); err != nil {
+		return err
+	}
+	type plain Application
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Application) Validate() error {
+	return firstError(
+		checkPattern("Application.id", v.ID, applicationIDPattern),
+		checkPattern("Application.address", v.Address, applicationAddressPattern),
+		checkPattern("Application.display_name", v.DisplayName, applicationDisplayNamePattern),
+		checkList("Application.servers", v.Servers),
+		checkList("Application.terms", v.Terms),
+		checkPattern("Application.message", v.Message, applicationMessagePattern),
+		checkPattern("Application.signature", v.Signature, applicationSignaturePattern),
+		checkEnum("Application.status", v.Status, "pending", "approved", "rejected"),
+		checkPattern("Application.reason", v.Reason, applicationReasonPattern),
+		checkDateTime("Application.created_at", v.CreatedAt),
+		checkPattern("Application.decided_at", v.DecidedAt, applicationDecidedAtPattern),
+	)
+}
+
+// ApplicationDraft is what an applicant fills in: the name the pool shows for
+// them, and their servers.
+type ApplicationDraft struct {
+	// The name the pool shows for them.
+	DisplayName string `json:"display_name"`
+
+	// One to twenty servers, each with its own label.
+	Servers []DeclaredServer `json:"servers"`
+}
+
+var applicationDraftKeys = []string{"display_name", "servers"}
+
+var applicationDraftDisplayNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+// UnmarshalJSON decodes an ApplicationDraft strictly: every field must be present and valid.
+func (v *ApplicationDraft) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ApplicationDraft", applicationDraftKeys); err != nil {
+		return err
+	}
+	type plain ApplicationDraft
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ApplicationDraft) Validate() error {
+	return firstError(
+		checkPattern("ApplicationDraft.display_name", v.DisplayName, applicationDraftDisplayNamePattern),
+		checkList("ApplicationDraft.servers", v.Servers),
+	)
+}
+
+// ApplicationList is applications, newest first.
+type ApplicationList struct {
+	Applications []Application `json:"applications"`
+}
+
+var applicationListKeys = []string{"applications"}
+
+// UnmarshalJSON decodes an ApplicationList strictly: every field must be present and valid.
+func (v *ApplicationList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ApplicationList", applicationListKeys); err != nil {
+		return err
+	}
+	type plain ApplicationList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ApplicationList) Validate() error {
+	return firstError(
+		checkList("ApplicationList.applications", v.Applications),
+	)
+}
+
+// ApplicationMessage is the text an applicant signs to apply: the draft, the
+// region, their address and the terms in force. Their signature over it is
+// their acceptance of those terms.
+type ApplicationMessage struct {
+	// The text to sign with personal_sign, exactly as given.
+	Message string `json:"message"`
+}
+
+var applicationMessageKeys = []string{"message"}
+
+var applicationMessageMessagePattern = regexp.MustCompile("\\S")
+
+// UnmarshalJSON decodes an ApplicationMessage strictly: every field must be present and valid.
+func (v *ApplicationMessage) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ApplicationMessage", applicationMessageKeys); err != nil {
+		return err
+	}
+	type plain ApplicationMessage
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ApplicationMessage) Validate() error {
+	return firstError(
+		checkPattern("ApplicationMessage.message", v.Message, applicationMessageMessagePattern),
+	)
+}
+
+// ServerDeployments is the deployments assigned to a server, replacing those
+// it had.
+type ServerDeployments struct {
+	Deployments []string `json:"deployments"`
+}
+
+var serverDeploymentsKeys = []string{"deployments"}
+
+var serverDeploymentsDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a ServerDeployments strictly: every field must be present and valid.
+func (v *ServerDeployments) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ServerDeployments", serverDeploymentsKeys); err != nil {
+		return err
+	}
+	type plain ServerDeployments
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ServerDeployments) Validate() error {
+	return firstError(
+		checkStrings("ServerDeployments.deployments", v.Deployments, serverDeploymentsDeploymentsPattern),
+	)
+}
+
+// Approval is the operator approves an application, assigning each of its
+// servers its deployments.
+type Approval struct {
+	// One entry per server in the application, in its order; a server with no
+	// deployments waits idle until the operator assigns it some.
+	Servers []ServerDeployments `json:"servers"`
+}
+
+var approvalKeys = []string{"servers"}
+
+// UnmarshalJSON decodes an Approval strictly: every field must be present and valid.
+func (v *Approval) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Approval", approvalKeys); err != nil {
+		return err
+	}
+	type plain Approval
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Approval) Validate() error {
+	return firstError(
+		checkList("Approval.servers", v.Servers),
+	)
+}
+
 // BatchLine is one owner's part of a batch: its usage and its payment.
 type BatchLine struct {
 	OwnerID string `json:"owner_id"`
@@ -684,6 +1017,156 @@ func (v *InstanceStatus) Validate() error {
 	)
 }
 
+// MemberServer is a member's server, as the pool holds it: what they
+// declared, the deployments the operator assigned, and whether fleet control
+// has it yet.
+type MemberServer struct {
+	// The server's id in fleet control.
+	ID string `json:"id"`
+
+	// The member's name for it.
+	Label string `json:"label"`
+
+	GPUs []DeclaredGpu `json:"gpus"`
+
+	// The deployments assigned when the application was approved.
+	Deployments []string `json:"deployments"`
+
+	// Waiting for fleet control to take it, which the pool keeps trying; taken,
+	// owned by the member; or refused, for the reason in problem.
+	Registration string `json:"registration"`
+
+	// Why fleet control refused it; empty otherwise.
+	Problem string `json:"problem"`
+}
+
+var memberServerKeys = []string{"id", "label", "gpus", "deployments", "registration", "problem"}
+
+var memberServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var memberServerLabelPattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+var memberServerDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var memberServerProblemPattern = regexp.MustCompile("^[\\s\\S]*$")
+
+// UnmarshalJSON decodes a MemberServer strictly: every field must be present and valid.
+func (v *MemberServer) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberServer", memberServerKeys); err != nil {
+		return err
+	}
+	type plain MemberServer
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberServer) Validate() error {
+	return firstError(
+		checkPattern("MemberServer.id", v.ID, memberServerIDPattern),
+		checkPattern("MemberServer.label", v.Label, memberServerLabelPattern),
+		checkList("MemberServer.gpus", v.GPUs),
+		checkStrings("MemberServer.deployments", v.Deployments, memberServerDeploymentsPattern),
+		checkEnum("MemberServer.registration", v.Registration, "registering", "registered", "refused"),
+		checkPattern("MemberServer.problem", v.Problem, memberServerProblemPattern),
+	)
+}
+
+// Member is an approved applicant. Their address is who they sign in as and
+// where they are paid; usage on their servers is credited to member:<id>.
+type Member struct {
+	// Their reference: fleet control knows their servers' owner as member:<id>.
+	ID string `json:"id"`
+
+	Address string `json:"address"`
+
+	DisplayName string `json:"display_name"`
+
+	// Active, or banned by the operator.
+	Status string `json:"status"`
+
+	// When their application was approved.
+	CreatedAt string `json:"created_at"`
+
+	// Their servers, in the order they declared them.
+	Servers []MemberServer `json:"servers"`
+}
+
+var memberKeys = []string{"id", "address", "display_name", "status", "created_at", "servers"}
+
+var memberIDPattern = regexp.MustCompile("^[0-9a-f]{12}$")
+
+var memberAddressPattern = regexp.MustCompile("^0x[0-9a-fA-F]{40}$")
+
+var memberDisplayNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+// UnmarshalJSON decodes a Member strictly: every field must be present and valid.
+func (v *Member) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Member", memberKeys); err != nil {
+		return err
+	}
+	type plain Member
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Member) Validate() error {
+	return firstError(
+		checkPattern("Member.id", v.ID, memberIDPattern),
+		checkPattern("Member.address", v.Address, memberAddressPattern),
+		checkPattern("Member.display_name", v.DisplayName, memberDisplayNamePattern),
+		checkEnum("Member.status", v.Status, "active", "banned"),
+		checkDateTime("Member.created_at", v.CreatedAt),
+		checkList("Member.servers", v.Servers),
+	)
+}
+
+// NewApplication is an application: the draft, and the applicant's signature
+// over the message the pool gave for it.
+type NewApplication struct {
+	// The name the pool shows for them.
+	DisplayName string `json:"display_name"`
+
+	// The servers, as in the draft that was signed.
+	Servers []DeclaredServer `json:"servers"`
+
+	// The 65-byte personal_sign signature over the application's message, as
+	// hex.
+	Signature string `json:"signature"`
+}
+
+var newApplicationKeys = []string{"display_name", "servers", "signature"}
+
+var newApplicationDisplayNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+var newApplicationSignaturePattern = regexp.MustCompile("^0x[0-9a-fA-F]{130}$")
+
+// UnmarshalJSON decodes a NewApplication strictly: every field must be present and valid.
+func (v *NewApplication) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "NewApplication", newApplicationKeys); err != nil {
+		return err
+	}
+	type plain NewApplication
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *NewApplication) Validate() error {
+	return firstError(
+		checkPattern("NewApplication.display_name", v.DisplayName, newApplicationDisplayNamePattern),
+		checkList("NewApplication.servers", v.Servers),
+		checkPattern("NewApplication.signature", v.Signature, newApplicationSignaturePattern),
+	)
+}
+
 // NewServer is a server to add, with the deployments assigned to it.
 type NewServer struct {
 	// Names the server.
@@ -956,6 +1439,36 @@ func (v *RedemptionReport) UnmarshalJSON(data []byte) error {
 func (v *RedemptionReport) Validate() error {
 	return firstError(
 		checkList("RedemptionReport.redemptions", v.Redemptions),
+	)
+}
+
+// Rejection is the operator turns an application down, saying why; the
+// applicant reads the reason and may apply again.
+type Rejection struct {
+	// Why, in words the applicant can act on.
+	Reason string `json:"reason"`
+}
+
+var rejectionKeys = []string{"reason"}
+
+var rejectionReasonPattern = regexp.MustCompile("^[\\s\\S]{1,500}$")
+
+// UnmarshalJSON decodes a Rejection strictly: every field must be present and valid.
+func (v *Rejection) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Rejection", rejectionKeys); err != nil {
+		return err
+	}
+	type plain Rejection
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Rejection) Validate() error {
+	return firstError(
+		checkPattern("Rejection.reason", v.Reason, rejectionReasonPattern),
 	)
 }
 
@@ -1311,35 +1824,6 @@ func (v *ServerCredential) Validate() error {
 	return firstError(
 		checkNested("ServerCredential.server", &v.Server),
 		checkPattern("ServerCredential.credential", v.Credential, serverCredentialCredentialPattern),
-	)
-}
-
-// ServerDeployments is the deployments assigned to a server, replacing those
-// it had.
-type ServerDeployments struct {
-	Deployments []string `json:"deployments"`
-}
-
-var serverDeploymentsKeys = []string{"deployments"}
-
-var serverDeploymentsDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
-
-// UnmarshalJSON decodes a ServerDeployments strictly: every field must be present and valid.
-func (v *ServerDeployments) UnmarshalJSON(data []byte) error {
-	if err := requireKeys(data, "ServerDeployments", serverDeploymentsKeys); err != nil {
-		return err
-	}
-	type plain ServerDeployments
-	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
-		return err
-	}
-	return v.Validate()
-}
-
-// Validate reports the first way v breaks its schema.
-func (v *ServerDeployments) Validate() error {
-	return firstError(
-		checkStrings("ServerDeployments.deployments", v.Deployments, serverDeploymentsDeploymentsPattern),
 	)
 }
 

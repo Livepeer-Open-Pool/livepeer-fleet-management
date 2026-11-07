@@ -1,0 +1,10 @@
+{
+  "title": "DeclaredGpu",
+  "description": "Some number of one GPU model in a server, as its owner declares it.",
+  "type": "object",
+  "required": ["model", "count"],
+  "properties": {
+    "model": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,40}$", "description": "The model, as the owner names it, such as NVIDIA RTX 4090." },
+    "count": { "type": "integer", "minimum": 1, "maximum": 16, "description": "How many of this model the server has." }
+  }
+}

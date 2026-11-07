@@ -59,6 +59,18 @@ var decoders = map[string]func([]byte) (any, error){
 	"terms":                 decode[Terms],
 	"terms-in-force":        decode[TermsInForce],
 	"new-terms":             decode[NewTerms],
+	"declared-gpu":          decode[DeclaredGpu],
+	"declared-server":       decode[DeclaredServer],
+	"application-draft":     decode[ApplicationDraft],
+	"application-message":   decode[ApplicationMessage],
+	"new-application":       decode[NewApplication],
+	"signed-terms":          decode[SignedTerms],
+	"application":           decode[Application],
+	"application-list":      decode[ApplicationList],
+	"rejection":             decode[Rejection],
+	"approval":              decode[Approval],
+	"member-server":         decode[MemberServer],
+	"member":                decode[Member],
 }
 
 func decode[T any](data []byte) (any, error) {
