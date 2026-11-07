@@ -14,10 +14,12 @@ import (
 
 // Config is fleet control's settings.
 type Config struct {
-	Listen         string `json:"listen"`         // where the Control API is served
-	Database       string `json:"database"`       // the SQLite file, an absolute path
-	APITokenFile   string `json:"api_token_file"` // holds the operator's API token
-	APITokenSHA256 string `json:"-"`              // the token is kept only as its SHA-256
+	Listen           string `json:"listen"`           // where the Control API is served
+	Database         string `json:"database"`         // the SQLite file, an absolute path
+	APITokenFile     string `json:"api_token_file"`   // holds the operator's API token
+	APITokenSHA256   string `json:"-"`                // the token is kept only as its SHA-256
+	RelayTokenFile   string `json:"relay_token_file"` // holds the token relays present
+	RelayTokenSHA256 string `json:"-"`
 }
 
 // Parse reads fleet control's JSON config, and the operator's API token from
@@ -35,15 +37,26 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	case !filepath.IsAbs(cfg.Database):
 		return Config{}, fmt.Errorf("fleet control config: database %q must be an absolute path", cfg.Database)
 	}
-	token, err := read(cfg.APITokenFile)
+	var err error
+	if cfg.APITokenSHA256, err = hashedToken(read, "api_token_file", cfg.APITokenFile); err != nil {
+		return Config{}, err
+	}
+	if cfg.RelayTokenSHA256, err = hashedToken(read, "relay_token_file", cfg.RelayTokenFile); err != nil {
+		return Config{}, err
+	}
+	return cfg, nil
+}
+
+// hashedToken reads a token from its file and keeps only its SHA-256.
+func hashedToken(read func(string) ([]byte, error), field, path string) (string, error) {
+	token, err := read(path)
 	if err != nil {
-		return Config{}, fmt.Errorf("fleet control config: read api_token_file %s: %w", cfg.APITokenFile, err)
+		return "", fmt.Errorf("fleet control config: read %s %s: %w", field, path, err)
 	}
 	trimmed := strings.TrimSpace(string(token))
 	if trimmed == "" {
-		return Config{}, fmt.Errorf("fleet control config: the token file %s is empty", cfg.APITokenFile)
+		return "", fmt.Errorf("fleet control config: the token file %s is empty", path)
 	}
 	sum := sha256.Sum256([]byte(trimmed))
-	cfg.APITokenSHA256 = hex.EncodeToString(sum[:])
-	return cfg, nil
+	return hex.EncodeToString(sum[:]), nil
 }

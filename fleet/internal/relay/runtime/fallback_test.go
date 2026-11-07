@@ -46,7 +46,7 @@ func relayWithFallback(t *testing.T, nodeTLS string) string {
 	t.Helper()
 	deployments := []types.Deployment{{ID: "gpu", Capability: "llm", Mode: types.Persistent, Capacity: 1, PriceUSD: "1", PriceUnit: types.PerHour}}
 	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"gpu"}}}
-	tunnels := runtime.Tunnels{Servers: servers, Fleet: service.NewFleet(deployments, servers), NodeTLS: nodeTLS,
+	tunnels := runtime.Tunnels{Fleet: service.NewFleet(deployments, servers), NodeTLS: nodeTLS,
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 	srv := httptest.NewServer(tunnels.Handler())
 	t.Cleanup(srv.Close)

@@ -8,11 +8,15 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/config"
 )
 
-const valid = `{"listen": ":8080", "database": "/var/lib/fleet-control/fleet.db", "api_token_file": "/run/secrets/api_token"}`
+const valid = `{"listen": ":8080", "database": "/var/lib/fleet-control/fleet.db", "api_token_file": "/run/secrets/api_token",
+  "relay_token_file": "/run/secrets/relay_token"}`
 
 func read(path string) ([]byte, error) {
-	if path == "/run/secrets/api_token" {
+	switch path {
+	case "/run/secrets/api_token":
 		return []byte("operator-token\n"), nil
+	case "/run/secrets/relay_token":
+		return []byte("relay-token\n"), nil
 	}
 	return nil, errors.New("no such file")
 }
@@ -22,7 +26,8 @@ func TestParsesAValidConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Listen != ":8080" || cfg.Database != "/var/lib/fleet-control/fleet.db" || len(cfg.APITokenSHA256) != 64 {
+	if cfg.Listen != ":8080" || cfg.Database != "/var/lib/fleet-control/fleet.db" || len(cfg.APITokenSHA256) != 64 ||
+		len(cfg.RelayTokenSHA256) != 64 || cfg.RelayTokenSHA256 == cfg.APITokenSHA256 {
 		t.Fatalf("got %+v", cfg)
 	}
 	if strings.Contains(cfg.APITokenSHA256, "operator-token") {
@@ -35,6 +40,7 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		{"no listen", `":8080"`, `""`, "listen"},
 		{"relative database", `"/var/lib/fleet-control/fleet.db"`, `"fleet.db"`, "database"},
 		{"unreadable token", `"/run/secrets/api_token"`, `"/nope"`, "/nope"},
+		{"unreadable relay token", `"/run/secrets/relay_token"`, `"/nada"`, "/nada"},
 		{"unknown field", `"listen"`, `"port": 1, "listen"`, "port"},
 	}
 	for _, c := range cases {

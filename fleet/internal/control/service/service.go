@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"sync"
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
@@ -18,10 +19,51 @@ import (
 type Control struct {
 	Now   func() time.Time
 	store *store.Store
+
+	mu      sync.Mutex
+	changed chan struct{} // closed, and replaced, at every change
 }
 
 // New returns the service over s.
-func New(s *store.Store) *Control { return &Control{Now: time.Now, store: s} }
+func New(s *store.Store) *Control {
+	return &Control{Now: time.Now, store: s, changed: make(chan struct{})}
+}
+
+// notify wakes everyone waiting for a change, after a write succeeded.
+func (c *Control) notify(err error) error {
+	if err == nil {
+		c.mu.Lock()
+		close(c.changed)
+		c.changed = make(chan struct{})
+		c.mu.Unlock()
+	}
+	return err
+}
+
+// Wait returns once fleet control's state is past revision after, with the
+// current revision; or, when ctx ends first, with the current revision and
+// ctx's error.
+func (c *Control) Wait(ctx context.Context, after int64) (int64, error) {
+	for {
+		c.mu.Lock()
+		changed := c.changed
+		c.mu.Unlock()
+		rev, err := c.store.Revision(ctx)
+		if err != nil || rev > after {
+			return rev, err
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+			return rev, ctx.Err()
+		}
+	}
+}
+
+// RelayView is what relays serve, as of one revision.
+func (c *Control) RelayView(ctx context.Context) (types.RelayView, error) {
+	return c.store.RelayView(ctx)
+}
 
 // newCredential makes a credential and its SHA-256, the only form kept.
 func newCredential() (credential, sha string, err error) {
@@ -41,7 +83,7 @@ func (c *Control) AddServer(ctx context.Context, id string, deployments []string
 	if err != nil {
 		return types.Server{}, "", err
 	}
-	if err := c.store.AddServer(ctx, id, deployments, sha, c.Now()); err != nil {
+	if err := c.notify(c.store.AddServer(ctx, id, deployments, sha, c.Now())); err != nil {
 		return types.Server{}, "", err
 	}
 	server, err := c.store.Server(ctx, id)
@@ -55,7 +97,7 @@ func (c *Control) ReplaceCredential(ctx context.Context, id string) (types.Serve
 	if err != nil {
 		return types.Server{}, "", err
 	}
-	if err := c.store.ReplaceCredential(ctx, id, sha); err != nil {
+	if err := c.notify(c.store.ReplaceCredential(ctx, id, sha)); err != nil {
 		return types.Server{}, "", err
 	}
 	server, err := c.store.Server(ctx, id)
@@ -65,7 +107,7 @@ func (c *Control) ReplaceCredential(ctx context.Context, id string) (types.Serve
 // The rest passes to the store, so the runtime depends on the service alone.
 
 func (c *Control) PutDeployment(ctx context.Context, d types.Deployment) error {
-	return c.store.PutDeployment(ctx, d)
+	return c.notify(c.store.PutDeployment(ctx, d))
 }
 func (c *Control) Deployment(ctx context.Context, id string) (types.Deployment, error) {
 	return c.store.Deployment(ctx, id)
@@ -74,18 +116,18 @@ func (c *Control) Deployments(ctx context.Context) ([]types.Deployment, error) {
 	return c.store.Deployments(ctx)
 }
 func (c *Control) DeleteDeployment(ctx context.Context, id string) error {
-	return c.store.DeleteDeployment(ctx, id)
+	return c.notify(c.store.DeleteDeployment(ctx, id))
 }
 func (c *Control) Server(ctx context.Context, id string) (types.Server, error) {
 	return c.store.Server(ctx, id)
 }
 func (c *Control) Servers(ctx context.Context) ([]types.Server, error) { return c.store.Servers(ctx) }
 func (c *Control) AssignDeployments(ctx context.Context, id string, deployments []string) (types.Server, error) {
-	if err := c.store.AssignDeployments(ctx, id, deployments); err != nil {
+	if err := c.notify(c.store.AssignDeployments(ctx, id, deployments)); err != nil {
 		return types.Server{}, err
 	}
 	return c.store.Server(ctx, id)
 }
 func (c *Control) RemoveServer(ctx context.Context, id string) error {
-	return c.store.RemoveServer(ctx, id)
+	return c.notify(c.store.RemoveServer(ctx, id))
 }

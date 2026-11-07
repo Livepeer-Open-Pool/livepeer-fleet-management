@@ -59,3 +59,38 @@ func TestANewCredentialEndsTheOldOne(t *testing.T) {
 		t.Fatalf("want ErrNotFound, got %v", err)
 	}
 }
+
+func TestWaitingAnswersAtOnceWhenTheStateIsAlreadyPast(t *testing.T) {
+	c, _ := control(t)
+	_, _, _ = c.AddServer(context.Background(), "gpu-1", []string{})
+	rev, err := c.Wait(context.Background(), 0)
+	if err != nil || rev < 1 {
+		t.Fatalf("got %d, %v", rev, err)
+	}
+}
+
+func TestWaitingEndsWithTheNextChange(t *testing.T) {
+	c, _ := control(t)
+	now, _ := c.Wait(context.Background(), -1) // the current revision
+	go func() {
+		time.Sleep(50 * time.Millisecond)
+		_, _, _ = c.AddServer(context.Background(), "gpu-1", []string{})
+	}()
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	rev, err := c.Wait(ctx, now)
+	if err != nil || rev <= now {
+		t.Fatalf("want a revision past %d, got %d, %v", now, rev, err)
+	}
+}
+
+func TestWaitingGivesUpWithItsContext(t *testing.T) {
+	c, _ := control(t)
+	now, _ := c.Wait(context.Background(), -1) // the current revision
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	rev, err := c.Wait(ctx, now)
+	if !errors.Is(err, context.DeadlineExceeded) || rev != now {
+		t.Fatalf("want the same revision and the context's error, got %d, %v", rev, err)
+	}
+}

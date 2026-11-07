@@ -63,9 +63,22 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	fleet := service.NewFleet(cfg.Deployments, cfg.Servers)
+	// What the relay serves comes from fleet control. Until it answers, the
+	// relay serves the catalog it kept from last time, if any.
+	control, err := relaystore.NewControl(cfg.ControlURL, cfg.ControlToken, &http.Client{})
+	if err != nil {
+		return err
+	}
+	cache := relaystore.NewCatalogCache(cfg.StateDir)
+	fleet := service.NewFleet(nil, nil)
+	if cat, ok, err := cache.Load(); err != nil {
+		log.Warn("could not read the kept catalog; waiting for fleet control", "event", "catalog_unreadable", "error", err)
+	} else if ok {
+		fleet.Update(cat)
+		log.Info("serving the kept catalog until fleet control answers", "event", "catalog_kept", "revision", cat.Revision)
+	}
 	fleet.OnDrop = service.Stopper(node, cfg.RelayID, log)
-	handler := runtime.Handler(cfg.Deployments, fleet, log)
+	handler := runtime.Handler(fleet, log)
 
 	// Listen before registering: the node may send work as soon as it accepts
 	// the first heartbeat, and servers should be connected by then.
@@ -76,16 +89,13 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	log.Info("listening", "event", "start", "listen", cfg.Listen, "deployments", len(cfg.Deployments))
-	servers := []*http.Server{runner}
-	if len(cfg.Servers) > 0 {
-		tunnels, err := serve(cfg.TunnelListen, tunnelsFor(cfg, fleet, log).Handler(), failed, cancel)
-		if err != nil {
-			return err
-		}
-		servers = append(servers, tunnels)
-		log.Info("accepting tunnels", "event", "tunnels_start", "transport", "websocket", "listen", cfg.TunnelListen, "servers", len(cfg.Servers))
+	log.Info("listening", "event", "start", "listen", cfg.Listen, "control_url", cfg.ControlURL)
+	tunnels, err := serve(cfg.TunnelListen, tunnelsFor(cfg, fleet, log).Handler(), failed, cancel)
+	if err != nil {
+		return err
 	}
+	servers := []*http.Server{runner, tunnels}
+	log.Info("accepting tunnels", "event", "tunnels_start", "transport", "websocket", "listen", cfg.TunnelListen)
 	if cfg.QUICListen != "" {
 		quicTunnels, err := tunnel.ListenQUIC(cfg.QUICListen, &tls.Config{Certificates: []tls.Certificate{*cfg.TLS}}, tunnel.Options{})
 		if err != nil {
@@ -96,10 +106,12 @@ func run(ctx context.Context, path string) error {
 		log.Info("accepting tunnels", "event", "tunnels_start", "transport", "quic", "listen", cfg.QUICListen)
 	}
 
+	go func() { _ = (&service.Sync{Control: control, Cache: cache, Fleet: fleet, Log: log}).Run(runCtx) }()
+
 	sessions := service.NewSessions(fleet, cfg.RelayID, log)
-	sessions.OnEvent = runtime.SessionEvents(cfg.Deployments, fleet, log)
+	sessions.OnEvent = runtime.SessionEvents(fleet, log)
 	registrar := service.NewRegistrar(cfg, node, fleet, sessions, relaystore.NewCredential(cfg.StateDir), log)
-	_ = registrar.Run(runCtx) // unregisters before returning
+	_ = registrar.Run(runCtx) // waits for a catalog; unregisters before returning
 
 	// Unregistered, the node sends nothing new; let what is running finish.
 	drain, done := context.WithTimeout(context.Background(), drainTimeout)
@@ -134,5 +146,5 @@ func serve(addr string, handler http.Handler, failed chan<- error, cancel contex
 }
 
 func tunnelsFor(cfg config.Config, fleet *service.Fleet, log *slog.Logger) runtime.Tunnels {
-	return runtime.Tunnels{Servers: cfg.Servers, Fleet: fleet, NodeTLS: cfg.NodeTLSAddress, Log: log}
+	return runtime.Tunnels{Fleet: fleet, NodeTLS: cfg.NodeTLSAddress, Log: log}
 }

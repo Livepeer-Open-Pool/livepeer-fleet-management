@@ -17,6 +17,7 @@ case "${1:-}" in
       node-metrics "$(local_url "$LFM_NODE_METRICS_PORT")/metrics" \
       fakeapp "$(local_url "$LFM_FAKEAPP_PORT")" \
       relay "$(local_url "$LFM_RELAY_PORT")" \
+      fleet-control "$(local_url "$LFM_CONTROL_PORT")" \
       metrics "$(local_url "$LFM_METRICS_PORT")" \
       logs "$(local_url "$LFM_LOGS_PORT")" \
       traces "$(local_url "$LFM_TRACES_PORT")" \

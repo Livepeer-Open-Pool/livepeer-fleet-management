@@ -1,0 +1,11 @@
+{
+  "title": "RelayServer",
+  "description": "A server as a relay knows it: by its credential's SHA-256, and what it serves.",
+  "type": "object",
+  "required": ["id", "credential_sha256", "deployments"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "credential_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "What the server's agent presents, hashed; the relay never sees the credential stored." },
+    "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" } }
+  }
+}

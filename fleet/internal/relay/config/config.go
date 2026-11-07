@@ -19,24 +19,25 @@ import (
 
 // Config is a relay's settings.
 type Config struct {
-	RelayID         string             `json:"relay_id"`
-	Listen          string             `json:"listen"`        // where the node reaches the runner endpoint
-	TunnelListen    string             `json:"tunnel_listen"` // where servers' agents dial in; required with servers
-	QUICListen      string             `json:"quic_listen"`   // the UDP address for tunnels over QUIC; optional
-	TLSCertFile     string             `json:"tls_cert_file"` // the relay's certificate, required with quic_listen
-	TLSKeyFile      string             `json:"tls_key_file"`  // its private key, a secret
-	TLS             *tls.Certificate   `json:"-"`             // read from the two files
-	PublicURL       string             `json:"public_url"`    // where the node reaches this relay
-	NodeURL         string             `json:"node_url"`
-	NodeCAFile      string             `json:"node_ca_file"` // certificates to trust the node's public address by; the system's when empty
-	NodeCAs         *x509.CertPool     `json:"-"`
-	NodeTLSAddress  string             `json:"node_tls_address"`           // the node's TLS proxy, host:port: the one place servers' fallback connections go
-	SecretFile      string             `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
-	StateDir        string             `json:"state_dir"`                  // what the relay keeps across restarts
-	Version         string             `json:"version"`
-	Deployments     []types.Deployment `json:"deployments"`
-	Servers         []types.Server     `json:"servers"`
-	BootstrapSecret string             `json:"-"` // read from SecretFile; never in the config itself
+	RelayID          string           `json:"relay_id"`
+	Listen           string           `json:"listen"`        // where the node reaches the runner endpoint
+	TunnelListen     string           `json:"tunnel_listen"` // where servers' agents dial in
+	QUICListen       string           `json:"quic_listen"`   // the UDP address for tunnels over QUIC; optional
+	TLSCertFile      string           `json:"tls_cert_file"` // the relay's certificate, required with quic_listen
+	TLSKeyFile       string           `json:"tls_key_file"`  // its private key, a secret
+	TLS              *tls.Certificate `json:"-"`             // read from the two files
+	PublicURL        string           `json:"public_url"`    // where the node reaches this relay
+	NodeURL          string           `json:"node_url"`
+	NodeCAFile       string           `json:"node_ca_file"` // certificates to trust the node's public address by; the system's when empty
+	NodeCAs          *x509.CertPool   `json:"-"`
+	NodeTLSAddress   string           `json:"node_tls_address"`           // the node's TLS proxy, host:port: the one place servers' fallback connections go
+	SecretFile       string           `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
+	StateDir         string           `json:"state_dir"`                  // what the relay keeps across restarts
+	Version          string           `json:"version"`
+	ControlURL       string           `json:"control_url"`        // fleet control, which says what the relay serves
+	ControlTokenFile string           `json:"control_token_file"` // holds the relays' token for fleet control
+	ControlToken     string           `json:"-"`                  // read from ControlTokenFile
+	BootstrapSecret  string           `json:"-"`                  // read from SecretFile; never in the config itself
 }
 
 var relayID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -60,6 +61,16 @@ func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) 
 	}
 	if cfg.BootstrapSecret = strings.TrimSpace(string(secret)); cfg.BootstrapSecret == "" {
 		return Config{}, fmt.Errorf("relay config: the secret file %s is empty", cfg.SecretFile)
+	}
+	if cfg.ControlTokenFile == "" {
+		return Config{}, errors.New("relay config: control_token_file is empty; name the file holding the relays' token for fleet control")
+	}
+	token, err := read(cfg.ControlTokenFile)
+	if err != nil {
+		return Config{}, fmt.Errorf("relay config: read control_token_file %s: %w", cfg.ControlTokenFile, err)
+	}
+	if cfg.ControlToken = strings.TrimSpace(string(token)); cfg.ControlToken == "" {
+		return Config{}, fmt.Errorf("relay config: the token file %s is empty", cfg.ControlTokenFile)
 	}
 	if cfg.NodeCAFile != "" {
 		pem, err := read(cfg.NodeCAFile)
@@ -99,45 +110,10 @@ func (c Config) validate() error {
 		return fmt.Errorf("node_tls_address %q must be the node's TLS proxy as host:port", c.NodeTLSAddress)
 	case !filepath.IsAbs(c.StateDir):
 		return fmt.Errorf("state_dir %q must be an absolute path to a directory only the relay can write", c.StateDir)
-	case len(c.Deployments) == 0:
-		return errors.New("give at least one deployment")
-	}
-	served := map[string]bool{} // deployment id → whether something serves it
-	for _, d := range c.Deployments {
-		if err := d.Validate(); err != nil {
-			return err
-		}
-		if _, dup := served[d.ID]; dup {
-			return fmt.Errorf("deployment id %s is used twice", d.ID)
-		}
-		served[d.ID] = false
-	}
-	if len(c.Servers) > 0 && c.TunnelListen == "" {
+	case c.TunnelListen == "":
 		return errors.New("tunnel_listen is empty; servers need an address to dial, such as :7443")
-	}
-	ids, hashes := map[string]bool{}, map[string]bool{}
-	for _, s := range c.Servers {
-		if err := s.Validate(); err != nil {
-			return err
-		}
-		if ids[s.ID] {
-			return fmt.Errorf("server id %s is used twice", s.ID)
-		}
-		if hashes[s.CredentialSHA256] {
-			return fmt.Errorf("server %s shares its credential with another server; give each server its own", s.ID)
-		}
-		ids[s.ID], hashes[s.CredentialSHA256] = true, true
-		for _, d := range s.Deployments {
-			if _, ok := served[d]; !ok {
-				return fmt.Errorf("server %s serves deployment %s, which this relay does not have", s.ID, d)
-			}
-			served[d] = true
-		}
-	}
-	for _, d := range c.Deployments {
-		if !served[d.ID] {
-			return fmt.Errorf("no server serves deployment %s; list it in a server's deployments", d.ID)
-		}
+	case !types.AbsoluteHTTP(c.ControlURL):
+		return fmt.Errorf("control_url %q must be fleet control's absolute http or https URL", c.ControlURL)
 	}
 	return nil
 }

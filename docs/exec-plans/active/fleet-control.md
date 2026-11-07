@@ -63,9 +63,27 @@ revoking a credential disconnects the server at once.
 - **2026-11-06. A new server starts out of rotation**; tests put it in
   (`lfm-6sx.4`).
 
+- **2026-11-06. Relays follow fleet control with a long poll** (`lfm-6sx.2`):
+  `GET /v1/relay/config?after=<revision>` answers as soon as the state is past
+  the relay's revision, or after 30 s with the same one, so a revoked
+  credential reaches every relay at once without a broker. Relays present one
+  shared relay token, kept by fleet control as its SHA-256.
+- **2026-11-06. A relay keeps its last catalog in its state directory** and
+  serves it, after a restart, until fleet control answers.
+- **2026-11-06. A tunnel is joined with the credential it opened with.** When
+  a catalog drops that server or changes its credential, the relay closes the
+  tunnel and drops its sessions at once: the fork's known defect, fixed.
+- **2026-11-06. The local stack seeds fleet control through its own API**
+  (`tools/devseed`), as an operator would, and writes each server's credential
+  for its agent. `make up` and the contract test start everything but the
+  agents, seed, then start the agents.
+
 ## Surprises
 
-None yet.
+- **2026-11-06.** The relay had refused a server with no deployments; fleet
+  control adds servers before assigning them, so that rule went.
+- **2026-11-06.** The generator wrote `CredentialSha256`; it now knows the
+  `SHA256` initialism.
 
 ## Outcome
 

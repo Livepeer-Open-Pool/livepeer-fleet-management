@@ -1,0 +1,146 @@
+// Package devseed puts the local stack's fixture into fleet control, through
+// the Control API, as an operator would: the deployments the fake apps serve,
+// and the servers gpu-1 (which reaches the node directly) and gpu-2 (which
+// reaches it only through its tunnel). Each server's credential is written
+// to the state folder, where its agent's container reads it. Seeding again
+// changes nothing, and issues a credential only for a server whose file is
+// gone.
+package devseed
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+)
+
+// image stands in for the apps' images until servers run what fleet control
+// assigns them (lfm-6sx.3): the local stack's agents still start no
+// containers.
+const image = "ghcr.io/livepeer-open-pool/fakeapp@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+
+// deployments are the stack's deployments, as the Control API takes them.
+var deployments = []map[string]any{
+	{"id": "echo", "capability": "echo", "image": image, "port": 9000, "mode": "single-shot", "capacity": 4,
+		"price_usd": "0.001", "price_unit": "request", "events_path": ""},
+	{"id": "live", "capability": "live-echo", "image": image, "port": 9000, "mode": "persistent", "capacity": 2,
+		"price_usd": "0.60", "price_unit": "hour", "events_path": "/v1/live/events"},
+	{"id": "live-far", "capability": "live-echo", "image": image, "port": 9000, "mode": "persistent", "capacity": 2,
+		"price_usd": "0.60", "price_unit": "hour", "events_path": ""},
+}
+
+// servers are the stack's servers and what each serves.
+var servers = []struct {
+	id          string
+	deployments []string
+}{
+	{"gpu-1", []string{"echo", "live"}},
+	{"gpu-2", []string{"live-far"}},
+}
+
+// CredentialFile is where a server's credential is written in the state
+// folder.
+func CredentialFile(stateDir, server string) string {
+	return filepath.Join(stateDir, server+".credential")
+}
+
+// Seed puts the fixture into fleet control at controlURL, as the operator
+// whose API token is given.
+func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir string) error {
+	api := api{client: client, base: strings.TrimRight(controlURL, "/"), token: token}
+	for _, d := range deployments {
+		if _, err := api.call(ctx, http.MethodPut, "/v1/deployments/"+d["id"].(string), d, http.StatusOK); err != nil {
+			return err
+		}
+	}
+	for _, s := range servers {
+		status, err := api.call(ctx, http.MethodGet, "/v1/servers/"+s.id, nil, http.StatusOK, http.StatusNotFound)
+		if err != nil {
+			return err
+		}
+		var answer []byte
+		switch {
+		case status == http.StatusNotFound:
+			if answer, err = api.body(ctx, http.MethodPost, "/v1/servers", map[string]any{"id": s.id, "deployments": s.deployments}, http.StatusCreated); err != nil {
+				return err
+			}
+		default:
+			if _, err := api.call(ctx, http.MethodPut, "/v1/servers/"+s.id+"/deployments", map[string]any{"deployments": s.deployments}, http.StatusOK); err != nil {
+				return err
+			}
+			if held, _ := os.ReadFile(CredentialFile(stateDir, s.id)); strings.TrimSpace(string(held)) != "" {
+				continue
+			}
+			if answer, err = api.body(ctx, http.MethodPost, "/v1/servers/"+s.id+"/credential", nil, http.StatusOK); err != nil {
+				return err
+			}
+		}
+		if err := writeCredential(stateDir, s.id, answer); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// writeCredential keeps the credential from a ServerCredential answer. The
+// file is readable, since Compose mounts it into the agent's container with
+// its own mode; the state folder keeps it private on the host.
+func writeCredential(stateDir, server string, answer []byte) error {
+	var issued struct {
+		Credential string `json:"credential"`
+	}
+	if err := json.Unmarshal(answer, &issued); err != nil || issued.Credential == "" {
+		return fmt.Errorf("devseed: fleet control issued %s no credential: %s", server, answer)
+	}
+	return os.WriteFile(CredentialFile(stateDir, server), []byte(issued.Credential+"\n"), 0o644)
+}
+
+type api struct {
+	client *http.Client
+	base   string
+	token  string
+}
+
+func (a api) call(ctx context.Context, method, path string, body any, want ...int) (int, error) {
+	status, _, err := a.do(ctx, method, path, body, want...)
+	return status, err
+}
+
+func (a api) body(ctx context.Context, method, path string, body any, want ...int) ([]byte, error) {
+	_, answer, err := a.do(ctx, method, path, body, want...)
+	return answer, err
+}
+
+func (a api) do(ctx context.Context, method, path string, body any, want ...int) (int, []byte, error) {
+	var payload io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return 0, nil, err
+		}
+		payload = bytes.NewReader(data)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, a.base+path, payload)
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+a.token)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := a.client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	for _, w := range want {
+		if resp.StatusCode == w {
+			return resp.StatusCode, answer, nil
+		}
+	}
+	return resp.StatusCode, answer, fmt.Errorf("devseed: %s %s answered %d: %s", method, path, resp.StatusCode, answer)
+}

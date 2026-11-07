@@ -1,0 +1,11 @@
+{
+  "title": "RelayConfig",
+  "description": "What a relay serves: the operator's deployments and the servers allowed to serve them, as of a revision of fleet control's state.",
+  "type": "object",
+  "required": ["revision", "deployments", "servers"],
+  "properties": {
+    "revision": { "type": "integer", "minimum": 0, "description": "Raised by every change; ask after it to wait for the next." },
+    "deployments": { "type": "array", "items": { "$ref": "relay-deployment.schema.json" } },
+    "servers": { "type": "array", "items": { "$ref": "relay-server.schema.json" } }
+  }
+}

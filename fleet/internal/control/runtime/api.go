@@ -3,6 +3,7 @@
 package runtime
 
 import (
+	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
@@ -12,7 +13,9 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
@@ -28,10 +31,19 @@ func HashToken(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Handler serves the Control API. Every route but /healthz needs the
-// operator's token as a bearer token.
-func Handler(c *service.Control, tokenSHA256 string, log *slog.Logger) http.Handler {
-	a := &api{c: c, log: log}
+// API is the Control API's settings.
+type API struct {
+	Control        *service.Control
+	OperatorSHA256 string        // the operator's API token, hashed
+	RelaySHA256    string        // the relays' token, hashed
+	RelayWait      time.Duration // how long a relay's request waits for a change
+	Log            *slog.Logger
+}
+
+// Handler serves the Control API. Every route but /healthz needs a bearer
+// token: the relays' for /v1/relay/, the operator's for the rest.
+func (x API) Handler() http.Handler {
+	a := &api{c: x.Control, log: x.Log, relayWait: x.RelayWait}
 	v1 := http.NewServeMux()
 	v1.HandleFunc("GET /v1/deployments", a.listDeployments)
 	v1.HandleFunc("GET /v1/deployments/{id}", a.getDeployment)
@@ -44,18 +56,22 @@ func Handler(c *service.Control, tokenSHA256 string, log *slog.Logger) http.Hand
 	v1.HandleFunc("PUT /v1/servers/{id}/deployments", a.assignDeployments)
 	v1.HandleFunc("POST /v1/servers/{id}/credential", a.replaceCredential)
 
+	relays := http.NewServeMux()
+	relays.HandleFunc("GET /v1/relay/config", a.relayConfig)
+
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
-	mux.Handle("/v1/", operatorOnly(tokenSHA256, v1))
+	mux.Handle("/v1/relay/", only(x.RelaySHA256, "the relays' token", relays))
+	mux.Handle("/v1/", only(x.OperatorSHA256, "the operator's API token", v1))
 	return mux
 }
 
-// operatorOnly lets through requests that carry the operator's token.
-func operatorOnly(tokenSHA256 string, next http.Handler) http.Handler {
+// only lets through requests whose bearer token has this SHA-256.
+func only(tokenSHA256, whose string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok || subtle.ConstantTimeCompare([]byte(HashToken(token)), []byte(tokenSHA256)) != 1 {
-			fail(w, http.StatusUnauthorized, "this needs the operator's API token, as a bearer token")
+			fail(w, http.StatusUnauthorized, "this needs "+whose+", as a bearer token")
 			return
 		}
 		next.ServeHTTP(w, r)
@@ -63,8 +79,29 @@ func operatorOnly(tokenSHA256 string, next http.Handler) http.Handler {
 }
 
 type api struct {
-	c   *service.Control
-	log *slog.Logger
+	c         *service.Control
+	log       *slog.Logger
+	relayWait time.Duration
+}
+
+// relayConfig answers a relay with what it serves. Asked after a revision,
+// it first waits, at most relayWait, for fleet control's state to pass it.
+func (a *api) relayConfig(w http.ResponseWriter, r *http.Request) {
+	if raw := r.URL.Query().Get("after"); raw != "" {
+		after, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || after < 0 {
+			fail(w, http.StatusBadRequest, fmt.Sprintf("after %q must be a revision, a number from 0", raw))
+			return
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), a.relayWait)
+		_, _ = a.c.Wait(ctx, after) // with nothing new, answer with the same revision
+		cancel()
+	}
+	view, err := a.c.RelayView(r.Context())
+	if a.failed(w, err, "") {
+		return
+	}
+	reply(w, http.StatusOK, toRelayConfig(view))
 }
 
 func (a *api) listDeployments(w http.ResponseWriter, r *http.Request) {

@@ -11,7 +11,8 @@ agents, can run at once.
 | --- | --- | --- |
 | `node` | `livepeer/node`, pinned, off-chain, taking only dynamic registrations | the node port; metrics on the next one |
 | `nodeproxy` | TLS in front of the node (`tools/tlsproxy`), as `node-public:8443`: the node's public HTTPS address and its `RunnerServiceURL`, where runner callbacks, trickle and the o2r channel go | — |
-| `relay` | A relay (`fleet/cmd/fleet-relay`) offering deployment `echo` as app `relay-1-echo`, served by server `gpu-1`. Its runner credential survives restarts in the `relay-state` volume | the relay port; tunnels on 7443 inside the project, QUIC over UDP or a WebSocket over TCP |
+| `fleet-control` | Fleet control (`fleet/cmd/fleet-control`): the stack's deployments and servers, seeded through its Control API. Use it with the `LFM_API_TOKEN` in `dev/.state/env` | the control port |
+| `relay` | A relay (`fleet/cmd/fleet-relay`) serving what fleet control says: deployment `echo` as app `relay-1-echo`, served by server `gpu-1`, and the others below. Its runner credential survives restarts in the `relay-state` volume | the relay port; tunnels on 7443 inside the project, QUIC over UDP or a WebSocket over TCP |
 | `agent` | Server `gpu-1`'s fleet agent (`fleet/cmd/fleet-agent`): dials the relay, over QUIC when it can, and passes its requests to the fake app. It listens on no port | — |
 | `agent2`, `fakeapp2` | Server `gpu-2`, serving deployment `live-far`. Its network, `server2`, has no route to the node: there `node-public` is the agent, which carries the app's TLS connection through its tunnel, and the relay passes it to the node's TLS proxy | — |
 | `agent-tcp` | The same agent with a QUIC address that leads nowhere, so it falls back to TCP. Only the contract test starts it (profile `fallback`) | — |
@@ -55,14 +56,19 @@ Answers are JSON, for agents to parse.
 
 `tools/cmd/devenv` writes `dev/.state/env` the first time: the project name
 (`lfm-` and 8 hex digits from the worktree's path), a block of 10 free ports
-between 20000 and 24000, a fresh bootstrap secret, and a credential for the
-agent with its SHA-256, which is all the relay is given. Later runs reuse the
-file, because the stack itself holds those ports. Delete it to choose again.
-A file written before a service existed gains that service's port from its
-own block, and a credential it lacked. Beside the file it writes a
-self-signed certificate for `relay`, which the relay serves QUIC with and the
-agent trusts, and one for `node-public`, which the node's TLS proxy serves and
-the relay and the app trust. The relay and the agent read their secrets from Compose secret
+between 20000 and 24000, a fresh bootstrap secret, and fleet control's API
+token and relay token. Later runs reuse the file, because the stack itself
+holds those ports; delete it to choose again. A file written before a service
+existed gains that service's port from its own block, and any token it
+lacked. Beside the file it writes a self-signed certificate for `relay`, which
+the relay serves QUIC with and the agents trust, and one for `node-public`,
+which the node's TLS proxy serves and the relay and the apps trust.
+
+`make up` starts everything but the agents, then `tools/cmd/devseed` puts the
+stack's deployments and servers into fleet control through the Control API,
+as an operator would, and writes each server's credential to
+`dev/.state/<server>.credential`; then the agents start. Seeding again changes
+nothing. The relay and the agents read their secrets from Compose secret
 files, never from their environment.
 Every port listens on 127.0.0.1 only.
 

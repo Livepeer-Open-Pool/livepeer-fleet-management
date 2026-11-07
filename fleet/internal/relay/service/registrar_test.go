@@ -20,19 +20,22 @@ import (
 )
 
 func relayConfig() config.Config {
-	return config.Config{
-		RelayID: "relay-1", PublicURL: "http://relay:7000", Version: "fleet-relay/test", BootstrapSecret: "bootstrap",
-		Deployments: []types.Deployment{
+	return config.Config{RelayID: "relay-1", PublicURL: "http://relay:7000", Version: "fleet-relay/test", BootstrapSecret: "bootstrap"}
+}
+
+// echoAndLive is the catalog most tests serve: two deployments, and a server
+// serving both.
+func echoAndLive() ([]types.Deployment, []types.Server) {
+	return []types.Deployment{
 			{ID: "echo", Capability: "chat", Mode: types.SingleShot, Capacity: 2, PriceUSD: "0.002", PriceUnit: types.PerRequest, Metadata: `{"v":1}`},
 			{ID: "live", Capability: "video", Mode: types.Persistent, Capacity: 1, PriceUSD: "1.50", PriceUnit: types.PerHour},
 		},
-		Servers: []types.Server{{ID: "gpu-0", Deployments: []string{"echo", "live"}}},
-	}
+		[]types.Server{{ID: "gpu-0", Deployments: []string{"echo", "live"}}}
 }
 
 func TestTheSnapshotRegistersEveryDeploymentAtTheOperatorsPrice(t *testing.T) {
 	cfg := relayConfig()
-	f := service.NewFleet(cfg.Deployments, cfg.Servers)
+	f := service.NewFleet(echoAndLive())
 	f.Connect("gpu-0", link("tunnel"))
 	req := service.Snapshot(cfg, f)
 	if req.RunnerID != "relay-1" || req.Version != "fleet-relay/test" || len(req.Apps) != 2 {
@@ -209,20 +212,20 @@ func TestUnregisteringForgetsTheCredential(t *testing.T) {
 // sessions at a time, and reached through its tunnel.
 func served() (config.Config, *service.Fleet) {
 	cfg := relayConfig()
-	cfg.Deployments = append(cfg.Deployments, types.Deployment{ID: "gpu", Capability: "llm", Mode: types.SingleShot,
+	deployments, _ := echoAndLive()
+	deployments = append(deployments, types.Deployment{ID: "gpu", Capability: "llm", Mode: types.SingleShot,
 		Capacity: 2, PriceUSD: "0.01", PriceUnit: types.PerRequest})
-	cfg.Servers = []types.Server{{ID: "gpu-1", Deployments: []string{"gpu"}}}
-	return cfg, service.NewFleet(cfg.Deployments, cfg.Servers)
+	return cfg, service.NewFleet(deployments, []types.Server{{ID: "gpu-1", Deployments: []string{"gpu"}}})
 }
 
 func TestADeploymentWithNoServerConnectedIsRegisteredButUnavailable(t *testing.T) {
 	cfg, f := served()
-	app := service.Snapshot(cfg, f).Apps[2]
+	app := appOf(t, service.Snapshot(cfg, f), "relay-1-gpu")
 	if app.ID != "relay-1-gpu" || app.Status != "unavailable" || app.Capacity != 1 {
 		t.Fatalf("want relay-1-gpu unavailable at the node's least capacity, got %+v", app)
 	}
 	f.Connect("gpu-1", link("tunnel"))
-	app = service.Snapshot(cfg, f).Apps[2]
+	app = appOf(t, service.Snapshot(cfg, f), "relay-1-gpu")
 	if app.Status != "ready" || app.Capacity != 2 {
 		t.Fatalf("want ready with the server's 2 sessions, got %+v", app)
 	}
@@ -241,7 +244,7 @@ func TestAServerConnectingIsRegisteredBeforeTheInterval(t *testing.T) {
 	node.waitForHeartbeats(t, 1)
 	f.Connect("gpu-1", link("tunnel"))
 	got := node.waitForHeartbeats(t, 2)
-	if app := got[1].Apps[2]; app.Status != "ready" || app.Capacity != 2 {
+	if app := appOf(t, got[1], "relay-1-gpu"); app.Status != "ready" || app.Capacity != 2 {
 		t.Fatalf("the early heartbeat should carry the new capacity, got %+v", app)
 	}
 }
@@ -386,7 +389,7 @@ func registrar(node service.Node) *service.Registrar {
 
 func registrarWith(node service.Node, saved *memory, log *slog.Logger) *service.Registrar {
 	cfg := relayConfig()
-	f := service.NewFleet(cfg.Deployments, cfg.Servers)
+	f := service.NewFleet(echoAndLive())
 	return service.NewRegistrar(cfg, node, f, service.NewSessions(f, cfg.RelayID, quiet()), saved, log)
 }
 
@@ -441,4 +444,45 @@ func equal(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+// appOf finds an app in a snapshot by its id.
+func appOf(t *testing.T, req nodetypes.HeartbeatRequest, id string) nodetypes.App {
+	t.Helper()
+	for _, a := range req.Apps {
+		if a.ID == id {
+			return a
+		}
+	}
+	t.Fatalf("no app %s in %+v", id, req.Apps)
+	return nodetypes.App{}
+}
+
+func TestTheSnapshotFollowsTheCatalog(t *testing.T) {
+	cfg := relayConfig()
+	f := service.NewFleet(nil, nil)
+	f.Update(types.Catalog{Revision: 1, Deployments: []types.Deployment{{ID: "fresh", Capability: "chat", Mode: types.SingleShot,
+		Capacity: 1, PriceUSD: "0.01", PriceUnit: types.PerRequest}}})
+	req := service.Snapshot(cfg, f)
+	if len(req.Apps) != 1 || req.Apps[0].ID != "relay-1-fresh" || req.Apps[0].PriceInfo.Price != "0.01" {
+		t.Fatalf("the snapshot should hold the catalog's deployments, got %+v", req.Apps)
+	}
+}
+
+func TestTheRegistrarWaitsForItsFirstCatalog(t *testing.T) {
+	cfg := relayConfig()
+	f := service.NewFleet(nil, nil)
+	node := newFakeNode(answer{resp: registered("sec", "")})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_ = service.NewRegistrar(cfg, node, f, service.NewSessions(f, cfg.RelayID, quiet()), &memory{}, quiet()).Run(ctx)
+	}()
+	time.Sleep(100 * time.Millisecond)
+	if len(node.credentialsUsed()) != 0 {
+		t.Fatal("the relay registered before it knew what it serves")
+	}
+	deployments, _ := echoAndLive()
+	f.Update(types.Catalog{Revision: 1, Deployments: deployments})
+	node.waitForHeartbeats(t, 1)
 }
