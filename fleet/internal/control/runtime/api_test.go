@@ -18,6 +18,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
 
 // token is the operator's API token; relayToken is the relays'.
@@ -33,7 +34,10 @@ type api struct {
 	key ed25519.PrivateKey // fleet control's signing key
 }
 
-func controlAPI(t *testing.T) api {
+func controlAPI(t *testing.T) api { return controlAPIWith(t, types.AgentSetup{}) }
+
+// controlAPIWith is the Control API with this agent setup in its config.
+func controlAPIWith(t *testing.T, agent types.AgentSetup) api {
 	t.Helper()
 	s, err := store.Open(filepath.Join(t.TempDir(), "fleet.db"))
 	if err != nil {
@@ -44,7 +48,7 @@ func controlAPI(t *testing.T) api {
 	c := service.New(s)
 	c.Key = key
 	srv := httptest.NewServer(runtime.API{Control: c, OperatorSHA256: runtime.HashToken(token),
-		RelaySHA256: runtime.HashToken(relayToken), RelayWait: 200 * time.Millisecond,
+		RelaySHA256: runtime.HashToken(relayToken), RelayWait: 200 * time.Millisecond, Agent: agent,
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil))}.Handler())
 	t.Cleanup(srv.Close)
 	return api{t, srv.URL, key}

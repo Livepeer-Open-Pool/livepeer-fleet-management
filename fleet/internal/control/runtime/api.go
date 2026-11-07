@@ -41,13 +41,16 @@ type API struct {
 	RelaySHA256    string        // the relays' token, hashed
 	RelayWait      time.Duration // how long a relay's request waits for a change
 	ConsoleOrigins []string      // where the fleet console is served from, for CORS; none by default
-	Log            *slog.Logger
+	// Agent is how servers' owners start the fleet agent; each credential
+	// then comes with the command that does. None by default.
+	Agent types.AgentSetup
+	Log   *slog.Logger
 }
 
 // Handler serves the Control API. Every route but /healthz needs a bearer
 // token: the relays' for /v1/relay/, the operator's for the rest.
 func (x API) Handler() http.Handler {
-	a := &api{c: x.Control, log: x.Log, relayWait: x.RelayWait}
+	a := &api{c: x.Control, log: x.Log, relayWait: x.RelayWait, agent: x.Agent}
 	v1 := http.NewServeMux()
 	v1.HandleFunc("GET /v1/deployments", a.listDeployments)
 	v1.HandleFunc("GET /v1/deployments/{id}", a.getDeployment)
@@ -99,6 +102,14 @@ type api struct {
 	c         *service.Control
 	log       *slog.Logger
 	relayWait time.Duration
+	agent     types.AgentSetup
+}
+
+// credential is a server's new credential, with the command that starts
+// the fleet agent with it.
+func (a *api) credential(s types.Server, credential string) contracts.ServerCredential {
+	return contracts.ServerCredential{Server: toServer(s), Credential: credential,
+		AgentCommand: types.AgentCommand(a.agent, s.ID, credential, desired.EncodePublicKey(a.c.PublicKey()))}
 }
 
 // relayConfig answers a relay with what it serves. Asked after a revision,
@@ -217,7 +228,7 @@ func (a *api) addServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.log.Info("server added", "event", "server_added", "server_id", server.ID)
-	reply(w, http.StatusCreated, contracts.ServerCredential{Server: toServer(server), Credential: credential})
+	reply(w, http.StatusCreated, a.credential(server, credential))
 }
 
 func (a *api) getServer(w http.ResponseWriter, r *http.Request) {
@@ -254,7 +265,7 @@ func (a *api) replaceCredential(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a.log.Info("credential replaced", "event", "credential_replaced", "server_id", server.ID)
-	reply(w, http.StatusOK, contracts.ServerCredential{Server: toServer(server), Credential: credential})
+	reply(w, http.StatusOK, a.credential(server, credential))
 }
 
 func (a *api) holdInstance(w http.ResponseWriter, r *http.Request) {

@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -28,7 +29,26 @@ type Config struct {
 	// as https://console.example.com, which may call the operator's API from
 	// a browser. None by default.
 	ConsoleOrigins []string `json:"console_origins"`
+	// Agent is how servers' owners start the fleet agent, so each new
+	// credential comes with the command that does: the image, and the relay
+	// addresses it dials. None by default: credentials then come alone.
+	Agent Agent `json:"agent"`
 }
+
+// Agent is the image servers' owners run, and the relays it dials.
+type Agent struct {
+	Image     string `json:"image"`      // such as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0
+	RelayURL  string `json:"relay_url"`  // the relays' public tunnel endpoint, wss://
+	RelayQUIC string `json:"relay_quic"` // their public QUIC address, host:port; optional
+}
+
+// The agent's command is pasted into a shell, so each part it carries is
+// held to characters a shell takes as they are.
+var (
+	agentImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?$`)
+	agentRelay = regexp.MustCompile(`^wss?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$`)
+	agentQUIC  = regexp.MustCompile(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
+)
 
 // Parse reads fleet control's JSON config, and the operator's API token from
 // the file it names, using read. Unknown fields are refused.
@@ -51,6 +71,16 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		u, err := url.Parse(o)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
 			return Config{}, fmt.Errorf("fleet control config: console_origins %q must be an origin, as https://console.example.com", o)
+		}
+	}
+	if cfg.Agent != (Agent{}) {
+		switch {
+		case !agentImage.MatchString(cfg.Agent.Image):
+			return Config{}, fmt.Errorf("fleet control config: agent image %q must be an image reference, as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0", cfg.Agent.Image)
+		case !agentRelay.MatchString(cfg.Agent.RelayURL):
+			return Config{}, fmt.Errorf("fleet control config: agent relay_url %q must be the relays' wss:// tunnel address", cfg.Agent.RelayURL)
+		case cfg.Agent.RelayQUIC != "" && !agentQUIC.MatchString(cfg.Agent.RelayQUIC):
+			return Config{}, fmt.Errorf("fleet control config: agent relay_quic %q must be the relays' QUIC address, as host:443", cfg.Agent.RelayQUIC)
 		}
 	}
 	var err error

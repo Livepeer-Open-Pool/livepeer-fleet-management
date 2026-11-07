@@ -5,7 +5,9 @@
 //	fleet-agent -config agent.json
 //
 // The config names the relay's tunnel address, the file holding this server's
-// credential, and the app of each deployment the server serves.
+// credential, and the app of each deployment the server serves. Without
+// -config, the agent reads its settings from its environment, as the command
+// fleet control gives with each credential starts it.
 package main
 
 import (
@@ -37,7 +39,7 @@ const (
 )
 
 func main() {
-	path := flag.String("config", "agent.json", "the agent's JSON config")
+	path := flag.String("config", "", "the agent's JSON config; without it, the agent reads its environment")
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
@@ -48,11 +50,7 @@ func main() {
 }
 
 func run(ctx context.Context, path string) error {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return err
-	}
-	cfg, err := config.Parse(data, os.ReadFile)
+	cfg, err := settings(path)
 	if err != nil {
 		return err
 	}
@@ -108,4 +106,17 @@ func dialers(cfg config.Config) []service.Dialer {
 		defer cancel()
 		return tunnel.Dial(ctx, cfg.RelayURL, header, tunnel.Options{})
 	}})
+}
+
+// settings reads the agent's config from the file at path, or from its
+// environment when there is no path.
+func settings(path string) (config.Config, error) {
+	if path == "" {
+		return config.FromEnv(os.Getenv)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return config.Config{}, err
+	}
+	return config.Parse(data, os.ReadFile)
 }

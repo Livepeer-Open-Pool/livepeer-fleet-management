@@ -72,3 +72,31 @@ func TestTheConsolesOriginsAreOriginsOnly(t *testing.T) {
 		}
 	}
 }
+
+func TestTheAgentsImageAndRelaysAreWhatACommandCanCarry(t *testing.T) {
+	with := func(agent string) string {
+		return strings.Replace(valid, `"listen"`, `"agent": `+agent+`, "listen"`, 1)
+	}
+	cfg, err := config.Parse([]byte(with(`{"image": "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0",
+		"relay_url": "wss://relay.us-east.open-pool.com/tunnel", "relay_quic": "relay.us-east.open-pool.com:443"}`)), read)
+	if err != nil || cfg.Agent.Image != "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0" ||
+		cfg.Agent.RelayURL != "wss://relay.us-east.open-pool.com/tunnel" || cfg.Agent.RelayQUIC != "relay.us-east.open-pool.com:443" {
+		t.Fatalf("got %+v, %v", cfg.Agent, err)
+	}
+	if cfg, err := config.Parse([]byte(valid), read); err != nil || cfg.Agent.Image != "" {
+		t.Fatalf("no agent section: %+v, %v", cfg.Agent, err)
+	}
+	for name, agent := range map[string]string{
+		"no image":                `{"relay_url": "wss://relay.example/tunnel"}`,
+		"an image with a space":   `{"image": "fleet agent", "relay_url": "wss://relay.example/tunnel"}`,
+		"an image and a command":  `{"image": "ghcr.io/x/fleet-agent;rm", "relay_url": "wss://relay.example/tunnel"}`,
+		"no relay":                `{"image": "ghcr.io/x/fleet-agent:v1"}`,
+		"a relay over https":      `{"image": "ghcr.io/x/fleet-agent:v1", "relay_url": "https://relay.example/tunnel"}`,
+		"a relay with a quote":    `{"image": "ghcr.io/x/fleet-agent:v1", "relay_url": "wss://relay.example/tun'nel"}`,
+		"a QUIC address, no port": `{"image": "ghcr.io/x/fleet-agent:v1", "relay_url": "wss://relay.example/tunnel", "relay_quic": "relay.example"}`,
+	} {
+		if _, err := config.Parse([]byte(with(agent)), read); err == nil || !strings.Contains(err.Error(), "agent") {
+			t.Errorf("%s: want an error naming agent, got %v", name, err)
+		}
+	}
+}
