@@ -1,0 +1,6 @@
+{
+  "regions": [
+    { "id": "us-east", "name": "US East", "api": "http://127.0.0.1:8090" }
+  ],
+  "member_site": "http://127.0.0.1:5173"
+}
