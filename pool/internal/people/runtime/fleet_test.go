@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -29,6 +30,8 @@ type control struct {
 	down        bool
 	addsDown    bool // answers 503 to a new server, and everything else as usual
 	added       int
+	issued      int // credentials, replaced
+	results     []contracts.TestResult
 }
 
 func (c *control) handler(t *testing.T) http.Handler {
@@ -83,6 +86,28 @@ func (c *control) handler(t *testing.T) http.Handler {
 		c.servers[body.ID] = s
 		c.added++
 		answer(w, http.StatusCreated, contracts.ServerCredential{Server: s, Credential: strings.Repeat("c", 64)})
+	})
+	mux.HandleFunc("POST /v1/servers/{id}/credential", func(w http.ResponseWriter, r *http.Request) {
+		s, ok := c.servers[r.PathValue("id")]
+		if !ok {
+			answer(w, http.StatusNotFound, contracts.Error{Error: "no server has the id " + r.PathValue("id")})
+			return
+		}
+		c.issued++
+		answer(w, http.StatusOK, contracts.ServerCredential{Server: s, Credential: fmt.Sprintf("%064x", c.issued)})
+	})
+	mux.HandleFunc("GET /v1/servers/{id}/test-results", func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := c.servers[r.PathValue("id")]; !ok {
+			answer(w, http.StatusNotFound, contracts.Error{Error: "no server has the id " + r.PathValue("id")})
+			return
+		}
+		list := contracts.TestResultList{Results: []contracts.TestResult{}}
+		for _, result := range c.results {
+			if result.ServerID == r.PathValue("id") {
+				list.Results = append(list.Results, result)
+			}
+		}
+		answer(w, http.StatusOK, list)
 	})
 	mux.HandleFunc("GET /v1/servers/{id}", func(w http.ResponseWriter, r *http.Request) {
 		s, ok := c.servers[r.PathValue("id")]
@@ -164,5 +189,44 @@ func TestTheFleetClientRegistersServersThroughTheControlAPI(t *testing.T) {
 	c.set(func(c *control) { c.down = false })
 	if err := bad.AddServer(ctx, "5b0e7d2a91c4-3", "member:5b0e7d2a91c4", nil); err == nil || errors.As(err, &refusal) {
 		t.Fatalf("a wrong token is not the member's problem: %v", err)
+	}
+}
+
+func TestTheFleetClientReadsAServerAndReplacesItsCredential(t *testing.T) {
+	ctx := context.Background()
+	c, fleet := startControl(t)
+	if err := fleet.AddServer(ctx, "5b0e7d2a91c4-1", "member:5b0e7d2a91c4", []string{"chat"}); err != nil {
+		t.Fatal(err)
+	}
+	result := contracts.TestResult{ID: strings.Repeat("1", 32), ServerID: "5b0e7d2a91c4-1", DeploymentID: "chat",
+		At: "2026-11-07T12:00:00Z", OK: true, LatencyMs: 120}
+	c.set(func(c *control) { c.results = []contracts.TestResult{result} })
+
+	s, err := fleet.Server(ctx, "5b0e7d2a91c4-1")
+	if err != nil || s.OwnerID != "member:5b0e7d2a91c4" || len(s.Instances) != 1 || s.Instances[0].Rotation != "probation" {
+		t.Fatalf("%+v, %v", s, err)
+	}
+	results, err := fleet.TestResults(ctx, "5b0e7d2a91c4-1")
+	if err != nil || !reflect.DeepEqual(results.Results, []contracts.TestResult{result}) {
+		t.Fatalf("%+v, %v", results, err)
+	}
+	credential, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1")
+	if err != nil || credential != fmt.Sprintf("%064x", 1) {
+		t.Fatalf("%q, %v", credential, err)
+	}
+
+	var missing types.NotFound
+	for name, err := range map[string]error{
+		"server":       func() error { _, err := fleet.Server(ctx, "nobody-1"); return err }(),
+		"test results": func() error { _, err := fleet.TestResults(ctx, "nobody-1"); return err }(),
+		"credential":   func() error { _, err := fleet.ReplaceCredential(ctx, "nobody-1"); return err }(),
+	} {
+		if !errors.As(err, &missing) {
+			t.Errorf("%s of a server fleet control does not have: %v", name, err)
+		}
+	}
+	c.set(func(c *control) { c.down = true })
+	if _, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1"); err == nil || errors.As(err, &missing) {
+		t.Fatalf("down: %v", err)
 	}
 }

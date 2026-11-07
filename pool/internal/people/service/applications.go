@@ -28,6 +28,10 @@ type Fleet interface {
 	AddServer(ctx context.Context, id, owner string, deployments []string) error
 	// ServerOwner answers who owns the server with this id.
 	ServerOwner(ctx context.Context, id string) (string, error)
+	// ReplaceCredential issues the server with this id a new credential,
+	// which fleet control keeps only as its hash; the old one stops working
+	// and a server connected with it is disconnected.
+	ReplaceCredential(ctx context.Context, id string) (string, error)
 }
 
 // Applications takes applications to join the pool in this region, and
@@ -130,24 +134,59 @@ func (a *Applications) Submit(ctx context.Context, address string, d types.Draft
 }
 
 // tellOperator mails the operator a new application, linking to it on the
-// admin site. The application stands whether or not the mail goes.
+// admin site.
 func (a *Applications) tellOperator(ctx context.Context, app types.Application) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "%s (%s) applied to join Open Pool in %s with %d server(s):\n", app.DisplayName, app.Address,
 		a.RegionName, len(app.Servers))
 	for _, s := range app.Servers {
-		gpus := make([]string, len(s.GPUs))
-		for i, g := range s.GPUs {
-			gpus[i] = fmt.Sprintf("%d x %s", g.Count, g.Model)
-		}
-		fmt.Fprintf(&b, "- %s: %s\n", s.Label, strings.Join(gpus, ", "))
+		fmt.Fprintf(&b, "- %s\n", describe(s))
 	}
 	fmt.Fprintf(&b, "\nReview it: %s/applications/%s?region=%s\n", strings.TrimRight(a.AdminSite, "/"), app.ID, a.Region)
 	subject := fmt.Sprintf("Open Pool %s: application from %s needs approval", a.RegionName, app.DisplayName)
-	if err := a.Mail.Send(ctx, a.OperatorEmail, subject, b.String()); err != nil && !errors.Is(err, mail.ErrNotSetUp) {
-		a.Log.Warn("could not mail the operator about an application", "event", "application_notice_not_sent",
-			"application", app.ID, "error", err.Error())
+	tellOperator(ctx, a.Mail, a.OperatorEmail, subject, b.String(), a.Log, "application", app.ID)
+}
+
+// describe is a declared server on one line: its label, then its GPUs.
+func describe(s types.ServerSpec) string {
+	gpus := make([]string, len(s.GPUs))
+	for i, g := range s.GPUs {
+		gpus[i] = fmt.Sprintf("%d x %s", g.Count, g.Model)
 	}
+	return s.Label + ": " + strings.Join(gpus, ", ")
+}
+
+// tellOperator mails the operator. What it is about stands whether or not
+// the mail goes; a failure is logged with what, by kind and id.
+func tellOperator(ctx context.Context, mailer mail.Mailer, to, subject, text string, log *slog.Logger, kind, id string) {
+	if err := mailer.Send(ctx, to, subject, text); err != nil && !errors.Is(err, mail.ErrNotSetUp) {
+		log.Warn("could not mail the operator", "event", kind+"_notice_not_sent", kind, id, "error", err.Error())
+	}
+}
+
+// knownDeployments answers the deployments fleet control has, or a
+// types.Unavailable when it does not answer.
+func knownDeployments(ctx context.Context, fleet Fleet, log *slog.Logger) ([]string, error) {
+	known, err := fleet.Deployments(ctx)
+	if err != nil {
+		log.Warn("fleet control did not answer an approval's check", "event", "approval_unchecked", "error", err.Error())
+		return nil, types.Unavailable{Reason: "fleet control did not answer, so nothing was approved; try again"}
+	}
+	return known, nil
+}
+
+// checkAssigned refuses, as a types.Refusal, deployments for a server that
+// fleet control does not have or that are named twice.
+func checkAssigned(known []string, label string, deployments []string) error {
+	for j, d := range deployments {
+		if !slices.Contains(known, d) {
+			return types.Refusal{Reason: fmt.Sprintf("fleet control has no deployment %s", d)}
+		}
+		if slices.Contains(deployments[:j], d) {
+			return types.Refusal{Reason: fmt.Sprintf("server %q is given %s twice", label, d)}
+		}
+	}
+	return nil
 }
 
 // Mine answers the applications address made, newest first.
@@ -203,22 +242,17 @@ func (a *Applications) Approve(ctx context.Context, id string, deployments [][]s
 		return types.Member{}, types.Refusal{Reason: fmt.Sprintf("the application has %d server(s), and the approval gives deployments for %d",
 			len(app.Servers), len(deployments))}
 	}
-	known, err := a.Fleet.Deployments(ctx)
+	known, err := knownDeployments(ctx, a.Fleet, a.Log)
 	if err != nil {
-		a.Log.Warn("fleet control did not answer an approval's check", "event", "approval_unchecked", "application", id,
-			"error", err.Error())
-		return types.Member{}, types.Unavailable{Reason: "fleet control did not answer, so nothing was approved; try again"}
+		return types.Member{}, err
+	}
+	for i, s := range app.Servers {
+		if err := checkAssigned(known, s.Label, deployments[i]); err != nil {
+			return types.Member{}, err
+		}
 	}
 	m := types.Member{ID: a.NewID(), Address: app.Address, DisplayName: app.DisplayName, Status: types.Active}
 	for i, s := range app.Servers {
-		for j, d := range deployments[i] {
-			if !slices.Contains(known, d) {
-				return types.Member{}, types.Refusal{Reason: fmt.Sprintf("fleet control has no deployment %s", d)}
-			}
-			if slices.Contains(deployments[i][:j], d) {
-				return types.Member{}, types.Refusal{Reason: fmt.Sprintf("server %q is given %s twice", s.Label, d)}
-			}
-		}
 		m.Servers = append(m.Servers, types.MemberServer{ID: types.ServerID(m.ID, i+1), MemberID: m.ID, Label: s.Label,
 			GPUs: s.GPUs, Deployments: append([]string{}, deployments[i]...), Registration: types.Registering})
 	}

@@ -9,7 +9,9 @@
 // operator publishes, and takes applications to join, signed by the
 // applicant's wallet. Approving one registers the new member's servers with
 // fleet control, owned by the member; a server fleet control cannot take
-// then is registered on a later pass.
+// then is registered on a later pass. Members read their servers from fleet
+// control, take each server's credential through it, and ask for more
+// servers, which the operator approves as an application's.
 //
 //	pool -config pool.json
 package main
@@ -104,16 +106,21 @@ func run(ctx context.Context, path string) error {
 			Log: log},
 		Log: log,
 	}.Register(mux)
+	fleet := peopleruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 30 * time.Second}}
 	applications := &peopleservice.Applications{
-		Store: people, Mail: mailer, Region: region.Region, RegionName: region.RegionName, AdminSite: region.AdminSite,
-		OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
-		Fleet: peopleruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 30 * time.Second}},
+		Store: people, Mail: mailer, Fleet: fleet, Region: region.Region, RegionName: region.RegionName,
+		AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
 	}
 	peopleruntime.API{
 		Terms:        &peopleservice.Terms{Store: people, Now: time.Now},
 		Applications: applications,
-		Gate:         session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256},
-		Log:          log,
+		Members: &peopleservice.Members{
+			Store: people, Mail: mailer, Fleet: fleet, Region: region.Region, RegionName: region.RegionName,
+			AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
+		},
+		Fleet: fleet,
+		Gate:  session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256},
+		Log:   log,
 	}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)

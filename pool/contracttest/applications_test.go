@@ -5,6 +5,8 @@ package contracttest
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -57,9 +59,10 @@ func operator(t *testing.T, method, url string, body, out any) int {
 	return res.StatusCode
 }
 
-func TestApprovalLeavesTheMembersServersInFleetControlOnProbation(t *testing.T) {
-	ctx := context.Background()
-	control := fleetControl(t)
+// chatDeployment puts the example deployment into fleet control, as the
+// operator would, and answers it.
+func chatDeployment(t *testing.T, control string) contracts.Deployment {
+	t.Helper()
 	data, err := os.ReadFile("../../contracts/examples/valid/deployment.json")
 	if err != nil {
 		t.Fatal(err)
@@ -71,34 +74,49 @@ func TestApprovalLeavesTheMembersServersInFleetControlOnProbation(t *testing.T) 
 	if code := operator(t, http.MethodPut, control+"/v1/deployments/"+chat.ID, chat, nil); code != http.StatusOK {
 		t.Fatalf("the deployment: %d", code)
 	}
+	return chat
+}
 
-	people, err := peoplestore.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+// poolPeople is the pool's people part, on a database of its own, against
+// fleet control, with the global terms published.
+func poolPeople(t *testing.T, control string) (*peoplestore.Store, *peopleservice.Applications, *peopleservice.Members) {
+	t.Helper()
+	store, err := peoplestore.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = people.Close() })
+	t.Cleanup(func() { _ = store.Close() })
 	log := slog.New(slog.DiscardHandler)
 	mailer, err := mail.New(nil, os.ReadFile, log)
 	if err != nil {
 		t.Fatal(err)
 	}
-	apps := &peopleservice.Applications{Store: people, Mail: mailer, Region: "us-east", RegionName: "US East",
-		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: time.Now, NewID: peopleservice.RandomID, Log: log,
-		Fleet: peopleruntime.Fleet{API: control, Token: operatorToken, HTTP: &http.Client{Timeout: 10 * time.Second}}}
-	if _, err := (&peopleservice.Terms{Store: people, Now: time.Now}).Publish(ctx, peopletypes.Global, "Be good."); err != nil {
+	fleet := peopleruntime.Fleet{API: control, Token: operatorToken, HTTP: &http.Client{Timeout: 10 * time.Second}}
+	apps := &peopleservice.Applications{Store: store, Mail: mailer, Fleet: fleet, Region: "us-east", RegionName: "US East",
+		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: time.Now, NewID: peopleservice.RandomID, Log: log}
+	members := &peopleservice.Members{Store: store, Mail: mailer, Fleet: fleet, Region: "us-east", RegionName: "US East",
+		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: time.Now, NewID: peopleservice.RandomID, Log: log}
+	if _, err := (&peopleservice.Terms{Store: store, Now: time.Now}).Publish(context.Background(), peopletypes.Global, "Be good."); err != nil {
 		t.Fatal(err)
 	}
+	return store, apps, members
+}
 
+// applyAsNewWallet applies with two servers, signed by a new wallet, and
+// answers the wallet's address and the application.
+func applyAsNewWallet(t *testing.T, apps *peopleservice.Applications) (string, peopletypes.Application) {
+	t.Helper()
+	ctx := context.Background()
 	key, err := crypto.GenerateKey()
 	if err != nil {
 		t.Fatal(err)
 	}
-	alice := crypto.PubkeyToAddress(key.PublicKey).Hex()
+	address := crypto.PubkeyToAddress(key.PublicKey).Hex()
 	draft := peopletypes.Draft{DisplayName: "Alice", Servers: []peopletypes.ServerSpec{
 		{Label: "big", GPUs: []peopletypes.GPU{{Model: "NVIDIA RTX 4090", Count: 2}}},
 		{Label: "small", GPUs: []peopletypes.GPU{{Model: "NVIDIA RTX 3060", Count: 1}}},
 	}}
-	message, err := apps.Message(ctx, alice, draft)
+	message, err := apps.Message(ctx, address, draft)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,10 +125,19 @@ func TestApprovalLeavesTheMembersServersInFleetControlOnProbation(t *testing.T) 
 		t.Fatal(err)
 	}
 	sig[crypto.RecoveryIDOffset] += 27
-	app, err := apps.Submit(ctx, alice, draft, hexutil.Encode(sig))
+	app, err := apps.Submit(ctx, address, draft, hexutil.Encode(sig))
 	if err != nil {
 		t.Fatal(err)
 	}
+	return address, app
+}
+
+func TestApprovalLeavesTheMembersServersInFleetControlOnProbation(t *testing.T) {
+	ctx := context.Background()
+	control := fleetControl(t)
+	chat := chatDeployment(t, control)
+	people, apps, _ := poolPeople(t, control)
+	_, app := applyAsNewWallet(t, apps)
 
 	// An approval naming a deployment fleet control does not have changes
 	// nothing.
@@ -155,4 +182,82 @@ func TestApprovalLeavesTheMembersServersInFleetControlOnProbation(t *testing.T) 
 	if code := operator(t, http.MethodGet, control+"/v1/servers", nil, &list); code != http.StatusOK || len(list.Servers) != 2 {
 		t.Fatalf("fleet control has %d: %+v", code, list)
 	}
+}
+
+// credentialHash answers the SHA-256 relays hold for the server's
+// credential, read from fleet control as a relay reads it.
+func credentialHash(t *testing.T, control, server string) string {
+	t.Helper()
+	req, _ := http.NewRequest(http.MethodGet, control+"/v1/relay/config", nil)
+	req.Header.Set("Authorization", "Bearer "+relayToken)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	var cfg contracts.RelayConfig
+	if err := json.NewDecoder(res.Body).Decode(&cfg); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range cfg.Servers {
+		if s.ID == server {
+			return s.CredentialSHA256
+		}
+	}
+	t.Fatalf("relays do not know %s", server)
+	return ""
+}
+
+func TestAMembersCredentialAndTheServersTheyAskForGoThroughFleetControl(t *testing.T) {
+	ctx := context.Background()
+	control := fleetControl(t)
+	chat := chatDeployment(t, control)
+	_, apps, members := poolPeople(t, control)
+	alice, app := applyAsNewWallet(t, apps)
+	m, err := apps.Approve(ctx, app.ID, [][]string{{chat.ID}, {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := m.Servers[0].ID
+
+	// Each credential the member takes replaces the one relays hold.
+	first, err := members.IssueCredential(ctx, alice, big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := credentialHash(t, control, big); got != sha(first) {
+		t.Fatalf("relays hold %s, not the first credential's hash", got)
+	}
+	second, err := members.IssueCredential(ctx, alice, big)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := credentialHash(t, control, big); got != sha(second) || second == first {
+		t.Fatalf("relays hold %s after the second", got)
+	}
+
+	// A server she asks for reaches fleet control once the operator approves it.
+	r, err := members.RequestServer(ctx, alice, peopletypes.ServerSpec{Label: "third",
+		GPUs: []peopletypes.GPU{{Model: "NVIDIA RTX 4090", Count: 1}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list contracts.ServerList
+	if operator(t, http.MethodGet, control+"/v1/servers", nil, &list); len(list.Servers) != 2 {
+		t.Fatalf("before approval fleet control has %d servers", len(list.Servers))
+	}
+	s, err := members.ApproveRequest(ctx, r.ID, []string{chat.ID})
+	if err != nil || s.Registration != peopletypes.Registered {
+		t.Fatalf("%+v, %v", s, err)
+	}
+	var third contracts.Server
+	if code := operator(t, http.MethodGet, control+"/v1/servers/"+s.ID, nil, &third); code != http.StatusOK ||
+		third.OwnerID != "member:"+m.ID || len(third.Instances) != 1 || third.Instances[0].Rotation != "probation" {
+		t.Fatalf("%d %+v", code, third)
+	}
+}
+
+func sha(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
 }

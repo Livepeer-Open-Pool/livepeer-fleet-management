@@ -1,7 +1,8 @@
 // Package runtime serves the pool's people on the pool's API: the terms,
 // read by anyone and published by the operator; applications, made by a
-// signed-in wallet and decided by the operator; and fleet control's Control
-// API, where approval registers a member's servers. Each body is decoded
+// signed-in wallet and decided by the operator; members' servers, read from
+// fleet control, their credentials and their requests for more; and fleet
+// control's Control API, where approval registers a member's servers. Each body is decoded
 // with its contract.
 package runtime
 
@@ -23,6 +24,8 @@ import (
 type API struct {
 	Terms        *service.Terms
 	Applications *service.Applications
+	Members      *service.Members
+	Fleet        Fleet // fleet control, where members' servers are read
 	Gate         session.Gate
 	Log          *slog.Logger
 }
@@ -38,6 +41,15 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/applications/{id}/reject", a.rejectApplication)
 	mux.HandleFunc("POST /v1/applications/{id}/approve", a.approveApplication)
 	mux.HandleFunc("GET /v1/me/applications", a.myApplications)
+	mux.HandleFunc("GET /v1/me/member", a.myMembership)
+	mux.HandleFunc("GET /v1/me/servers", a.myServers)
+	mux.HandleFunc("POST /v1/me/servers", a.requestServer)
+	mux.HandleFunc("GET /v1/me/servers/{id}/test-results", a.myServerTestResults)
+	mux.HandleFunc("POST /v1/me/servers/{id}/credential", a.issueMyCredential)
+	mux.HandleFunc("GET /v1/me/server-requests", a.myServerRequests)
+	mux.HandleFunc("GET /v1/server-requests", a.listServerRequests)
+	mux.HandleFunc("POST /v1/server-requests/{id}/approve", a.approveServerRequest)
+	mux.HandleFunc("POST /v1/server-requests/{id}/decline", a.declineServerRequest)
 }
 
 func (a API) termsInForce(w http.ResponseWriter, r *http.Request) {
@@ -77,15 +89,16 @@ func toTerms(t types.Terms) contracts.Terms {
 }
 
 // failed answers an error the people's rules give with its status: a
-// refusal 400, a conflict 409, something missing 404, and fleet control
-// not answering 503. Anything else is 500. It says whether there was an
-// error to answer.
+// refusal 400, someone not allowed 403, something missing 404, a conflict
+// 409, and fleet control not answering 503. Anything else is 500. It says
+// whether there was an error to answer.
 func (a API) failed(w http.ResponseWriter, err error) bool {
 	var (
 		refusal     types.Refusal
 		conflict    types.Conflict
 		notFound    types.NotFound
 		unavailable types.Unavailable
+		forbidden   types.Forbidden
 	)
 	switch {
 	case err == nil:
@@ -96,6 +109,8 @@ func (a API) failed(w http.ResponseWriter, err error) bool {
 		fail(w, http.StatusConflict, conflict.Reason)
 	case errors.As(err, &notFound):
 		fail(w, http.StatusNotFound, notFound.Reason)
+	case errors.As(err, &forbidden):
+		fail(w, http.StatusForbidden, forbidden.Reason)
 	case errors.As(err, &unavailable):
 		fail(w, http.StatusServiceUnavailable, unavailable.Reason)
 	default:

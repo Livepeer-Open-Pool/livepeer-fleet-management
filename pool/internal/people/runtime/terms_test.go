@@ -61,10 +61,15 @@ func serve(t *testing.T) pool {
 	apps := &service.Applications{Store: s, Mail: box, Fleet: fleet, Region: "us-east", RegionName: "US East",
 		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: clock, NewID: service.RandomID,
 		Log: slog.New(slog.DiscardHandler)}
+	members := &service.Members{Store: s, Mail: box, Fleet: fleet, Region: "us-east", RegionName: "US East",
+		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: clock, NewID: service.RandomID,
+		Log: slog.New(slog.DiscardHandler)}
 	mux := http.NewServeMux()
 	runtime.API{
 		Terms:        &service.Terms{Store: s, Now: clock},
 		Applications: apps,
+		Members:      members,
+		Fleet:        fleet,
 		Gate:         session.Gate{Tokens: tokens},
 		Log:          slog.New(slog.DiscardHandler),
 	}.Register(mux)

@@ -23,7 +23,7 @@ func (a API) wallet(w http.ResponseWriter, r *http.Request) (string, bool) {
 func (a API) operator(w http.ResponseWriter, r *http.Request) (string, bool) {
 	id, ok := a.Gate.Operator(r)
 	if !ok {
-		fail(w, http.StatusUnauthorized, "only the operator decides applications; sign in as the operator")
+		fail(w, http.StatusUnauthorized, "only the operator does this; sign in as the operator")
 	}
 	return id.Subject, ok
 }
@@ -188,8 +188,12 @@ func toMember(m types.Member) contracts.Member {
 	out := contracts.Member{ID: m.ID, Address: m.Address, DisplayName: m.DisplayName, Status: m.Status,
 		CreatedAt: stamp(m.CreatedAt), Servers: make([]contracts.MemberServer, len(m.Servers))}
 	for i, s := range m.Servers {
-		out.Servers[i] = contracts.MemberServer{ID: s.ID, Label: s.Label, GPUs: toGPUs(s.GPUs),
-			Deployments: append([]string{}, s.Deployments...), Registration: s.Registration, Problem: s.Problem}
+		out.Servers[i] = toMemberServer(s)
 	}
 	return out
+}
+
+func toMemberServer(s types.MemberServer) contracts.MemberServer {
+	return contracts.MemberServer{ID: s.ID, Label: s.Label, GPUs: toGPUs(s.GPUs), Deployments: append([]string{}, s.Deployments...),
+		Registration: s.Registration, Problem: s.Problem}
 }
