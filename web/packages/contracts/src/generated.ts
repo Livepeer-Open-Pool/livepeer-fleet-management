@@ -137,6 +137,8 @@ export const Instance = z.object({
   failures: z.int().min(0),
   /** Tests passed in a row, up to now. */
   passes: z.int().min(0),
+  /** Whether a rollout is moving it to its deployment's new spec. */
+  moving: z.boolean(),
 });
 export type Instance = z.infer<typeof Instance>;
 
@@ -147,6 +149,14 @@ export const InstanceHold = z.object({
   reason: z.string().regex(new RegExp("^[^\\x00-\\x1F\\x7F]{0,500}$")),
 });
 export type InstanceHold = z.infer<typeof InstanceHold>;
+
+/** One of a server's instances, as its relay reports it. */
+export const InstanceStatus = z.object({
+  deployment_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** Sessions the relay has bound to this instance. */
+  sessions: z.int().min(0).max(1000000),
+});
+export type InstanceStatus = z.infer<typeof InstanceStatus>;
 
 /** A server to add, with the deployments assigned to it. */
 export const NewServer = z.object({
@@ -225,6 +235,8 @@ export const ServerStatus = z.object({
   server_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
   /** Sessions the relay has bound to it. */
   sessions: z.int().min(0).max(1000000),
+  /** Its instances with sessions; one with none may be left out. */
+  instances: z.array(InstanceStatus),
 });
 export type ServerStatus = z.infer<typeof ServerStatus>;
 

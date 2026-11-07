@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"context"
 	"slices"
 	"time"
 )
@@ -93,4 +94,69 @@ func Plan(current string, instances []Rolling, now time.Time) []Step {
 		moving++
 	}
 	return plan
+}
+
+// Reasons a rollout gives an instance it moves.
+const (
+	movingReason = "moving to a new version; finishing its sessions"
+	movedReason  = "moved to a new version"
+)
+
+// Moved is one step a rollout pass took.
+type Moved struct{ ServerID, DeploymentID, Action string }
+
+// RunRollouts makes one pass of every deployment's rollout to its current
+// spec, and returns what it did.
+func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
+	deployments, err := c.store.Deployments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	servers, err := c.Servers(ctx) // with only the status relays confirm lately
+	if err != nil {
+		return nil, err
+	}
+	now := c.Now()
+	var done []Moved
+	for _, d := range deployments {
+		current := d.Spec().Key()
+		var instances []Rolling
+		for _, s := range servers {
+			for _, in := range s.Instances {
+				if in.DeploymentID != d.ID {
+					continue
+				}
+				instances = append(instances, Rolling{ServerID: s.ID, Deployed: in.Deployed, Rotation: in.Rotation, Hold: in.Hold,
+					UpgradingSince: in.UpgradingSince, UpgradeRevision: in.UpgradeRevision, Connected: s.Status.RelayID != "",
+					Sessions: s.Status.Instances[d.ID], StatusRevision: s.Status.Revision})
+			}
+		}
+		for _, step := range Plan(current, instances, now) {
+			if err := c.take(ctx, step, d.ID, current, moving(instances, step.ServerID), now); err != nil {
+				return done, err
+			}
+			done = append(done, Moved{ServerID: step.ServerID, DeploymentID: d.ID, Action: step.Action})
+		}
+	}
+	return done, nil
+}
+
+func moving(instances []Rolling, server string) bool {
+	for _, in := range instances {
+		if in.ServerID == server {
+			return !in.UpgradingSince.IsZero()
+		}
+	}
+	return false
+}
+
+func (c *Control) take(ctx context.Context, step Step, deployment, spec string, moving bool, now time.Time) error {
+	switch step.Action {
+	case StepHold:
+		return c.notify(c.store.HoldForRollout(ctx, step.ServerID, deployment, movingReason, now))
+	case StepDeploy:
+		return c.notify(c.store.DeploySpec(ctx, step.ServerID, deployment, spec, moving, movedReason))
+	default:
+		return c.store.FinishMove(ctx, step.ServerID, deployment)
+	}
 }

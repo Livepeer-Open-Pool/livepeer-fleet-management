@@ -20,6 +20,7 @@ var decoders = map[string]func([]byte) (any, error){
 	"error":              decode[Error],
 	"instance":           decode[Instance],
 	"instance-hold":      decode[InstanceHold],
+	"instance-status":    decode[InstanceStatus],
 	"new-server":         decode[NewServer],
 	"server":             decode[Server],
 	"server-credential":  decode[ServerCredential],

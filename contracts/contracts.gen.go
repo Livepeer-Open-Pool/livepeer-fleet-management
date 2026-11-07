@@ -462,9 +462,12 @@ type Instance struct {
 
 	// Tests passed in a row, up to now.
 	Passes int64 `json:"passes"`
+
+	// Whether a rollout is moving it to its deployment's new spec.
+	Moving bool `json:"moving"`
 }
 
-var instanceKeys = []string{"deployment_id", "rotation", "hold", "reason", "failures", "passes"}
+var instanceKeys = []string{"deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving"}
 
 var instanceDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -524,6 +527,38 @@ func (v *InstanceHold) Validate() error {
 	return firstError(
 		checkEnum("InstanceHold.rotation", v.Rotation, "probation", "in", "out"),
 		checkPattern("InstanceHold.reason", v.Reason, instanceHoldReasonPattern),
+	)
+}
+
+// InstanceStatus is one of a server's instances, as its relay reports it.
+type InstanceStatus struct {
+	DeploymentID string `json:"deployment_id"`
+
+	// Sessions the relay has bound to this instance.
+	Sessions int64 `json:"sessions"`
+}
+
+var instanceStatusKeys = []string{"deployment_id", "sessions"}
+
+var instanceStatusDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes an InstanceStatus strictly: every field must be present and valid.
+func (v *InstanceStatus) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "InstanceStatus", instanceStatusKeys); err != nil {
+		return err
+	}
+	type plain InstanceStatus
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *InstanceStatus) Validate() error {
+	return firstError(
+		checkPattern("InstanceStatus.deployment_id", v.DeploymentID, instanceStatusDeploymentIDPattern),
+		checkRange("InstanceStatus.sessions", v.Sessions, 0, 1000000),
 	)
 }
 
@@ -811,9 +846,12 @@ type ServerStatus struct {
 
 	// Sessions the relay has bound to it.
 	Sessions int64 `json:"sessions"`
+
+	// Its instances with sessions; one with none may be left out.
+	Instances []InstanceStatus `json:"instances"`
 }
 
-var serverStatusKeys = []string{"server_id", "sessions"}
+var serverStatusKeys = []string{"server_id", "sessions", "instances"}
 
 var serverStatusServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -834,6 +872,7 @@ func (v *ServerStatus) Validate() error {
 	return firstError(
 		checkPattern("ServerStatus.server_id", v.ServerID, serverStatusServerIDPattern),
 		checkRange("ServerStatus.sessions", v.Sessions, 0, 1000000),
+		checkList("ServerStatus.instances", v.Instances),
 	)
 }
 

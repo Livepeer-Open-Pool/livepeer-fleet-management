@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
@@ -32,7 +34,12 @@ func (c *Control) ReportTestResults(ctx context.Context, results []types.TestRes
 func (c *Control) ReportStatus(ctx context.Context, relayID string, revision int64, servers []types.ServerStatus) error {
 	status := contracts.RelayStatus{RelayID: relayID, Revision: revision, Servers: make([]contracts.ServerStatus, 0, len(servers))}
 	for _, s := range servers {
-		status.Servers = append(status.Servers, contracts.ServerStatus{ServerID: s.ServerID, Sessions: int64(s.Sessions)})
+		server := contracts.ServerStatus{ServerID: s.ServerID, Sessions: int64(s.Sessions), Instances: []contracts.InstanceStatus{}}
+		for deployment, sessions := range s.Instances {
+			server.Instances = append(server.Instances, contracts.InstanceStatus{DeploymentID: deployment, Sessions: int64(sessions)})
+		}
+		slices.SortFunc(server.Instances, func(a, b contracts.InstanceStatus) int { return strings.Compare(a.DeploymentID, b.DeploymentID) })
+		status.Servers = append(status.Servers, server)
 	}
 	return c.post(ctx, "/v1/relay/status", status)
 }

@@ -28,11 +28,18 @@ func (s *Store) RecordStatus(ctx context.Context, relayID string, revision int64
 			return err
 		}
 		for _, srv := range servers {
-			if _, err := tx.Exec(`INSERT INTO server_status (server_id, relay_id, sessions, revision, seen_at)
-				SELECT ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM servers WHERE id = ?)
+			instances, err := json.Marshal(srv.Instances)
+			if err != nil {
+				return err
+			}
+			if srv.Instances == nil {
+				instances = []byte("{}")
+			}
+			if _, err := tx.Exec(`INSERT INTO server_status (server_id, relay_id, sessions, revision, seen_at, instances)
+				SELECT ?, ?, ?, ?, ?, ? WHERE EXISTS (SELECT 1 FROM servers WHERE id = ?)
 				ON CONFLICT (server_id) DO UPDATE SET relay_id = excluded.relay_id, sessions = excluded.sessions,
-				  revision = excluded.revision, seen_at = excluded.seen_at`,
-				srv.ServerID, relayID, srv.Sessions, revision, seen.UTC().Format(sortable), srv.ServerID); err != nil {
+				  revision = excluded.revision, seen_at = excluded.seen_at, instances = excluded.instances`,
+				srv.ServerID, relayID, srv.Sessions, revision, seen.UTC().Format(sortable), string(instances), srv.ServerID); err != nil {
 				return err
 			}
 		}

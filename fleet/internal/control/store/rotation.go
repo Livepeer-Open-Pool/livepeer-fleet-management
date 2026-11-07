@@ -20,20 +20,32 @@ var ErrNotAssigned = errors.New("this server is not assigned this deployment")
 // server, ErrNotAssigned when it is not assigned the deployment.
 func instance(tx *sql.Tx, serverID, deploymentID string) (types.Instance, error) {
 	in := types.Instance{DeploymentID: deploymentID}
-	err := tx.QueryRow(`SELECT rotation, hold, reason, failures, passes FROM assignments WHERE server_id = ? AND deployment_id = ?`,
-		serverID, deploymentID).Scan(&in.Rotation, &in.Hold, &in.Reason, &in.Failures, &in.Passes)
+	var since string
+	err := tx.QueryRow(`SELECT rotation, hold, reason, failures, passes, deployed, upgrading_since, upgrade_revision
+		FROM assignments WHERE server_id = ? AND deployment_id = ?`, serverID, deploymentID).Scan(
+		&in.Rotation, &in.Hold, &in.Reason, &in.Failures, &in.Passes, &in.Deployed, &since, &in.UpgradeRevision)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := serverExists(tx, serverID); err != nil {
 			return in, err
 		}
 		return in, ErrNotAssigned
 	}
+	if err != nil {
+		return in, err
+	}
+	in.UpgradingSince, err = parseOptional(since)
 	return in, err
 }
 
 func saveInstance(tx *sql.Tx, serverID string, in types.Instance) error {
-	_, err := tx.Exec(`UPDATE assignments SET rotation = ?, hold = ?, reason = ?, failures = ?, passes = ?
-		WHERE server_id = ? AND deployment_id = ?`, in.Rotation, in.Hold, in.Reason, in.Failures, in.Passes, serverID, in.DeploymentID)
+	since := ""
+	if in.Moving() {
+		since = in.UpgradingSince.UTC().Format(sortable)
+	}
+	_, err := tx.Exec(`UPDATE assignments SET rotation = ?, hold = ?, reason = ?, failures = ?, passes = ?,
+		  deployed = ?, upgrading_since = ?, upgrade_revision = ?
+		WHERE server_id = ? AND deployment_id = ?`, in.Rotation, in.Hold, in.Reason, in.Failures, in.Passes,
+		in.Deployed, since, in.UpgradeRevision, serverID, in.DeploymentID)
 	return err
 }
 

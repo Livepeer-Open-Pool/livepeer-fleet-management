@@ -42,7 +42,7 @@ func toServer(s types.Server) contracts.Server {
 
 func toInstance(in types.Instance) contracts.Instance {
 	return contracts.Instance{DeploymentID: in.DeploymentID, Rotation: in.Rotation, Hold: in.Hold, Reason: in.Reason,
-		Failures: int64(in.Failures), Passes: int64(in.Passes)}
+		Failures: int64(in.Failures), Passes: int64(in.Passes), Moving: in.Moving()}
 }
 
 func toTestResults(results []types.TestResult) contracts.TestResultList {

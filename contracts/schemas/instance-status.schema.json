@@ -1,0 +1,10 @@
+{
+  "title": "InstanceStatus",
+  "description": "One of a server's instances, as its relay reports it.",
+  "type": "object",
+  "required": ["deployment_id", "sessions"],
+  "properties": {
+    "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "sessions": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Sessions the relay has bound to this instance." }
+  }
+}

@@ -1,7 +1,7 @@
 // Command fleet-control runs fleet control: the system of record for an
 // operator's deployments, servers and their credentials, served through the
-// Control API (contracts/openapi/control-api.yaml). It also removes retiring
-// servers once they are done.
+// Control API (contracts/openapi/control-api.yaml). It also moves rollouts on,
+// and removes retiring servers once they are done.
 //
 //	fleet-control -config control.json
 package main
@@ -62,7 +62,7 @@ func run(ctx context.Context, path string) error {
 	api := runtime.API{Control: control, OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
 		RelayWait: relayWait, Log: log}
 	server := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
-	go api.FinishRetirements(ctx, 5*time.Second)
+	go api.Maintain(ctx, 5*time.Second)
 	served := make(chan error, 1)
 	go func() { served <- server.ListenAndServe() }()
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "database", cfg.Database)

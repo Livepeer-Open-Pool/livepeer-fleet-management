@@ -3,6 +3,7 @@
 package types
 
 import (
+	"encoding/json"
 	"time"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
@@ -34,7 +35,42 @@ type Deployment struct {
 }
 
 // EnvVar is one environment variable of a deployment's container.
-type EnvVar struct{ Name, Value string }
+type EnvVar struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
+// Spec is how a deployment's container runs: its version. A rollout moves
+// each instance to its deployment's current spec.
+type Spec struct {
+	Image     string   `json:"image"`
+	Command   []string `json:"command"`
+	Env       []EnvVar `json:"env"`
+	Port      int      `json:"port"`
+	GPUs      string   `json:"gpus"`
+	ShmSize   string   `json:"shm_size"`
+	CachePath string   `json:"cache_path"`
+}
+
+// Spec is the deployment's current spec.
+func (d Deployment) Spec() Spec {
+	return Spec{Image: d.Image, Command: append([]string{}, d.Command...), Env: append([]EnvVar{}, d.Env...), Port: d.Port,
+		GPUs: d.GPUs, ShmSize: d.ShmSize, CachePath: d.CachePath}
+}
+
+// Key is the spec as text, the same for the same spec, as an instance keeps
+// the one its server was given.
+func (s Spec) Key() string {
+	data, _ := json.Marshal(s) // a struct of strings and ints always marshals
+	return string(data)
+}
+
+// ParseSpec reads a spec kept by Key.
+func ParseSpec(key string) (Spec, error) {
+	var s Spec
+	err := json.Unmarshal([]byte(key), &s)
+	return s, err
+}
 
 // Server is a GPU server in the fleet. Fleet control knows its credential
 // only by its SHA-256.
@@ -57,12 +93,16 @@ type Status struct {
 	Sessions int
 	Revision int64     // the revision the relay served
 	SeenAt   time.Time // by fleet control's clock; zero when no relay reported it
+	// Instances are the sessions on each of its instances, by deployment;
+	// an instance with none may be missing.
+	Instances map[string]int
 }
 
 // ServerStatus is one server in a relay's report.
 type ServerStatus struct {
-	ServerID string
-	Sessions int
+	ServerID  string
+	Sessions  int
+	Instances map[string]int // sessions by deployment
 }
 
 // Instance is a server's assignment to a deployment, and whether it takes
@@ -76,7 +116,18 @@ type Instance struct {
 	Reason string // why it is where it is, for people to read
 	// Failures and Passes count the latest results in a row; one of them is 0.
 	Failures, Passes int
+	// Deployed is the spec, as its Key, its server was last given; empty if
+	// none was.
+	Deployed string
+	// UpgradingSince is when a rollout began moving it to a new spec, and
+	// UpgradeRevision the revision that took it out of rotation for that;
+	// zero when it is not moving.
+	UpgradingSince  time.Time
+	UpgradeRevision int64
 }
+
+// Moving says a rollout is moving the instance.
+func (in Instance) Moving() bool { return !in.UpgradingSince.IsZero() }
 
 // TestResult is one test of an instance, as a relay reports it.
 type TestResult struct {
@@ -93,8 +144,9 @@ type RelayServer struct {
 	ID               string
 	CredentialSHA256 string
 	Deployments      []string
-	InRotation       []string       // those of Deployments it takes new sessions for
-	DesiredState     desired.Signed // what it runs, signed for it
+	InRotation       []string          // those of Deployments it takes new sessions for
+	Deployed         map[string]string // the spec, as its Key, each instance was last given; empty if none was
+	DesiredState     desired.Signed    // what it runs, signed for it
 }
 
 // DeploymentTest is a deployment's test.

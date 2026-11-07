@@ -35,7 +35,8 @@ func TestARelayReportsTheServersConnectedToItAndTheirSessions(t *testing.T) {
 	sink := &statusSink{}
 	status := service.Status{Fleet: f, Reporter: sink, RelayID: "relay-1", Log: quiet()}
 	status.Report(context.Background())
-	want := []types.ServerStatus{{ServerID: "gpu-1", Sessions: 0}, {ServerID: "gpu-2", Sessions: 1}}
+	want := []types.ServerStatus{{ServerID: "gpu-1", Sessions: 0, Instances: map[string]int{}},
+		{ServerID: "gpu-2", Sessions: 1, Instances: map[string]int{"echo": 1}}}
 	if sink.relayID != "relay-1" || sink.revision != 5 || !reflect.DeepEqual(sink.servers, want) {
 		t.Fatalf("want relay-1 at revision 5 with %+v, got %+v", want, sink)
 	}

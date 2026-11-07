@@ -238,14 +238,16 @@ func assign(tx *sql.Tx, id string, deployments []string) error {
 		return err
 	}
 	for _, d := range deployments {
-		var known int
-		if err := tx.QueryRow(`SELECT count(*) FROM deployments WHERE id = ?`, d).Scan(&known); err != nil {
-			return err
-		}
-		if known == 0 {
+		deployment, err := scanDeployment(tx.QueryRow(`SELECT `+deploymentColumns+` FROM deployments WHERE id = ?`, d))
+		if errors.Is(err, sql.ErrNoRows) {
 			return fmt.Errorf("%w: %s", ErrUnknownDeployment, d)
 		}
-		if _, err := tx.Exec(`INSERT OR IGNORE INTO assignments (server_id, deployment_id) VALUES (?, ?)`, id, d); err != nil {
+		if err != nil {
+			return err
+		}
+		// A new instance runs the deployment's current spec from the start.
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO assignments (server_id, deployment_id, deployed) VALUES (?, ?, ?)`,
+			id, d, deployment.Spec().Key()); err != nil {
 			return err
 		}
 	}
@@ -307,7 +309,8 @@ func (s *Store) ServerByCredential(ctx context.Context, credentialSHA256 string)
 func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types.Server, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.created_at, s.retiring_revision, s.retiring_at,
 		  coalesce(st.relay_id, ''), coalesce(st.sessions, 0), coalesce(st.revision, 0), coalesce(st.seen_at, ''),
-		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes
+		  coalesce(st.instances, '{}'),
+		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes, a.deployed, a.upgrading_since, a.upgrade_revision
 		FROM servers s LEFT JOIN assignments a ON a.server_id = s.id LEFT JOIN server_status st ON st.server_id = s.id `+where+`
 		ORDER BY s.id, a.deployment_id`, args...)
 	if err != nil {
@@ -317,13 +320,13 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 	out := []types.Server{}
 	for rows.Next() {
 		var srv types.Server
-		var created, retiringAt, seenAt string
-		var deployment, rotation, reason sql.NullString
+		var created, retiringAt, seenAt, instances string
+		var deployment, rotation, reason, deployed, since sql.NullString
 		var hold sql.NullBool
-		var failures, passes sql.NullInt64
+		var failures, passes, upgradeRevision sql.NullInt64
 		if err := rows.Scan(&srv.ID, &created, &srv.RetiringRevision, &retiringAt,
-			&srv.Status.RelayID, &srv.Status.Sessions, &srv.Status.Revision, &seenAt,
-			&deployment, &rotation, &hold, &reason, &failures, &passes); err != nil {
+			&srv.Status.RelayID, &srv.Status.Sessions, &srv.Status.Revision, &seenAt, &instances,
+			&deployment, &rotation, &hold, &reason, &failures, &passes, &deployed, &since, &upgradeRevision); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != srv.ID {
@@ -337,14 +340,22 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 			if srv.Status.SeenAt, err = parseOptional(seenAt); err != nil {
 				return nil, err
 			}
+			if err := json.Unmarshal([]byte(instances), &srv.Status.Instances); err != nil {
+				return nil, fmt.Errorf("server %s's status: %w", srv.ID, err)
+			}
 			srv.Deployments, srv.Instances = []string{}, []types.Instance{}
 			out = append(out, srv)
 		}
 		if deployment.Valid {
 			last := &out[len(out)-1]
 			last.Deployments = append(last.Deployments, deployment.String)
+			upgrading, err := parseOptional(since.String)
+			if err != nil {
+				return nil, err
+			}
 			last.Instances = append(last.Instances, types.Instance{DeploymentID: deployment.String, Rotation: rotation.String,
-				Hold: hold.Bool, Reason: reason.String, Failures: int(failures.Int64), Passes: int(passes.Int64)})
+				Hold: hold.Bool, Reason: reason.String, Failures: int(failures.Int64), Passes: int(passes.Int64),
+				Deployed: deployed.String, UpgradingSince: upgrading, UpgradeRevision: upgradeRevision.Int64})
 		}
 	}
 	return out, rows.Err()
@@ -409,7 +420,8 @@ func (s *Store) RelayView(ctx context.Context) (types.RelayView, error) {
 			return err
 		}
 		rows, err = tx.Query(`SELECT s.id, s.credential_sha256, coalesce(group_concat(a.deployment_id, ','), ''),
-			  coalesce(group_concat(CASE WHEN a.rotation = 'in' THEN a.deployment_id END, ','), '')
+			  coalesce(group_concat(CASE WHEN a.rotation = 'in' THEN a.deployment_id END, ','), ''),
+			  coalesce(json_group_object(a.deployment_id, a.deployed) FILTER (WHERE a.deployment_id IS NOT NULL), '{}')
 			FROM servers s LEFT JOIN assignments a ON a.server_id = s.id GROUP BY s.id ORDER BY s.id`)
 		if err != nil {
 			return err
@@ -418,9 +430,12 @@ func (s *Store) RelayView(ctx context.Context) (types.RelayView, error) {
 		view.Servers = []types.RelayServer{}
 		for rows.Next() {
 			var srv types.RelayServer
-			var deployments, inRotation string
-			if err := rows.Scan(&srv.ID, &srv.CredentialSHA256, &deployments, &inRotation); err != nil {
+			var deployments, inRotation, deployed string
+			if err := rows.Scan(&srv.ID, &srv.CredentialSHA256, &deployments, &inRotation, &deployed); err != nil {
 				return err
+			}
+			if err := json.Unmarshal([]byte(deployed), &srv.Deployed); err != nil {
+				return fmt.Errorf("server %s's specs: %w", srv.ID, err)
 			}
 			srv.Deployments, srv.InRotation = splitSorted(deployments), splitSorted(inRotation)
 			view.Servers = append(view.Servers, srv)
