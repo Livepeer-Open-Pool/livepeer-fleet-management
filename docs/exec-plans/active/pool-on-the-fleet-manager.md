@@ -24,9 +24,9 @@ devnet run that pays a member on a real chain is step 8.
 - [A pool member, start to finish](../../product-specs/member-journey.md):
   the journey and its acceptance criteria.
 - [Fleet Manager](../../design-docs/fleet-manager.md): the pool is a client
-  of the Control API. The trust policy is expressed as rotation, and fleet
-  control already runs the fork's promotion and suspension rules for every
-  instance, with operator holds over them.
+  of the Control API. Fleet control already runs the fork's promotion and
+  suspension rules for every instance, with operator holds over them; the
+  pool's bans are such holds.
 - [Carry-over](../../design-docs/carry-over.md): what moves from the fork's
   `pool/` and the defects to fix as it moves. The fork is
   `Livepeer-Open-Pool/go-livepeer-openpool`, branch
@@ -80,22 +80,26 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
 
 ## Decision log
 
-- **2026-11-07. Proposed, waiting for the operator: the pool's trust policy
-  is fleet control's rotation rules, plus bans.** Fleet control already runs
-  the fork's rules for every instance:
+- **2026-11-07. The pool's trust policy is fleet control's rotation rules,
+  plus bans; decided by the operator** (`lfm-xnk.5`). Fleet control already
+  runs the fork's rules for every instance:
   - probation until a test passes;
   - out of rotation after three failures in a row;
   - back after three passes in a row.
 
   In the fork those rules were the pool's whole trust policy. So the pool
-  adds only what concerns a member rather than an instance: a ban holds
-  every instance of the member's servers out of rotation and replaces their
-  credentials, and an unban releases the holds. The pool then needs no feed
-  of test results. [Fleet Manager](../../design-docs/fleet-manager.md)
-  instead shows the pool reading test results on a feed and setting rotation
-  itself. If the operator confirms, that sequence changes with `lfm-xnk.5`.
-  Rules that differ for members, such as a longer probation, would bring the
-  feed back.
+  adds only what concerns a member rather than an instance. A ban holds
+  every instance of the member's servers out of rotation, with the ban's
+  reason, and replaces their credentials, so their servers disconnect. An
+  unban releases the holds whose reason is the ban's, and keeps any the
+  operator made since; the member takes new credentials. Either stands in
+  the pool when fleet control does not answer and is applied on a later
+  pass. The pool needs no feed of test results, and a failing member's
+  server is still taken out of rotation while the pool is down. The
+  [Fleet Manager](../../design-docs/fleet-manager.md) design, which showed
+  the pool reading test results and setting rotation, now says this.
+  Rules that differ for members, such as a longer probation, would bring
+  the feed back, through the same holds.
 - **2026-11-07. Members' servers belong to `member:<member id>`.** The pool
   registers them with fleet control on approval, so every usage record, and
   so every batch line, names the member. A line is paid to the address the

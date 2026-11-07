@@ -6,9 +6,9 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
 
-// Rules decide an instance's rotation from its test results: the operator's
-// own rule, ported from the go-livepeer pool. The pool's trust policy will
-// set rotation itself, through holds.
+// Rules decide an instance's rotation from its test results, for every
+// server, a pool member's included: the go-livepeer pool's rules, ported. An
+// operator, or the pool's bans, override them by holding an instance.
 type Rules struct {
 	FailuresToSuspend int // failures in a row that take an instance out of rotation
 	PassesToReinstate int // passes in a row that bring it back
