@@ -1,14 +1,26 @@
 // The fleet console's shell: it finds fleet control, signs the operator in
-// with an API token kept in the browser, and hands the session to the page.
-// Page-level content, so light DOM: the document's stylesheet styles it.
+// with an API token kept in the browser, and hands the session to the page
+// its address names. Page-level content, so light DOM: the document's
+// stylesheet styles it.
 import { child, command, define, html, nothing, type Command, type TemplateResult } from '@gyral/core';
 import { get } from '@gyral/http';
 import { makeLocalStorageDriver, type StorageOutput } from '@gyral/core/storage';
+import { listen, routes, setHead, type RouteLocation, type RouteMatch } from '@gyral/router';
 import { ServerList } from '@lfm/contracts';
 import { z } from 'zod';
 import { call, type Session } from './api.ts';
+import { FleetDeployments } from './deployments.ts';
 import type { PageOut } from './page.ts';
 import { FleetServers } from './servers.ts';
+
+/** The console's pages, each at its own address. */
+export const pages = routes({ servers: '/', deployments: '/deployments' });
+
+type Route = RouteMatch<typeof pages.table> | undefined;
+
+const titles: Record<NonNullable<Route>['name'], string> = { servers: 'Servers', deployments: 'Deployments' };
+
+const titleOf = (route: Route): string => (route === undefined ? 'No such page' : titles[route.name]);
 
 /** /config.json, at the site's root: where fleet control is. */
 export const Config = z.object({ api: z.url() });
@@ -24,6 +36,8 @@ export interface State {
   readonly session: Session | undefined;
   readonly token: string | undefined;
   readonly signIn: { readonly token: string; readonly busy: boolean; readonly error: string | undefined };
+  /** The page the address names; undefined when it names none. */
+  readonly route: Route;
 }
 
 export type Msg =
@@ -35,7 +49,8 @@ export type Msg =
   | { readonly _tag: 'SignedIn'; readonly token: string }
   | { readonly _tag: 'SignInFailed'; readonly reason: string }
   | { readonly _tag: 'SignOut' }
-  | { readonly _tag: 'PageSaid'; readonly out: PageOut };
+  | { readonly _tag: 'PageSaid'; readonly out: PageOut }
+  | { readonly _tag: 'Routed'; readonly location: RouteLocation };
 
 /** The state with this token, and the session it makes once fleet control is known. */
 const withToken = (s: State, token: string | undefined): State => ({
@@ -49,7 +64,11 @@ const forget: Command<Msg> = command(session, { _tag: 'Remove', key: 'session' }
 export const FleetConsole = define<State, Msg>()('fleet-console', {
   shadow: false,
   init: () => [
-    { api: undefined, configError: undefined, session: undefined, token: undefined, signIn: { token: '', busy: false, error: undefined } },
+    {
+      api: undefined, configError: undefined, session: undefined, token: undefined,
+      // The router names the page once the shell connects, before /config.json can load.
+      signIn: { token: '', busy: false, error: undefined }, route: undefined,
+    },
     [
       get('/config.json', {
         schema: Config,
@@ -59,18 +78,20 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
       }),
     ],
   ],
-  // The kept token, now and whenever another tab signs in or out.
+  // The kept token, now and whenever another tab signs in or out; and the address.
   subscriptions: () => [
     command(session, { _tag: 'Watch', key: 'session' }, {
       key: 'session-watch',
       onSuccess: (result): Msg => ({ _tag: 'Kept', result }),
     }),
+    listen((location): Msg => ({ _tag: 'Routed', location })),
   ],
   intent: {
     TokenEdited: ({ value }) => ({ _tag: 'TokenEdited', value: value ?? '' }),
     SignIn: true,
     SignOut: true,
-    PageSaid: child(FleetServers, (out) => ({ _tag: 'PageSaid', out })),
+    ServersSaid: child(FleetServers, (out) => ({ _tag: 'PageSaid', out })),
+    DeploymentsSaid: child(FleetDeployments, (out) => ({ _tag: 'PageSaid', out })),
   },
   update: {
     ConfigLoaded: (s, m) => withToken({ ...s, api: m.api, configError: undefined }, s.token),
@@ -109,39 +130,59 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
     SignOut: (s) => [withToken(s, undefined), [forget]],
     // A page found fleet control no longer knows the token.
     PageSaid: (s) => [withToken(s, undefined), [forget]],
+    Routed: (s, m) => {
+      const route = pages.match(m.location.href);
+      return [{ ...s, route }, [setHead({ title: `${titleOf(route)} · Fleet console`, robots: 'noindex' })]];
+    },
   },
   view: (s, i) => html`
     <header>
       <h1>Fleet console</h1>
-      ${s.session === undefined ? nothing : html`<button type="button" data-intent=${i.SignOut}>Sign out</button>`}
+      ${s.session === undefined ? nothing : html`${nav(s.route)}<button type="button" data-intent=${i.SignOut}>Sign out</button>`}
     </header>
-    <main>${body(s, i.PageSaid, i.SignIn, i.TokenEdited)}</main>
+    <main>${s.session === undefined ? signedOut(s, i.SignIn, i.TokenEdited) : page(s.route, s.session, i.ServersSaid, i.DeploymentsSaid)}</main>
   `,
 });
 
-function body(s: State, pageSaid: string, signIn: string, tokenEdited: string): TemplateResult {
+function nav(route: Route): TemplateResult {
+  const link = (name: NonNullable<Route>['name']) => html`
+    <a href=${pages.href(name, {})} aria-current=${route?.name === name ? 'page' : nothing}>${titles[name]}</a>
+  `;
+  return html`<nav aria-label="Pages">${link('servers')}${link('deployments')}</nav>`;
+}
+
+/** The page the address names, acting in the session. */
+function page(route: Route, session: Session, serversSaid: string, deploymentsSaid: string): TemplateResult {
+  switch (route?.name) {
+    case 'servers':
+      return html`<fleet-servers .session=${session} data-intent=${serversSaid}></fleet-servers>`;
+    case 'deployments':
+      return html`<fleet-deployments .session=${session} data-intent=${deploymentsSaid}></fleet-deployments>`;
+    case undefined:
+      return html`<p>The console has no page at this address. <a href=${pages.href('servers', {})}>See the servers.</a></p>`;
+  }
+}
+
+function signedOut(s: State, signIn: string, tokenEdited: string): TemplateResult {
   if (s.configError !== undefined) {
     return html`<p role="alert">${s.configError}</p>`;
   }
   if (s.api === undefined) {
     return html`<p role="status">Finding fleet control…</p>`;
   }
-  if (s.session === undefined) {
-    return html`
-      <section aria-labelledby="sign-in">
-        <h2 id="sign-in">Sign in</h2>
-        <p>Use the operator's API token. The console keeps it in this browser until you sign out.</p>
-        <form data-intent=${signIn}>
-          <label>
-            API token
-            <input type="password" name="token" autocomplete="off" required
-              value=${s.signIn.token} data-intent=${tokenEdited} />
-          </label>
-          <button type="submit" aria-busy=${s.signIn.busy} ?disabled=${s.signIn.busy}>Sign in</button>
-        </form>
-        ${s.signIn.error === undefined ? nothing : html`<p role="alert">${s.signIn.error}</p>`}
-      </section>
-    `;
-  }
-  return html`<fleet-servers .session=${s.session} data-intent=${pageSaid}></fleet-servers>`;
+  return html`
+    <section aria-labelledby="sign-in">
+      <h2 id="sign-in">Sign in</h2>
+      <p>Use the operator's API token. The console keeps it in this browser until you sign out.</p>
+      <form data-intent=${signIn}>
+        <label>
+          API token
+          <input type="password" name="token" autocomplete="off" required
+            value=${s.signIn.token} data-intent=${tokenEdited} />
+        </label>
+        <button type="submit" aria-busy=${s.signIn.busy} ?disabled=${s.signIn.busy}>Sign in</button>
+      </form>
+      ${s.signIn.error === undefined ? nothing : html`<p role="alert">${s.signIn.error}</p>`}
+    </section>
+  `;
 }

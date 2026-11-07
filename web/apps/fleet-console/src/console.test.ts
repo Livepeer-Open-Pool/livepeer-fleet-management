@@ -1,4 +1,5 @@
 import { http } from '@gyral/http';
+import { router } from '@gyral/router';
 import { initial, inputsFor, step } from '@gyral/testing';
 import { describe, expect, it } from 'vitest';
 import { FleetConsole, session, type State } from './console.ts';
@@ -56,5 +57,33 @@ describe('signing out', () => {
     const out = step(spec, signedIn(), { _tag: 'PageSaid', out: { _tag: 'Unauthorized' } });
     expect(out.state.session).toBeUndefined();
     expect(inputsFor(out.commands, session)).toEqual([{ _tag: 'Remove', key: 'session' }]);
+  });
+});
+
+describe('pages', () => {
+  const at = (pathname: string, seq = 1) => ({
+    _tag: 'Routed' as const,
+    location: { href: `http://console.example.com${pathname}`, pathname, search: '', hash: '', seq },
+  });
+
+  it('shows the page its address names, titled after it', () => {
+    const servers = step(spec, configured(), at('/', 0));
+    expect(servers.state.route?.name).toBe('servers');
+    expect(inputsFor(servers.commands, router)).toEqual([
+      expect.objectContaining({ _tag: 'Head', head: expect.objectContaining({ title: 'Servers · Fleet console' }) }),
+    ]);
+    const deployments = step(spec, configured(), at('/deployments'));
+    expect(deployments.state.route?.name).toBe('deployments');
+    expect(inputsFor(deployments.commands, router)).toEqual([
+      expect.objectContaining({ _tag: 'Head', head: expect.objectContaining({ title: 'Deployments · Fleet console' }) }),
+    ]);
+  });
+
+  it('names no page at an address it does not know', () => {
+    const lost = step(spec, configured(), at('/nowhere'));
+    expect(lost.state.route).toBeUndefined();
+    expect(inputsFor(lost.commands, router)).toEqual([
+      expect.objectContaining({ head: expect.objectContaining({ title: 'No such page · Fleet console' }) }),
+    ]);
   });
 });

@@ -82,6 +82,24 @@ journey's order; the CLI wraps the same calls.
   Content-Security-Policy, which Vite's dev and preview servers send too.
 - **2026-11-07. The console signs in with an API token** for now, as the CLI
   does; operator accounts wait until more than one person runs a fleet.
+- **2026-11-07. Each page is an element of its own** (`lfm-qrh.5`), which
+  replaces the one element of `lfm-qrh.4` now that there is more than one
+  page. The shell finds fleet control, signs the operator in, and shows the
+  page its address names, with Gyral's router; it hands the page the session
+  as a property, and the page tells the shell when fleet control stops
+  knowing the token. Every page has an address, so the host serves the page
+  at each.
+- **2026-11-07. The deployment form follows fleet control's rules where it
+  can** (`lfm-qrh.5`): the unit of the price is the mode's, so the form asks
+  for the mode and the price only. A command is typed one argument a line and
+  an environment one `NAME=value` a line; an empty argument, or a value over
+  several lines, cannot be shown that way, so the form keeps it as it was and
+  says to change it with the CLI. Anything else that does not hold, fleet
+  control refuses, and the page shows its reason.
+- **2026-11-07. A deployment's test is edited as JSON** (`lfm-qrh.5`): the
+  document `fleet deployment test put` takes, starting from an example when
+  there is none. Its lists of checks would need a form each; a test is written
+  once per deployment, by someone reading the contract.
 
 ## Surprises
 
