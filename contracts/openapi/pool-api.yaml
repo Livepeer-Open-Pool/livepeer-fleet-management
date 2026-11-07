@@ -1166,6 +1166,175 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/payouts:
+    get:
+      operationId: listPayouts
+      summary: The operator lists every week's payout, newest first
+      description: >
+        A payout is made from each closed week's batch: one line per owner
+        the batch pays, to the address the member signs in with. A banned
+        member's line starts excluded.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The payouts.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/payout-list.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/payouts/{monday}:
+    parameters:
+      - name: monday
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    get:
+      operationId: getPayout
+      summary: The operator reads one week's payout
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The payout.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/payout.schema.json"
+        "400":
+          description: The Monday is not a date.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No payout starts this Monday; its week has not closed.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/payouts/{monday}/lines/{owner}:
+    parameters:
+      - name: monday
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+      - name: owner
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[A-Za-z0-9._:-]{1,128}$"
+    put:
+      operationId: decideLine
+      summary: The operator includes or excludes one line before approval
+      description: >
+        Approval then keeps the operator's choice, where it would otherwise
+        exclude a member banned by then. Each change is audited.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/line-decision.schema.json"
+      responses:
+        "200":
+          description: The payout, with the line changed.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/payout.schema.json"
+        "400":
+          description: The Monday is not a date.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No such payout, or it has no line for this owner.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The payout is approved already, so its lines are fixed.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/payouts/{monday}/approve:
+    parameters:
+      - name: monday
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    post:
+      operationId: approvePayout
+      summary: The operator approves a week's payout
+      description: >
+        Approval fixes each line's address, amount and state. A line the
+        operator did not choose is excluded if its member is banned at
+        approval. When batches need no approval, the pool approves each
+        payout itself as it is made.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The payout, approved.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/payout.schema.json"
+        "400":
+          description: The Monday is not a date.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No payout starts this Monday; its week has not closed.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The payout is approved already, or pays no one.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:

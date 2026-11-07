@@ -81,6 +81,10 @@ var decoders = map[string]func([]byte) (any, error){
 	"audit-page":               decode[AuditPage],
 	"member-list":              decode[MemberList],
 	"ban":                      decode[Ban],
+	"payout-line":              decode[PayoutLine],
+	"payout":                   decode[Payout],
+	"payout-list":              decode[PayoutList],
+	"line-decision":            decode[LineDecision],
 }
 
 func decode[T any](data []byte) (any, error) {
