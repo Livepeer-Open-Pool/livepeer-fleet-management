@@ -1,0 +1,9 @@
+{
+  "title": "ApplicationList",
+  "description": "Applications, newest first.",
+  "type": "object",
+  "required": ["applications"],
+  "properties": {
+    "applications": { "type": "array", "items": { "$ref": "application.schema.json" } }
+  }
+}

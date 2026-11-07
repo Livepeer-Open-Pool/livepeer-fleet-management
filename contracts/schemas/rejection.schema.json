@@ -1,0 +1,9 @@
+{
+  "title": "Rejection",
+  "description": "The operator turns an application down, saying why; the applicant reads the reason and may apply again.",
+  "type": "object",
+  "required": ["reason"],
+  "properties": {
+    "reason": { "type": "string", "pattern": "^[\\s\\S]{1,500}$", "description": "Why, in words the applicant can act on." }
+  }
+}

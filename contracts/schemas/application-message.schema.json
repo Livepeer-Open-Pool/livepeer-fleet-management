@@ -1,0 +1,9 @@
+{
+  "title": "ApplicationMessage",
+  "description": "The text an applicant signs to apply: the draft, the region, their address and the terms in force. Their signature over it is their acceptance of those terms.",
+  "type": "object",
+  "required": ["message"],
+  "properties": {
+    "message": { "type": "string", "pattern": "\\S", "description": "The text to sign with personal_sign, exactly as given." }
+  }
+}

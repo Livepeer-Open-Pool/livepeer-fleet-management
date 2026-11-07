@@ -1,0 +1,10 @@
+{
+  "title": "ApplicationDraft",
+  "description": "What an applicant fills in: the name the pool shows for them, and their servers.",
+  "type": "object",
+  "required": ["display_name", "servers"],
+  "properties": {
+    "display_name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,40}$", "description": "The name the pool shows for them." },
+    "servers": { "type": "array", "items": { "$ref": "declared-server.schema.json" }, "description": "One to twenty servers, each with its own label." }
+  }
+}

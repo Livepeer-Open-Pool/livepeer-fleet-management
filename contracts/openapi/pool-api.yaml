@@ -265,6 +265,287 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/applications/message:
+    post:
+      operationId: applicationMessage
+      summary: The text a signed-in wallet signs to apply with this draft
+      description: >
+        The text names the region, the wallet's address, the draft's servers
+        and their GPUs, and each version of the terms in force by its hash,
+        so the wallet's signature over it accepts exactly those terms for
+        exactly those servers. The wallet authenticates with its session.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/application-draft.schema.json"
+      responses:
+        "200":
+          description: The text to sign.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/application-message.schema.json"
+        "400":
+          description: The draft is not one the pool takes, such as two servers with the same label.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The wallet cannot apply now, because the pool has no terms yet, the wallet is a member already, or its last application waits for a decision.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/applications:
+    post:
+      operationId: submitApplication
+      summary: A signed-in wallet applies to join the pool in this region
+      description: >
+        The pool rebuilds the message from the draft and the terms in force
+        and checks that the wallet signed it. A draft or terms that changed
+        after the message was fetched no longer match the signature. The
+        operator is mailed a link to the application on the admin site.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/new-application.schema.json"
+      responses:
+        "201":
+          description: The application, waiting for the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/application.schema.json"
+        "400":
+          description: The draft is not one the pool takes, or the signature is not a signature.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The signature is not this wallet's over this application and the terms in force, or the wallet cannot apply now.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    get:
+      operationId: listApplications
+      summary: The operator lists applications, newest first
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, rejected]
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The applications, of the status asked for or of every status.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/application-list.schema.json"
+        "400":
+          description: The status is not one an application has.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/applications/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    get:
+      operationId: getApplication
+      summary: The operator reads one application
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The application.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/application.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No application has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/applications/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    post:
+      operationId: approveApplication
+      summary: The operator approves an application, and the pool registers the member's servers
+      description: >
+        The applicant becomes a member, and each of their servers is
+        registered with fleet control, owned by member:<id>, with the
+        deployments given; fleet control puts each new instance on
+        probation. The deployments are checked with fleet control before
+        anything is written. A server fleet control cannot take yet stays
+        registering, and the pool keeps trying.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/approval.schema.json"
+      responses:
+        "200":
+          description: The new member, with each server's registration.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member.schema.json"
+        "400":
+          description: The approval does not give one entry per server, or names a deployment fleet control does not have.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No application has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The application was decided already, or its wallet is a member already.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer, so nothing was approved.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/applications/{id}/reject:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    post:
+      operationId: rejectApplication
+      summary: The operator turns an application down, saying why
+      description: The applicant reads the reason, and may apply again.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/rejection.schema.json"
+      responses:
+        "200":
+          description: The application, rejected.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/application.schema.json"
+        "400":
+          description: The reason is blank.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No application has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The application was decided already.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/me/applications:
+    get:
+      operationId: myApplications
+      summary: A signed-in wallet reads its own applications, newest first
+      description: Each shows its status and, once rejected, the operator's reason.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The wallet's applications.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/application-list.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:

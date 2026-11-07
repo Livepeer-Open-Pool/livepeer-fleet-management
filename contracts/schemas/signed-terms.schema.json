@@ -1,0 +1,11 @@
+{
+  "title": "SignedTerms",
+  "description": "A version of the terms an applicant accepted by signing.",
+  "type": "object",
+  "required": ["scope", "version", "hash"],
+  "properties": {
+    "scope": { "type": "string", "enum": ["global", "regional"], "description": "The whole pool's terms, or this region's." },
+    "version": { "type": "integer", "minimum": 1 },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The SHA-256 of the body the applicant accepted, as hex." }
+  }
+}

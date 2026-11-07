@@ -1,0 +1,307 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+)
+
+// What the store keeps as JSON, with names of its own so renaming a Go field
+// never changes what is stored.
+type (
+	storedGPU struct {
+		Model string `json:"model"`
+		Count int    `json:"count"`
+	}
+	storedServer struct {
+		Label string      `json:"label"`
+		GPUs  []storedGPU `json:"gpus"`
+	}
+	storedTerms struct {
+		Scope   string `json:"scope"`
+		Version int    `json:"version"`
+		Hash    string `json:"hash"`
+	}
+)
+
+func toStoredGPUs(gpus []types.GPU) []storedGPU {
+	out := make([]storedGPU, len(gpus))
+	for i, g := range gpus {
+		out[i] = storedGPU(g)
+	}
+	return out
+}
+
+func fromStoredGPUs(gpus []storedGPU) []types.GPU {
+	out := make([]types.GPU, len(gpus))
+	for i, g := range gpus {
+		out[i] = types.GPU(g)
+	}
+	return out
+}
+
+// unique says whether err is a uniqueness constraint failing on column, as
+// table.column.
+func unique(err error, column string) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code() == sqlite3.SQLITE_CONSTRAINT_UNIQUE && strings.Contains(e.Error(), column)
+}
+
+func mustJSON(v any) string {
+	data, err := json.Marshal(v)
+	if err != nil {
+		panic(err) // only the store's own types are marshalled
+	}
+	return string(data)
+}
+
+// AddApplication keeps a pending application. A second pending application
+// from the same address is a types.Conflict, refused by the database.
+func (s *Store) AddApplication(ctx context.Context, a types.Application) error {
+	servers := make([]storedServer, len(a.Servers))
+	for i, sv := range a.Servers {
+		servers[i] = storedServer{Label: sv.Label, GPUs: toStoredGPUs(sv.GPUs)}
+	}
+	terms := make([]storedTerms, len(a.Terms))
+	for i, t := range a.Terms {
+		terms[i] = storedTerms{Scope: t.Scope, Version: t.Version, Hash: t.Hash}
+	}
+	_, err := s.db.ExecContext(ctx, `INSERT INTO applications (id, address, display_name, servers, terms, message, signature,
+		status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, a.Address, a.DisplayName, mustJSON(servers),
+		mustJSON(terms), a.Message, a.Signature, types.Pending, a.CreatedAt.UTC().Format(stamp))
+	if unique(err, "applications.address") {
+		return types.Conflict{Reason: "this address already has an application waiting for a decision"}
+	}
+	return err
+}
+
+const applicationColumns = `id, address, display_name, servers, terms, message, signature, status, reason, created_at, decided_at`
+
+type scanner interface{ Scan(...any) error }
+
+func scanApplication(row scanner) (types.Application, error) {
+	var a types.Application
+	var servers, terms, created string
+	var decided sql.NullString
+	if err := row.Scan(&a.ID, &a.Address, &a.DisplayName, &servers, &terms, &a.Message, &a.Signature, &a.Status, &a.Reason,
+		&created, &decided); err != nil {
+		return a, err
+	}
+	var stored []storedServer
+	if err := json.Unmarshal([]byte(servers), &stored); err != nil {
+		return a, err
+	}
+	a.Servers = make([]types.ServerSpec, len(stored))
+	for i, sv := range stored {
+		a.Servers[i] = types.ServerSpec{Label: sv.Label, GPUs: fromStoredGPUs(sv.GPUs)}
+	}
+	var signed []storedTerms
+	if err := json.Unmarshal([]byte(terms), &signed); err != nil {
+		return a, err
+	}
+	a.Terms = make([]types.Terms, len(signed))
+	for i, t := range signed {
+		a.Terms[i] = types.Terms{Scope: t.Scope, Version: t.Version, Hash: t.Hash}
+	}
+	var err error
+	if a.CreatedAt, err = time.Parse(stamp, created); err != nil {
+		return a, err
+	}
+	if decided.Valid {
+		a.DecidedAt, err = time.Parse(stamp, decided.String)
+	}
+	return a, err
+}
+
+// Application answers one application, or a types.NotFound.
+func (s *Store) Application(ctx context.Context, id string) (types.Application, error) {
+	a, err := scanApplication(s.db.QueryRowContext(ctx, `SELECT `+applicationColumns+` FROM applications WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return a, types.NotFound{Reason: fmt.Sprintf("no application has the id %s", id)}
+	}
+	return a, err
+}
+
+// Applications answers applications, newest first, of a status and from an
+// address when they are not empty.
+func (s *Store) Applications(ctx context.Context, status, address string) ([]types.Application, error) {
+	query, args := `SELECT `+applicationColumns+` FROM applications WHERE 1 = 1`, []any{}
+	if status != "" {
+		query, args = query+` AND status = ?`, append(args, status)
+	}
+	if address != "" {
+		query, args = query+` AND address = ?`, append(args, address)
+	}
+	rows, err := s.db.QueryContext(ctx, query+` ORDER BY created_at DESC, id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []types.Application{}
+	for rows.Next() {
+		a, err := scanApplication(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// decide moves a pending application to status within tx, or says why it
+// cannot: a types.NotFound, or a types.Conflict once it is decided.
+func decide(ctx context.Context, tx *sql.Tx, id, status, reason string, at time.Time) error {
+	res, err := tx.ExecContext(ctx, `UPDATE applications SET status = ?, reason = ?, decided_at = ? WHERE id = ? AND status = ?`,
+		status, reason, at.UTC().Format(stamp), id, types.Pending)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	var was string
+	err = tx.QueryRowContext(ctx, `SELECT status FROM applications WHERE id = ?`, id).Scan(&was)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.NotFound{Reason: fmt.Sprintf("no application has the id %s", id)}
+	}
+	if err != nil {
+		return err
+	}
+	return types.Conflict{Reason: fmt.Sprintf("application %s was %s already", id, was)}
+}
+
+// Reject turns a pending application down for reason.
+func (s *Store) Reject(ctx context.Context, id, reason string, at time.Time) (types.Application, error) {
+	err := s.tx(ctx, func(tx *sql.Tx) error { return decide(ctx, tx, id, types.Rejected, reason, at) })
+	if err != nil {
+		return types.Application{}, err
+	}
+	return s.Application(ctx, id)
+}
+
+// Approve approves a pending application and makes m, its member, with
+// their servers registering, all at once. The database refuses a second
+// member for an address, as a types.Conflict, and then nothing changes.
+func (s *Store) Approve(ctx context.Context, id string, m types.Member, at time.Time) (types.Member, error) {
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		if err := decide(ctx, tx, id, types.Approved, "", at); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO members (id, address, display_name, status, application_id, created_at)
+			VALUES (?, ?, ?, ?, ?, ?)`, m.ID, m.Address, m.DisplayName, types.Active, id, at.UTC().Format(stamp))
+		if unique(err, "members.address") {
+			return types.Conflict{Reason: "this wallet is a member already"}
+		}
+		if err != nil {
+			return err
+		}
+		for i, sv := range m.Servers {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO member_servers (id, member_id, position, label, gpus, deployments,
+				registration) VALUES (?, ?, ?, ?, ?, ?, ?)`, sv.ID, m.ID, i+1, sv.Label, mustJSON(toStoredGPUs(sv.GPUs)),
+				mustJSON(sv.Deployments), types.Registering); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return types.Member{}, err
+	}
+	return s.Member(ctx, m.ID)
+}
+
+const serverColumns = `id, member_id, label, gpus, deployments, registration, problem`
+
+func scanServer(row scanner) (types.MemberServer, error) {
+	var sv types.MemberServer
+	var gpus, deployments string
+	if err := row.Scan(&sv.ID, &sv.MemberID, &sv.Label, &gpus, &deployments, &sv.Registration, &sv.Problem); err != nil {
+		return sv, err
+	}
+	var stored []storedGPU
+	if err := json.Unmarshal([]byte(gpus), &stored); err != nil {
+		return sv, err
+	}
+	sv.GPUs = fromStoredGPUs(stored)
+	return sv, json.Unmarshal([]byte(deployments), &sv.Deployments)
+}
+
+func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types.MemberServer, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+serverColumns+` FROM member_servers WHERE `+where+
+		` ORDER BY member_id, position`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []types.MemberServer{}
+	for rows.Next() {
+		sv, err := scanServer(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, sv)
+	}
+	return out, rows.Err()
+}
+
+// Member answers a member with their servers, or a types.NotFound.
+func (s *Store) Member(ctx context.Context, id string) (types.Member, error) {
+	m := types.Member{ID: id}
+	var created string
+	err := s.db.QueryRowContext(ctx, `SELECT address, display_name, status, created_at FROM members WHERE id = ?`, id).
+		Scan(&m.Address, &m.DisplayName, &m.Status, &created)
+	if errors.Is(err, sql.ErrNoRows) {
+		return m, types.NotFound{Reason: fmt.Sprintf("no member has the id %s", id)}
+	}
+	if err != nil {
+		return m, err
+	}
+	if m.CreatedAt, err = time.Parse(stamp, created); err != nil {
+		return m, err
+	}
+	m.Servers, err = s.servers(ctx, `member_id = ?`, id)
+	return m, err
+}
+
+// MemberByAddress answers the member who signs in with address, and whether
+// there is one.
+func (s *Store) MemberByAddress(ctx context.Context, address string) (types.Member, bool, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM members WHERE address = ?`, address).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return types.Member{}, false, nil
+	}
+	if err != nil {
+		return types.Member{}, false, err
+	}
+	m, err := s.Member(ctx, id)
+	return m, err == nil, err
+}
+
+// ServersRegistering answers the members' servers fleet control has not
+// taken yet, nor refused.
+func (s *Store) ServersRegistering(ctx context.Context) ([]types.MemberServer, error) {
+	return s.servers(ctx, `registration = ?`, types.Registering)
+}
+
+// SetRegistration records what fleet control did with a member's server.
+func (s *Store) SetRegistration(ctx context.Context, id, registration, problem string) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE member_servers SET registration = ?, problem = ? WHERE id = ?`,
+		registration, problem, id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	return types.NotFound{Reason: fmt.Sprintf("no member's server has the id %s", id)}
+}

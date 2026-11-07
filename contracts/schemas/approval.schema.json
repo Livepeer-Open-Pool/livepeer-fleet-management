@@ -1,0 +1,9 @@
+{
+  "title": "Approval",
+  "description": "The operator approves an application, assigning each of its servers its deployments.",
+  "type": "object",
+  "required": ["servers"],
+  "properties": {
+    "servers": { "type": "array", "items": { "$ref": "server-deployments.schema.json" }, "description": "One entry per server in the application, in its order; a server with no deployments waits idle until the operator assigns it some." }
+  }
+}

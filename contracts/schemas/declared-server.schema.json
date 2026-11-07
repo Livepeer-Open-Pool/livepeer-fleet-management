@@ -1,0 +1,10 @@
+{
+  "title": "DeclaredServer",
+  "description": "A GPU server, as its owner declares it when applying.",
+  "type": "object",
+  "required": ["label", "gpus"],
+  "properties": {
+    "label": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,40}$", "description": "The owner's name for it, unique among their servers." },
+    "gpus": { "type": "array", "items": { "$ref": "declared-gpu.schema.json" }, "description": "Its GPUs: one to eight models, each named once." }
+  }
+}
