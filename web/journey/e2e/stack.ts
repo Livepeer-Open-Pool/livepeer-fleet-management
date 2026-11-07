@@ -13,6 +13,8 @@ export const ANVIL = 'http://127.0.0.1:18517';
 /** Foundry's anvil 1.5.1, pinned by digest as pool/contracttest pins it. */
 export const ANVIL_IMAGE = 'ghcr.io/foundry-rs/foundry@sha256:3a70bfa9bd2c732a767bb60d12c8770b40e8f9b6cca28efc4b12b1be81c7f28e';
 export const CHAIN_ID = 31337;
+/** Where the sites link US East's payments: a block explorer's transaction page, with {tx} for the hash. */
+export const TX_URL = 'https://explorer.example/tx/{tx}';
 /** US East's payout wallet: anvil's public test key 4, funded with test ether. Alice is key 0. */
 export const PAYOUT_KEY = '47e179ec197488593b187f80a00eb0da91f1b9d0b13f8733639f19c30a34926a';
 

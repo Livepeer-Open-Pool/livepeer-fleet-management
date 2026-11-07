@@ -3,7 +3,7 @@
 // closes, and where that payment stands, with its transaction once paid.
 import { define, html, type TemplateResult } from '@gyral/core';
 import { MemberWeekList, type MemberWeek } from '@lfm/contracts';
-import { answered, asking, call, eth, failed, regionNote, regionSections, type Answers, type Region } from '@lfm/regions';
+import { answered, asking, call, eth, failed, regionNote, regionSections, tx, type Answers, type Region } from '@lfm/regions';
 import { pageProps, type PageOut, type PageProps } from './ctx.ts';
 import { unauthorized } from './session.ts';
 import { usd } from '@lfm/regions';
@@ -45,7 +45,7 @@ export const MemberEarnings = define<State, Msg, PageProps, PageOut>()('member-e
 });
 
 /** Where a week's payment stands. */
-function standing(w: MemberWeek): TemplateResult | string {
+function standing(r: Region, w: MemberWeek): TemplateResult | string {
   if (w.closed_at === '') {
     return 'open: served so far';
   }
@@ -60,7 +60,7 @@ function standing(w: MemberWeek): TemplateResult | string {
     case 'sending':
       return 'approved, being sent';
     case 'paid':
-      return html`paid in <code class="badge">${w.tx_hash}</code>`;
+      return html`paid in ${tx(r, w.tx_hash)}`;
     case 'failed':
       return 'approved, but the payment failed; the operator puts it back in line';
   }
@@ -82,7 +82,7 @@ function table(r: Region, weeks: readonly MemberWeek[] | null): TemplateResult {
           <th scope="row">${w.window_start.slice(0, 10)}</th>
           <td class="number">${usd(w.usage_usd)}</td>
           <td class="number">${w.payment_wei === '' ? '' : eth(w.payment_wei)}</td>
-          <td>${standing(w)}</td>
+          <td>${standing(r, w)}</td>
         </tr>`,
       )}
     </tbody>

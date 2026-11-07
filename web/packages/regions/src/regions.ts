@@ -12,8 +12,24 @@ export const Region = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,31}$/),
   name: z.string().min(1).max(40),
   api: z.url(),
+  /** Where the region's block explorer shows a transaction, with {tx} for its hash; none when the chain has no explorer. */
+  tx_url: z
+    .string()
+    .regex(/^https?:\/\/[^\s{}]+\{tx\}[^\s{}]*$/, 'a block explorer address with {tx} for the hash')
+    .optional(),
 });
 export type Region = z.infer<typeof Region>;
+
+/** Where people can look a transaction up: the region's block explorer, if it names one. */
+export const txURL = (region: Region, hash: string): string | undefined =>
+  region.tx_url === undefined ? undefined : region.tx_url.replace('{tx}', encodeURIComponent(hash));
+
+/** A transaction's hash, linked to the region's block explorer where it has one. */
+export function tx(region: Region, hash: string): TemplateResult {
+  const url = txURL(region, hash);
+  const code = html`<code class="badge">${hash}</code>`;
+  return url === undefined ? code : html`<a href=${url} rel="noopener noreferrer">${code}</a>`;
+}
 
 /** /config.json, at the site's root: the regions, in the order the site asks them. */
 export const Config = z.object({ regions: z.array(Region).min(1) });

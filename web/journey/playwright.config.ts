@@ -3,9 +3,12 @@
 // /config.json naming two regions), against two regions of pools and fleet
 // controls built from this checkout and a dev chain in Docker.
 import { defineConfig, devices } from '@playwright/test';
-import { ADMIN_ORIGIN, HARNESS, MEMBER_ORIGIN, REGIONS, poolURL } from './e2e/stack.ts';
+import { ADMIN_ORIGIN, HARNESS, MEMBER_ORIGIN, REGIONS, TX_URL, poolURL } from './e2e/stack.ts';
 
-const regions = JSON.stringify(REGIONS.map((r) => ({ id: r.id, name: r.name, api: poolURL(r.id) })));
+// US East names a block explorer, where both sites link its payments; EU West names none.
+const regions = JSON.stringify(
+  REGIONS.map((r) => ({ id: r.id, name: r.name, api: poolURL(r.id), ...(r.id === 'us-east' ? { tx_url: TX_URL } : {}) })),
+);
 
 /** A site of the workspace, built and served from its own directory. */
 const site = (app: string, origin: string) => ({

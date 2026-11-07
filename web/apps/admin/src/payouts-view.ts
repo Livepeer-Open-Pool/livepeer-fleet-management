@@ -3,7 +3,7 @@ import { html, intentsOf, nothing, type TemplateResult } from '@gyral/core';
 import type { Payout, PayoutLine, PayoutWallet } from '@lfm/contracts';
 import { pages } from './routes.ts';
 import { alert } from './decide.ts';
-import { eth, regionNote, when, type Answer, type Region } from '@lfm/regions';
+import { eth, regionNote, tx, when, type Answer, type Region } from '@lfm/regions';
 import { regionAt, type OneProps, type OneState, type PoolPayout } from './payouts.ts';
 
 const i = intentsOf<typeof PoolPayout>();
@@ -78,7 +78,7 @@ function payout(r: Region, p: Payout, s: OneState): TemplateResult {
       <span class="muted">The week’s batch pays ${eth(p.payable_wei)} to every owner, the operator included.</span></p>
     <div class="scroll"><table>
       <thead><tr><th scope="col">Member</th><th scope="col">Address</th><th scope="col" class="number">Amount</th><th scope="col">Pay</th><th scope="col">Payment</th></tr></thead>
-      <tbody>${p.lines.map((l) => line(l, waiting, s.pending[l.owner_id]))}</tbody>
+      <tbody>${p.lines.map((l) => line(r, l, waiting, s.pending[l.owner_id]))}</tbody>
     </table></div>
     ${alert(s.error)}
     <div class="buttons">
@@ -101,7 +101,7 @@ const paymentText: Record<PayoutLine['payment'], string> = {
   failed: 'failed',
 };
 
-function line(l: PayoutLine, waiting: boolean, pending: boolean | undefined): TemplateResult {
+function line(r: Region, l: PayoutLine, waiting: boolean, pending: boolean | undefined): TemplateResult {
   const name = l.display_name === '' ? l.owner_id : l.display_name;
   const included = pending ?? l.state === 'included';
   return html`<tr>
@@ -117,7 +117,7 @@ function line(l: PayoutLine, waiting: boolean, pending: boolean | undefined): Te
     </td>
     <td>
       ${paymentText[l.payment]}
-      ${l.tx_hash === '' ? nothing : html`<code class="badge">${l.tx_hash}</code>`}
+      ${l.tx_hash === '' ? nothing : tx(r, l.tx_hash)}
       ${l.problem === '' ? nothing : html`<span class="error">${l.problem}</span>`}
     </td>
   </tr>`;
