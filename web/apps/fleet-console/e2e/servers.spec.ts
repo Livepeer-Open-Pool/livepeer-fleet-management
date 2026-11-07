@@ -55,7 +55,8 @@ test('changes what a server runs, and says why when fleet control refuses', asyn
   await runs.fill('move-image');
   await row.getByRole('button', { name: 'Change what it runs' }).click();
   await expect(row.getByRole('alert')).toHaveCount(0);
-  await expect(row.locator('.deployment')).toHaveText(['move-image']);
+  // What it no longer runs leaves, finishing its sessions; what it runs now starts on probation.
+  await expect(row.locator('.instances li')).toHaveText([/^move-chat\s+out, held, leaving\s*$/, /^move-image\s+probation\s+Hold in\s+Hold out$/]);
   await page.reload();
   await expect(page.getByRole('row', { name: /move-gpu-1/ }).getByRole('textbox', { name: 'What move-gpu-1 runs' })).toHaveValue('move-image');
 });

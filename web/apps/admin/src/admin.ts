@@ -9,7 +9,7 @@ import { makeLocalStorageDriver, type StorageOutput } from '@gyral/core/storage'
 import { listen, setHead, type RouteLocation } from '@gyral/router';
 import { Session } from '@lfm/contracts';
 import { z } from 'zod';
-import { FleetDeployments, FleetServers, FleetUsage, type PageOut as FleetOut } from '@lfm/fleet-pages';
+import { FleetDeployments, FleetServers, FleetTestFiles, FleetUsage, type PageOut as FleetOut } from '@lfm/fleet-pages';
 import { Config, regionOf, type Ctx, type PageOut, type Region } from '@lfm/regions';
 import { pages, titleOf, type Route } from './routes.ts';
 import { PoolSignIn, type SignInOut } from './sign-in.ts';
@@ -222,7 +222,8 @@ function fleet(name: 'servers' | 'deployments' | 'usage', ctx: Ctx, region: Regi
         name === 'servers'
           ? html`<fleet-servers .session=${session} data-intent=${said}></fleet-servers>`
           : name === 'deployments'
-            ? html`<fleet-deployments .session=${session} data-intent=${said}></fleet-deployments>`
+            ? html`<fleet-deployments .session=${session} data-intent=${said}></fleet-deployments>
+                <fleet-test-files .session=${session} data-intent=${said}></fleet-test-files>`
             : html`<fleet-usage .session=${session} data-intent=${said}></fleet-usage>`,
     )}
   `;
@@ -230,4 +231,4 @@ function fleet(name: 'servers' | 'deployments' | 'usage', ctx: Ctx, region: Regi
 
 // The pages' modules register their elements when imported.
 void [PoolOverview, PoolApplications, PoolRequests, PoolMembers, PoolMember, PoolPayouts, PoolPayout, PoolTerms, PoolSettings, PoolAudit];
-void [FleetServers, FleetDeployments, FleetUsage];
+void [FleetServers, FleetDeployments, FleetTestFiles, FleetUsage];

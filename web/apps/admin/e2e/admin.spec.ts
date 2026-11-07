@@ -261,14 +261,20 @@ test('records what was done, and by whom', async ({ page }) => {
   await expect(regionSection(page, 'EU West').getByRole('row', { name: /payout\.approve/ })).toContainText(OPERATOR_EMAIL);
 });
 
-test('shows each region’s fleet through its pool, and holds an instance out of rotation', async ({ page }) => {
+test('shows each region’s fleet through its pool, uploads a file a test sends, and holds an instance out of rotation', async ({ page }) => {
   const alice = (await seeded()).regions['eu-west']!.alice;
   type Servers = { servers: { id: string; instances: { hold: boolean; rotation: string }[] }[] };
   const held = async () => (await toFleet<Servers>('eu-west', 'GET', '/v1/servers')).servers.find((s) => s.id === `${alice}-1`)?.instances[0];
   await signInAsOperator(page);
   await page.getByRole('link', { name: 'Deployments', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Regions' }).getByRole('link', { name: 'US East' })).toHaveAttribute('aria-current', 'page');
-  await expect(page.getByRole('row', { name: /image/ })).toBeVisible();
+  await expect(page.locator('section[aria-labelledby=deployments]').getByRole('row', { name: /image/ })).toBeVisible();
+  // A file a test uploads goes to fleet control through the pool.
+  const files = page.locator('section[aria-labelledby=test-files]');
+  await files.getByLabel('A file to upload, at most 5 MB').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('\x89PNG a photo') });
+  await files.getByRole('button', { name: 'Upload', exact: true }).click();
+  await expect(files.getByRole('status')).toContainText('Uploaded photo.png as sha256:');
+  await expect(files.getByRole('row', { name: /photo\.png/ })).toContainText('image/png');
 
   await page.getByRole('link', { name: 'Servers', exact: true }).click();
   await page.getByRole('navigation', { name: 'Regions' }).getByRole('link', { name: 'EU West' }).click();
