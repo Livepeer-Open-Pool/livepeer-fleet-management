@@ -331,6 +331,18 @@ func (f *Fleet) Testables() []Testable {
 	return out
 }
 
+// Statuses are the servers connected here and their sessions, in id order.
+func (f *Fleet) Statuses() []types.ServerStatus {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	out := make([]types.ServerStatus, 0, len(f.connected))
+	for id, c := range f.connected {
+		out = append(out, types.ServerStatus{ServerID: id, Sessions: c.sessions})
+	}
+	slices.SortFunc(out, func(a, b types.ServerStatus) int { return strings.Compare(a.ServerID, b.ServerID) })
+	return out
+}
+
 // Link returns a connected server's current tunnel.
 func (f *Fleet) Link(serverID string) (Link, bool) {
 	f.mu.Lock()
