@@ -51,7 +51,8 @@ func run(ctx context.Context, path string) error {
 	}
 	defer ledger.Close()
 	log := logging.New(os.Stdout, "pool")
-	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, CountsFrom: cfg.CountsFrom, Log: log}
+	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, OperatorTokenSHA256: cfg.APITokenSHA256,
+		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log}
 	srv := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()

@@ -25,6 +25,9 @@ type Config struct {
 	// ReaderTokenSHA256 is the SHA-256 of the token the redemption reader
 	// presents, read from the file the config names: the pool keeps only it.
 	ReaderTokenSHA256 string
+	// APITokenSHA256 is the SHA-256 of the operator's token for the pool's
+	// API, read from the file the config names.
+	APITokenSHA256 string
 	// CountsFrom is the first day the pool counts, 00:00 UTC: usage that ended
 	// and redemptions that settled before it are not booked.
 	CountsFrom time.Time
@@ -44,6 +47,7 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	var raw struct {
 		Listen           string `json:"listen"`
 		ReaderTokenFile  string `json:"reader_token_file"`
+		APITokenFile     string `json:"api_token_file"`
 		CountsFrom       string `json:"counts_from"`
 		Database         string `json:"database"`
 		ControlAPI       string `json:"control_api"`
@@ -76,15 +80,12 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	if cfg.ControlToken = strings.TrimSpace(string(token)); cfg.ControlToken == "" {
 		return Config{}, errors.New("pool config: control_token_file is empty")
 	}
-	reader, err := read(raw.ReaderTokenFile)
-	if err != nil {
-		return Config{}, fmt.Errorf("pool config: reader_token_file: %w", err)
+	if cfg.ReaderTokenSHA256, err = tokenSHA256(read, "reader_token_file", raw.ReaderTokenFile); err != nil {
+		return Config{}, err
 	}
-	if strings.TrimSpace(string(reader)) == "" {
-		return Config{}, errors.New("pool config: reader_token_file is empty")
+	if cfg.APITokenSHA256, err = tokenSHA256(read, "api_token_file", raw.APITokenFile); err != nil {
+		return Config{}, err
 	}
-	sum := sha256.Sum256([]byte(strings.TrimSpace(string(reader))))
-	cfg.ReaderTokenSHA256 = hex.EncodeToString(sum[:])
 	if cfg.CountsFrom, err = time.Parse("2006-01-02", raw.CountsFrom); err != nil {
 		return Config{}, errors.New("pool config: counts_from must be the first day the pool counts, such as 2026-11-09")
 	}
@@ -109,4 +110,18 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		cfg.SettleDelay = delay
 	}
 	return cfg, nil
+}
+
+// tokenSHA256 reads the token in the file the field names, and answers only
+// its SHA-256: the pool keeps no token itself.
+func tokenSHA256(read func(string) ([]byte, error), field, path string) (string, error) {
+	token, err := read(path)
+	if err != nil {
+		return "", fmt.Errorf("pool config: %s: %w", field, err)
+	}
+	if strings.TrimSpace(string(token)) == "" {
+		return "", fmt.Errorf("pool config: %s is empty", field)
+	}
+	sum := sha256.Sum256([]byte(strings.TrimSpace(string(token))))
+	return hex.EncodeToString(sum[:]), nil
 }

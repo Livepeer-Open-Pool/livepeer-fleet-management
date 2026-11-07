@@ -42,7 +42,7 @@ This file is a map. Read it, then open only what your task needs.
 | `skills/` | Pinned agent skills; `.claude/skills` and `.agents/skills` link here |
 | `contracts/` | The shapes Go and web share; change them as `docs/design-docs/contracts.md` says |
 | `fleet/` | Go module: fleet control, the relay, the fleet agent and the `fleet` CLI |
-| `pool/` | Go module: pool service, redemption reader (layout only so far) |
+| `pool/` | Go module: the pool service and its ledger, the redemption reader, and the pool CLI |
 | `web/` | pnpm workspace: `@lfm/contracts` and the fleet console; the other sites *(planned)* |
 | `tools/` | Custom lints, structure tests, docs checks (`ARCHITECTURE.md#enforcement`) |
 | `dev/` | `make up`: the whole system for this worktree, with logs, metrics and traces |

@@ -17,12 +17,14 @@ func files(name string) ([]byte, error) {
 		return []byte("operator-token\n"), nil
 	case "/run/secrets/reader_token":
 		return []byte("reader-token\n"), nil
+	case "/run/secrets/api_token":
+		return []byte("operator-pool-token\n"), nil
 	}
 	return nil, errors.New("no such file")
 }
 
 const base = `"listen": "127.0.0.1:8090", "database": "/data/pool.sqlite", "control_api": "https://fleet.example.com",
-	"control_token_file": "/run/secrets/control_token", "reader_token_file": "/run/secrets/reader_token", "counts_from": "2026-11-09"`
+	"control_token_file": "/run/secrets/control_token", "reader_token_file": "/run/secrets/reader_token", "api_token_file": "/run/secrets/api_token", "counts_from": "2026-11-09"`
 
 func TestReadsTheLedgerFleetControlTheReaderAndTheFirstDay(t *testing.T) {
 	cfg, err := config.Parse([]byte(`{`+base+`, "poll_every": "30s"}`), files)
@@ -30,6 +32,10 @@ func TestReadsTheLedgerFleetControlTheReaderAndTheFirstDay(t *testing.T) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("reader-token"))
+	operator := sha256.Sum256([]byte("operator-pool-token"))
+	if cfg.APITokenSHA256 != hex.EncodeToString(operator[:]) {
+		t.Fatalf("the operator's token: got %+v", cfg)
+	}
 	if cfg.Listen != "127.0.0.1:8090" || cfg.Database != "/data/pool.sqlite" || cfg.ControlAPI != "https://fleet.example.com" ||
 		cfg.ControlToken != "operator-token" || cfg.ReaderTokenSHA256 != hex.EncodeToString(sum[:]) ||
 		!cfg.CountsFrom.Equal(time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)) || cfg.PollEvery != 30*time.Second {
@@ -64,6 +70,7 @@ func TestRefusesWhatItCannotUse(t *testing.T) {
 		"an api with a path":   swap("control_api", `"https://f.example.com/v1"`),
 		"a missing token":      swap("control_token_file", `"/run/secrets/nothing"`),
 		"no reader token":      without("reader_token_file"),
+		"no operator token":    without("api_token_file"),
 		"no first day":         without("counts_from"),
 		"a first day and time": swap("counts_from", `"2026-11-09T10:00:00Z"`),
 		"too often":            `{` + base + `, "poll_every": "10ms"}`,

@@ -1,0 +1,9 @@
+{
+  "title": "WindowList",
+  "description": "The pool's payout windows, oldest first: from the one the pool counts from through the one open now.",
+  "type": "object",
+  "required": ["windows"],
+  "properties": {
+    "windows": { "type": "array", "items": { "$ref": "window.schema.json" } }
+  }
+}

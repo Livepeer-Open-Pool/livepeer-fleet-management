@@ -1,0 +1,40 @@
+{
+  "windows": [
+    {
+      "start": "2026-11-02T00:00:00Z",
+      "end": "2026-11-09T00:00:00Z",
+      "state": "closed",
+      "closed_at": "2026-11-09T00:10:00Z",
+      "redeemed_wei": "1000000000000000000",
+      "usage_usd": "100",
+      "owners": [
+        {
+          "owner_id": "member:alice",
+          "usage_usd": "20"
+        },
+        {
+          "owner_id": "member:bob",
+          "usage_usd": "20"
+        },
+        {
+          "owner_id": "operator",
+          "usage_usd": "60"
+        }
+      ]
+    },
+    {
+      "start": "2026-11-09T00:00:00Z",
+      "end": "2026-11-16T00:00:00Z",
+      "state": "open",
+      "closed_at": "",
+      "redeemed_wei": "0",
+      "usage_usd": "0.003",
+      "owners": [
+        {
+          "owner_id": "member:alice",
+          "usage_usd": "0.003"
+        }
+      ]
+    }
+  ]
+}

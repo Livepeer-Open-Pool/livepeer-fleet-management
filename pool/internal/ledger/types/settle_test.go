@@ -117,3 +117,28 @@ func TestRefusesAmountsItCannotRead(t *testing.T) {
 		t.Error("a usage value that is not a decimal: no error")
 	}
 }
+
+func TestTallyAddsEachOwnersUsageUpExactly(t *testing.T) {
+	owners, total, err := types.Tally([]types.OwnerUsage{{OwnerID: "b", ValueUSD: "0.1"}, {OwnerID: "a", ValueUSD: "1"},
+		{OwnerID: "b", ValueUSD: "0.2"}, {OwnerID: "a", ValueUSD: "0.000000000000000001"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != "1.300000000000000001" || len(owners) != 2 || owners[0] != (types.OwnerUsage{OwnerID: "a", ValueUSD: "1.000000000000000001"}) ||
+		owners[1] != (types.OwnerUsage{OwnerID: "b", ValueUSD: "0.3"}) {
+		t.Fatalf("got %+v, total %s", owners, total)
+	}
+	if _, _, err := types.Tally([]types.OwnerUsage{{OwnerID: "a", ValueUSD: "x"}}); err == nil {
+		t.Fatal("a value that is not a decimal: no error")
+	}
+}
+
+func TestTotalWeiAddsFaceValuesUpExactly(t *testing.T) {
+	total, err := types.TotalWei([]types.Redemption{{FaceValueWei: "999999999999999999"}, {FaceValueWei: "1"}})
+	if err != nil || total != "1"+eth {
+		t.Fatalf("got %s, %v", total, err)
+	}
+	if total, err := types.TotalWei(nil); err != nil || total != "0" {
+		t.Fatalf("none: got %s, %v", total, err)
+	}
+}

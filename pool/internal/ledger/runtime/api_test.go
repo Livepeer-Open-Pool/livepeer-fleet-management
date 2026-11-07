@@ -28,7 +28,9 @@ func pool(t *testing.T, countsFrom time.Time) (*httptest.Server, *store.Store) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	sum := sha256.Sum256([]byte("reader-token"))
-	api := runtime.API{Ledger: s, ReaderTokenSHA256: hex.EncodeToString(sum[:]), CountsFrom: countsFrom,
+	operator := sha256.Sum256([]byte("operator-pool-token"))
+	api := runtime.API{Ledger: s, ReaderTokenSHA256: hex.EncodeToString(sum[:]), OperatorTokenSHA256: hex.EncodeToString(operator[:]),
+		CountsFrom: countsFrom, Now: func() time.Time { return countsFrom.AddDate(0, 0, 9) },
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil))}
 	srv := httptest.NewServer(api.Handler())
 	t.Cleanup(srv.Close)

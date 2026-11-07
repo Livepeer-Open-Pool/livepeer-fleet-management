@@ -1,0 +1,32 @@
+{
+  "window_start": "2026-11-02T00:00:00Z",
+  "closed_at": "2026-11-09T00:10:00Z",
+  "pot_wei": "1000000000000000000",
+  "carried_in_wei": "0",
+  "commission": "15",
+  "commission_wei": "150000000000000000",
+  "payable_wei": "850000000000000000",
+  "usage_usd": "100",
+  "remainder_wei": "0",
+  "carried_out_wei": "0",
+  "lines": [
+    {
+      "owner_id": "member:alice",
+      "usage_usd": "20",
+      "payment_wei": "170000000000000000",
+      "paid": true
+    },
+    {
+      "owner_id": "member:bob",
+      "usage_usd": "20",
+      "payment_wei": "170000000000000000",
+      "paid": true
+    },
+    {
+      "owner_id": "operator",
+      "usage_usd": "60",
+      "payment_wei": "510000000000000000",
+      "paid": false
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "window_start": "2026-11-02T00:00:00Z",
+  "closed_at": "2026-11-09T00:10:00Z",
+  "pot_wei": "1000000000000000000",
+  "carried_in_wei": "0",
+  "commission": "0.15",
+  "commission_wei": "0",
+  "payable_wei": "0",
+  "usage_usd": "0",
+  "remainder_wei": "0",
+  "carried_out_wei": "1000000000000000000",
+  "lines": []
+}
