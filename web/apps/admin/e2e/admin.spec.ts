@@ -2,7 +2,8 @@
 // applies, is approved in one region and turned down in the other, asks for
 // another server, and the operator then works with him; Alice's week, which
 // the harness seeded, is then paid. They run in order.
-import { codeAfter, expect, mailbox, regionSection, signInAsOperator, test } from './admin.ts';
+import { card, codeAfter, dave, expect, mailbox, regionSection, signInAsOperator, test } from './admin.ts';
+import { apply, toFleet } from './pool-api.ts';
 import { OPERATOR_EMAIL, lastMonday } from './stack.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -43,4 +44,39 @@ test('shows each region’s health and what waits for the operator', async ({ pa
     await expect(section).toContainText('Payout wallet: not configured.');
   }
   await expect(page.getByRole('status')).toHaveCount(0);
+});
+
+test('approves an application with what its server runs, and rejects one with a reason', async ({ page }) => {
+  const shed = [{ label: 'shed-3090', gpus: [{ model: 'NVIDIA RTX 3090', count: 1 }] }];
+  await apply('us-east', dave, 'Dave', shed);
+  await apply('eu-west', dave, 'Dave', shed);
+  await signInAsOperator(page);
+  await page.getByRole('link', { name: 'Applications', exact: true }).click();
+  await expect(page).toHaveTitle('Applications · Open Pool admin');
+
+  const east = card(page, 'US East', 'Dave');
+  await expect(east).toContainText(dave.address);
+  await expect(east).toContainText('shed-3090: 1 × NVIDIA RTX 3090');
+  // The image deployment needs two GPUs, which this server does not have.
+  await expect(east.getByRole('checkbox', { name: /image/ })).toBeDisabled();
+  await east.getByRole('checkbox', { name: /chat/ }).check();
+  await east.getByRole('button', { name: 'Approve Dave' }).click();
+  await expect(page.getByRole('status')).toContainText('Approved Dave in US East.');
+  await expect(card(page, 'US East', 'Dave')).toHaveCount(0);
+  // The pool registered his server with fleet control as his, running chat.
+  await expect
+    .poll(async () => (await toFleet<{ servers: { owner_id: string; deployments: string[] }[] }>('us-east', 'GET', '/v1/servers')).servers
+      .filter((s) => s.deployments.includes('chat')).length)
+    .toBe(2);
+
+  await card(page, 'EU West', 'Dave').getByRole('button', { name: 'Reject' }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Reason').fill('We have enough 3090s in this region for now.');
+  await dialog.getByRole('button', { name: 'Reject application' }).click();
+  await expect(page.getByRole('status')).toContainText('Rejected Dave in EU West.');
+  await expect(card(page, 'EU West', 'Dave')).toHaveCount(0);
+
+  await page.getByLabel('Show').selectOption('rejected');
+  await expect(card(page, 'EU West', 'Dave')).toContainText('We have enough 3090s in this region for now.');
+  await expect(card(page, 'EU West', 'Dave').getByRole('button')).toHaveCount(0);
 });

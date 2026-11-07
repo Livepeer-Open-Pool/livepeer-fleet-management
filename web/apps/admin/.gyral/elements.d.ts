@@ -6,6 +6,7 @@ export {};
 declare global {
   interface HTMLElementTagNameMap {
     "pool-admin": InstanceType<typeof import("../src/admin.js").PoolAdmin>;
+    "pool-applications": InstanceType<typeof import("../src/applications.js").PoolApplications>;
     "pool-overview": InstanceType<typeof import("../src/overview.js").PoolOverview>;
     "pool-sign-in": InstanceType<typeof import("../src/sign-in.js").PoolSignIn>;
   }

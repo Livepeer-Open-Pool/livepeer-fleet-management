@@ -14,6 +14,7 @@ import { Config, regionOf, type Ctx, type PageOut, type Region } from './regions
 import { pages, titleOf, type Route } from './routes.ts';
 import { PoolSignIn, type SignInOut } from './sign-in.ts';
 import { PoolOverview } from './overview.ts';
+import { PoolApplications } from './applications.ts';
 
 const Unauthorized = z.object({ _tag: z.literal('Unauthorized') });
 
@@ -154,6 +155,10 @@ function page(route: Route, ctx: Ctx, search: string, said: string): TemplateRes
   switch (route?.name) {
     case 'overview':
       return html`<pool-overview .ctx=${ctx} data-intent=${said}></pool-overview>`;
+    case 'applications':
+      return html`<pool-applications .ctx=${ctx} data-intent=${said}></pool-applications>`;
+    case 'application':
+      return one(region, route.params.id, (r, id) => html`<pool-applications .ctx=${ctx} .only=${{ region: r.id, id }} data-intent=${said}></pool-applications>`);
     case 'servers':
     case 'deployments':
     case 'usage':
@@ -163,11 +168,14 @@ function page(route: Route, ctx: Ctx, search: string, said: string): TemplateRes
   }
 }
 
-/** A page for one thing in one region, which the address must name. */
+/**
+ * A page for one thing in one region, which the address must name. Each is
+ * its own element, so moving to another thing starts the page afresh.
+ */
 function one(region: Region | undefined, id: string, body: (r: Region, id: string) => TemplateResult): TemplateResult {
   return region === undefined
     ? html`<p role="alert">The address names no region the site knows. Links the pool mails end in ?region= and the region’s id.</p>`
-    : body(region, id);
+    : html`${each([`${region.id}/${id}`], (k) => k, () => body(region, id))}`;
 }
 
 /**
@@ -197,5 +205,5 @@ function fleet(name: 'servers' | 'deployments' | 'usage', ctx: Ctx, region: Regi
 }
 
 // The pages' modules register their elements when imported.
-void [PoolOverview];
+void [PoolOverview, PoolApplications];
 void [FleetServers, FleetDeployments, FleetUsage];

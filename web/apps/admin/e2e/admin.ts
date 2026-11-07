@@ -3,7 +3,8 @@
 // the operator signed in; a region's section of a page; the mail the
 // regions sent; and stopping and starting a region's pool.
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import { HARNESS } from './stack.ts';
+import { DAVE_KEY, HARNESS } from './stack.ts';
+import { Wallet } from './wallet.ts';
 
 export { expect };
 
@@ -43,9 +44,16 @@ export async function signInAsOperator(page: Page, path = '/'): Promise<void> {
   await expect(page.getByText(`Signed in as ${operator.subject}`)).toBeVisible();
 }
 
+/** Dave, who applies during the tests. */
+export const dave = new Wallet(DAVE_KEY);
+
 /** A page's section for one region, found by its heading. */
 export const regionSection = (page: Page, name: string): Locator =>
   page.locator('section').filter({ has: page.getByRole('heading', { level: 2, name, exact: true }) });
+
+/** A card in a region's section, found by its heading. */
+export const card = (page: Page, region: string, heading: string): Locator =>
+  regionSection(page, region).getByRole('article').filter({ has: page.getByRole('heading', { name: heading, exact: true }) });
 
 export interface Mail {
   readonly to: readonly string[];
