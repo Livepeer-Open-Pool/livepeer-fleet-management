@@ -5,6 +5,10 @@ dist/
 *.out
 coverage.*
 
+# Browser test output
+test-results/
+playwright-report/
+
 # Dependencies
 node_modules/
 .pnpm-store/

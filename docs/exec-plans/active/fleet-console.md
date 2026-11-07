@@ -107,6 +107,12 @@ journey's order; the CLI wraps the same calls.
   range are summed in the browser, exactly, in integers of 10⁻¹⁸ dollars, from
   the rows fleet control sent. The rows download as a CSV file from a `data:`
   link, so the export needs neither a driver nor a request of its own.
+- **2026-11-07. The console's browser tests use Playwright** (`lfm-qrh.8`),
+  not Vitest's browser mode: they need the built console served with its
+  policy by a server, and a fleet control on another origin, and Playwright
+  starts both and stops them. They run one at a time against one fleet
+  control, each test with ids of its own. Its Chromium is the one the pinned
+  Playwright names; CI installs it with the libraries it needs.
 
 ## Surprises
 

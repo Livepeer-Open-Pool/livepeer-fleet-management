@@ -2,7 +2,7 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet lint test contract generate generate-check web-deps web-check docs up down prime ready
+.PHONY: help check fmt fmt-check vet lint test contract generate generate-check web-deps web-check web-browser docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -12,7 +12,7 @@ GO_FILES = $(shell find $(GO_DIRS) -name '*.go' -not -path '*/testdata/*')
 help: ## List the targets
 	@grep -E '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-check: fmt-check vet lint test contract generate-check web-check docs ## Run everything CI runs
+check: fmt-check vet lint test contract generate-check web-check web-browser docs ## Run everything CI runs
 
 fmt: ## Format all Go code
 	@gofmt -w $(GO_FILES)
@@ -49,6 +49,10 @@ web-check: web-deps ## Typecheck, test and build the web workspace
 	@pnpm -C web --silent -r typecheck
 	@pnpm -C web --silent -r test
 	@pnpm -C web --silent -r build
+
+# Chromium comes from Playwright: pnpm -C web/apps/fleet-console exec playwright install --only-shell chromium
+web-browser: web-deps ## Browser tests: the built console against a fleet control started for them (needs Go and Chromium)
+	@pnpm -C web/apps/fleet-console --silent e2e
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .
