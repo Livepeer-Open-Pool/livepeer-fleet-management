@@ -39,8 +39,14 @@ func TestEveryChangeToTheSettingsIsAudited(t *testing.T) {
 	if c, err := settings.Commission(ctx); err != nil || c != "0.2" {
 		t.Fatalf("the commission in force: %q, %v", c, err)
 	}
+	if need, err := settings.BatchesNeedApproval(ctx); err != nil || !need {
+		t.Fatalf("batches need approval: %v, %v", need, err)
+	}
 	if _, err := settings.Change(ctx, "api token", types.Settings{Commission: "0.2", BatchesNeedApproval: false}); err != nil {
 		t.Fatal(err)
+	}
+	if need, err := settings.BatchesNeedApproval(ctx); err != nil || need {
+		t.Fatalf("after the change: %v, %v", need, err)
 	}
 	if _, err := settings.Change(ctx, "api token", types.Settings{Commission: "0.2", BatchesNeedApproval: false}); err != nil {
 		t.Fatal(err)

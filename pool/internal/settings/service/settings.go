@@ -30,6 +30,13 @@ func (s *Settings) Commission(ctx context.Context) (string, error) {
 	return in.Commission, err
 }
 
+// BatchesNeedApproval answers whether the operator approves each batch
+// before it is paid; when not, the pool approves each as it is made.
+func (s *Settings) BatchesNeedApproval(ctx context.Context) (bool, error) {
+	in, err := s.Store.Settings(ctx)
+	return in.BatchesNeedApproval, err
+}
+
 // Change puts to in force for by, the operator, and writes the change to
 // the audit log with it. Settings that change nothing write nothing; ones
 // the pool cannot take are a types.Refusal.

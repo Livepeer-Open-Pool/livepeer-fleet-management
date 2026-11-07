@@ -1,0 +1,181 @@
+package runtime_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
+	ledger "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/runtime"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/service"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/store"
+	people "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
+)
+
+var (
+	monday = time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	made   = time.Date(2026, 11, 9, 0, 10, 0, 0, time.UTC)
+)
+
+type books struct {
+	mu     sync.Mutex
+	closed map[time.Time]ledger.Batch
+}
+
+func (b *books) Batch(_ context.Context, w ledger.Window) (ledger.Batch, time.Time, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	batch, ok := b.closed[w.Start]
+	if !ok {
+		return ledger.Batch{}, time.Time{}, ledger.ErrNotClosed
+	}
+	return batch, w.End, nil
+}
+
+type roster map[string]people.Member
+
+func (r roster) Member(_ context.Context, id string) (people.Member, error) {
+	m, ok := r[id]
+	if !ok {
+		return people.Member{}, people.NotFound{Reason: "no member " + id}
+	}
+	return m, nil
+}
+
+type nomail struct{}
+
+func (nomail) Send(context.Context, string, string, string) error { return nil }
+
+func call(t *testing.T, method, url, token, body string, out any) int {
+	t.Helper()
+	req, _ := http.NewRequest(method, url, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	data, _ := io.ReadAll(res.Body)
+	if out != nil {
+		if err := json.Unmarshal(data, out); err != nil {
+			t.Fatalf("%s %s answered %d %s: %v", method, url, res.StatusCode, data, err)
+		}
+	}
+	return res.StatusCode
+}
+
+func serve(t *testing.T) (string, string, string, *books, *service.Payouts) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "pool.sqlite")
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	s, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close() })
+	b := &books{closed: map[time.Time]ledger.Batch{}}
+	payouts := &service.Payouts{Store: s, Ledger: b, Mail: nomail{}, OperatorEmail: "ops@open-pool.com", CountsFrom: monday,
+		Now: func() time.Time { return made }, Log: slog.New(slog.DiscardHandler),
+		NeedApproval: func(context.Context) (bool, error) { return true, nil },
+		Members: roster{"aaaaaaaaaaaa": {ID: "aaaaaaaaaaaa", Address: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", DisplayName: "Alice",
+			Status: people.Active}}}
+	tokens, _ := session.NewTokens([]byte(strings.Repeat("s", 40)), time.Hour, func() time.Time { return made })
+	mux := http.NewServeMux()
+	runtime.API{Payouts: payouts, Gate: session.Gate{Tokens: tokens}, Log: slog.New(slog.DiscardHandler)}.Register(mux)
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	operator, _ := tokens.Issue(session.Operator, "ops@open-pool.com")
+	wallet, _ := tokens.Issue(session.Wallet, "0xAbC")
+	return srv.URL, operator, wallet, b, payouts
+}
+
+func TestTheOperatorReadsAndApprovesEachWeeksPayout(t *testing.T) {
+	url, operator, wallet, b, payouts := serve(t)
+	b.closed[monday] = ledger.Batch{PayableWei: "425", Lines: []ledger.Line{
+		{OwnerID: "member:aaaaaaaaaaaa", PaymentWei: "85", Paid: true}, {OwnerID: "operator", PaymentWei: "340"}}}
+	payouts.MakeDue(context.Background())
+
+	var refusal contracts.Error
+	for _, token := range []string{"", wallet} {
+		if code := call(t, http.MethodGet, url+"/v1/payouts", token, "", &refusal); code != http.StatusUnauthorized {
+			t.Errorf("list with %q: %d", token, code)
+		}
+		if code := call(t, http.MethodPost, url+"/v1/payouts/2026-11-02/approve", token, "", &refusal); code != http.StatusUnauthorized {
+			t.Errorf("approve with %q: %d", token, code)
+		}
+	}
+	var list contracts.PayoutList
+	if code := call(t, http.MethodGet, url+"/v1/payouts", operator, "", &list); code != http.StatusOK || len(list.Payouts) != 1 ||
+		list.Payouts[0].WindowStart != "2026-11-02T00:00:00Z" || list.Payouts[0].Status != "waiting" || list.Payouts[0].PayingWei != "85" {
+		t.Fatalf("%d %+v", code, list)
+	}
+	var p contracts.Payout
+	line := url + "/v1/payouts/2026-11-02/lines/member:aaaaaaaaaaaa"
+	if code := call(t, http.MethodPut, line, operator, `{"included":false}`, &p); code != http.StatusOK ||
+		p.Lines[0].State != "excluded" || !p.Lines[0].SetByOperator || p.PayingWei != "0" {
+		t.Fatalf("%d %+v", code, p)
+	}
+	if code := call(t, http.MethodPut, line, operator, `{"included":true}`, &p); code != http.StatusOK || p.Lines[0].State != "included" {
+		t.Fatalf("%d %+v", code, p)
+	}
+	if code := call(t, http.MethodPut, url+"/v1/payouts/2026-11-02/lines/member:bbbbbbbbbbbb", operator, `{"included":true}`, &refusal); code !=
+		http.StatusNotFound {
+		t.Fatalf("a line it does not have: %d", code)
+	}
+	if code := call(t, http.MethodPost, url+"/v1/payouts/2026-11-02/approve", operator, "", &p); code != http.StatusOK ||
+		p.Status != "approved" || p.ApprovedBy != "ops@open-pool.com" || p.ApprovedAt == "" {
+		t.Fatalf("%d %+v", code, p)
+	}
+	if code := call(t, http.MethodPut, line, operator, `{"included":false}`, &refusal); code != http.StatusConflict {
+		t.Fatalf("a line changed after approval: %d", code)
+	}
+	if code := call(t, http.MethodGet, url+"/v1/payouts/2026-11-09", operator, "", &refusal); code != http.StatusNotFound {
+		t.Fatalf("a week not closed: %d", code)
+	}
+	if code := call(t, http.MethodGet, url+"/v1/payouts/next-week", operator, "", &refusal); code != http.StatusBadRequest {
+		t.Fatalf("not a date: %d", code)
+	}
+}
+
+func TestAPayoutIsMadeOnTheTickAfterItsWeekCloses(t *testing.T) {
+	_, _, _, b, payouts := serve(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	tick := make(chan time.Time)
+	done := make(chan struct{})
+	go func() { runtime.Run(ctx, payouts, tick); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+
+	b.mu.Lock()
+	b.closed[monday] = ledger.Batch{PayableWei: "85", Lines: []ledger.Line{{OwnerID: "member:aaaaaaaaaaaa", PaymentWei: "85", Paid: true}}}
+	b.mu.Unlock()
+	select {
+	case tick <- time.Now():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the loop took no tick")
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := payouts.Get(ctx, monday); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("no payout")
+		}
+	}
+}
