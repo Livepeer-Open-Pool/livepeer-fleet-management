@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"regexp"
 	"slices"
+	"time"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 )
@@ -113,6 +114,17 @@ func (s Server) Accepts(credential string) bool {
 func HashCredential(credential string) string {
 	sum := sha256.Sum256([]byte(credential))
 	return hex.EncodeToString(sum[:])
+}
+
+// TestResult is what the relay found when it sent a deployment's test to a
+// server, as it reports it to fleet control.
+type TestResult struct {
+	ID                     string // chosen by the relay, so fleet control counts a result once
+	ServerID, DeploymentID string
+	At                     time.Time // when the test was sent
+	OK                     bool
+	LatencyMs              int64
+	Detail                 string // what was wrong; empty when it passed
 }
 
 // Catalog is what a relay serves, as of a revision of fleet control's state.

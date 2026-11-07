@@ -1,0 +1,103 @@
+package runtime_test
+
+import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/runtime"
+)
+
+// dialer is a tunnel that reaches an app the test serves, as an agent would
+// route it.
+type dialer string
+
+func (d dialer) Open(ctx context.Context) (net.Conn, error) {
+	var nd net.Dialer
+	return nd.DialContext(ctx, "tcp", string(d))
+}
+
+// app serves handler, and returns a tunnel to it.
+func app(t *testing.T, handler http.HandlerFunc) dialer {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return dialer(strings.TrimPrefix(srv.URL, "http://"))
+}
+
+func chatTest() apptest.Test {
+	return apptest.Test{Method: "POST", Path: "/v1/chat/completions?stream=true", BodyKind: apptest.BodyJSON, Body: `{"model":"qwen"}`,
+		Headers: []apptest.Header{{Name: "Authorization", Value: "Bearer test"}}, ExpectStatus: 200,
+		ExpectJSON: []apptest.ValueCheck{{Path: "choices[0].message.content", Is: apptest.NotEmpty}}, TimeoutMs: 2000}
+}
+
+func TestATestIsSentToTheDeploymentsAppAndItsAnswerChecked(t *testing.T) {
+	var got string
+	link := app(t, func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.RequestURI() + " " + r.Host + " " + r.Header.Get("Content-Type") + " " + r.Header.Get("Authorization") + " " + string(body)
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"Hi"}}]}`)
+	})
+	outcome := runtime.Prober{}.Probe(context.Background(), link, "gpu-1", "chat", chatTest())
+	if !outcome.OK || outcome.Detail != "" || outcome.LatencyMs < 0 {
+		t.Fatalf("want a pass, got %+v", outcome)
+	}
+	want := `POST /d/chat/v1/chat/completions?stream=true gpu-1 application/json Bearer test {"model":"qwen"}`
+	if got != want {
+		t.Fatalf("the app got\n  %s\nwant\n  %s", got, want)
+	}
+}
+
+func TestAnAnswerThatFailsSaysWhy(t *testing.T) {
+	link := app(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+		_, _ = io.WriteString(w, "CUDA out of memory")
+	})
+	outcome := runtime.Prober{}.Probe(context.Background(), link, "gpu-1", "chat", chatTest())
+	if outcome.OK || outcome.Detail != "answered 500, expected 200: CUDA out of memory" {
+		t.Fatalf("got %+v", outcome)
+	}
+}
+
+func TestAnAppThatTakesTooLongFails(t *testing.T) {
+	release := make(chan struct{})
+	link := app(t, func(w http.ResponseWriter, r *http.Request) { <-release })
+	defer close(release)
+	test := chatTest()
+	test.TimeoutMs = 100
+	outcome := runtime.Prober{}.Probe(context.Background(), link, "gpu-1", "chat", test)
+	if outcome.OK || outcome.Detail != "no answer within 100ms" {
+		t.Fatalf("got %+v", outcome)
+	}
+}
+
+func TestAServerWhoseTunnelFailsFails(t *testing.T) {
+	outcome := runtime.Prober{}.Probe(context.Background(), broken{}, "gpu-1", "chat", chatTest())
+	if outcome.OK || !strings.HasPrefix(outcome.Detail, "could not reach the server: ") {
+		t.Fatalf("got %+v", outcome)
+	}
+}
+
+func TestALongStreamIsJudgedByItsEnd(t *testing.T) {
+	link := app(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		chunk := strings.Repeat("data: {\"delta\":\"token\"}\n\n", 1<<14) // 400 kB
+		for range 45 {                                                    // 18 MB, more than the start kept
+			_, _ = io.WriteString(w, chunk)
+		}
+		_, _ = io.WriteString(w, "data: [DONE]\n\n")
+	})
+	test := apptest.Test{Method: "GET", Path: "/v1/stream", BodyKind: apptest.BodyNone, ExpectStatus: 200,
+		ExpectContentType: "text/event-stream", ExpectStream: apptest.StreamCheck{MinEvents: 2, LastContains: "[DONE]"},
+		ExpectMinBytes: 18_000_000, TimeoutMs: 10_000}
+	outcome := runtime.Prober{}.Probe(context.Background(), link, "gpu-1", "chat", test)
+	if !outcome.OK {
+		t.Fatalf("want a pass, got %+v", outcome)
+	}
+}

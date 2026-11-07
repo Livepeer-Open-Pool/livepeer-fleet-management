@@ -66,11 +66,7 @@ func (c *Control) Catalog(ctx context.Context, after int64) (types.Catalog, erro
 		return types.Catalog{}, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		var e contracts.Error
-		if json.Unmarshal(data, &e) == nil {
-			return types.Catalog{}, fmt.Errorf("fleet control refused (%d): %s", resp.StatusCode, e.Error)
-		}
-		return types.Catalog{}, fmt.Errorf("fleet control answered %d", resp.StatusCode)
+		return types.Catalog{}, refusal(resp.StatusCode, data)
 	}
 	return parseCatalog(data)
 }
