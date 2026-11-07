@@ -6,3 +6,4 @@ when no plan is active, so the folder does too.
 
 | Plan | Epic |
 | --- | --- |
+| [End to end, faults and load](end-to-end-faults-load.md) | `lfm-c2w` |
