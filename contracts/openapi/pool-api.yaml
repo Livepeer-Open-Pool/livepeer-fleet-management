@@ -3,7 +3,7 @@ info:
   title: Pool API
   version: 0.1.0
   description: >
-    How the pool's own parts, and the operator, talk to the pool service. Every body is JSON
+    How the pool's own parts, its sites and the operator talk to the pool service. Every body is JSON
     described by a schema in contracts/schemas. Endpoints arrive with the
     features that need them; see docs/PLANS.md.
 paths:
@@ -110,6 +110,108 @@ paths:
                 $ref: "../schemas/error.schema.json"
         "404":
           description: The window has not closed.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/sign-in/wallet/nonce:
+    post:
+      operationId: walletNonce
+      summary: A nonce for a member's wallet to sign in with
+      description: >
+        The wallet puts the nonce, and the chain id, in the Sign-In with
+        Ethereum message it signs. A nonce works once, for ten minutes.
+      responses:
+        "200":
+          description: The nonce.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/wallet-nonce.schema.json"
+  /v1/sign-in/wallet:
+    post:
+      operationId: walletSignIn
+      summary: A wallet's signed message exchanged for a session
+      description: >
+        The message must be addressed to one of the pool's sites, name the
+        pool's chain and a nonce the pool gave out, and be no more than 15
+        minutes old; the signature must recover to the address it names. The
+        session names that address.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/wallet-sign-in.schema.json"
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/session.schema.json"
+        "400":
+          description: The body is not a signed message.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The sign-in was refused. The answer does not say why.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/sign-in/operator/code:
+    post:
+      operationId: operatorCode
+      summary: Asks for a sign-in code mailed to the operator
+      description: >
+        When the address is the operator's and no code was sent in the last
+        minute, a new code is mailed. The answer is the same in every case,
+        so it never tells whose address it is.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/operator-code-request.schema.json"
+      responses:
+        "204":
+          description: A code is on its way if the address is the operator's.
+        "400":
+          description: The body is not an email address.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/sign-in/operator:
+    post:
+      operationId: operatorSignIn
+      summary: The mailed code exchanged for an operator session
+      description: >
+        A code works once, for ten minutes; five wrong guesses end it.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/operator-sign-in.schema.json"
+      responses:
+        "200":
+          description: Signed in.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/session.schema.json"
+        "400":
+          description: The body is not an address and a code.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The sign-in was refused. The answer does not say why.
           content:
             application/json:
               schema:

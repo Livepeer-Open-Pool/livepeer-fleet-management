@@ -1,0 +1,10 @@
+{
+  "title": "WalletSignIn",
+  "description": "A Sign-In with Ethereum message (EIP-4361) and the wallet's personal_sign signature over it.",
+  "type": "object",
+  "required": ["message", "signature"],
+  "properties": {
+    "message": { "type": "string", "pattern": "^[\\s\\S]{1,1000}$", "description": "The message exactly as signed: addressed to the site's domain, on the pool's chain, with a nonce the pool gave out." },
+    "signature": { "type": "string", "pattern": "^0x[0-9a-fA-F]{130}$", "description": "The 65-byte signature, as hex." }
+  }
+}

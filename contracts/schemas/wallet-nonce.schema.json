@@ -1,0 +1,10 @@
+{
+  "title": "WalletNonce",
+  "description": "A nonce for a member's wallet to put in the Sign-In with Ethereum message it signs, good once and for ten minutes, and the chain the message must name.",
+  "type": "object",
+  "required": ["nonce", "chain_id"],
+  "properties": {
+    "nonce": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "The value for the message's Nonce field." },
+    "chain_id": { "type": "integer", "minimum": 1, "description": "The value for the message's Chain ID field, such as 42161 for Arbitrum One." }
+  }
+}
