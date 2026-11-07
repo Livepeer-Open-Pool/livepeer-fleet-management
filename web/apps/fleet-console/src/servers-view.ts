@@ -1,50 +1,12 @@
-// What the console shows: a pure function of its state, naming intents.
+// The servers page's view: a pure function of its state, naming intents.
 import { each, html, intentsOf, nothing, type TemplateResult } from '@gyral/core';
 import type { Instance, Server } from '@lfm/contracts';
-import type { FleetConsole, State } from './console.ts';
+import type { FleetServers, State } from './servers.ts';
 
-const i = intentsOf<typeof FleetConsole>();
+const i = intentsOf<typeof FleetServers>();
 
 export function view(s: State): TemplateResult {
-  const signedIn = s.token !== undefined && s.api !== undefined;
-  return html`
-    <header>
-      <h1>Fleet console</h1>
-      ${signedIn ? html`<button type="button" data-intent=${i.SignOut}>Sign out</button>` : nothing}
-    </header>
-    <main>${body(s)}</main>
-  `;
-}
-
-function body(s: State): TemplateResult {
-  if (s.configError !== undefined) {
-    return html`<p role="alert">${s.configError}</p>`;
-  }
-  if (s.api === undefined) {
-    return html`<p role="status">Finding fleet control…</p>`;
-  }
-  if (s.token === undefined) {
-    return signIn(s);
-  }
   return html`${issued(s)}${servers(s)}${addServer(s)}`;
-}
-
-function signIn(s: State): TemplateResult {
-  return html`
-    <section aria-labelledby="sign-in">
-      <h2 id="sign-in">Sign in</h2>
-      <p>Use the operator's API token. The console keeps it in this browser until you sign out.</p>
-      <form data-intent=${i.SignIn}>
-        <label>
-          API token
-          <input type="password" name="token" autocomplete="off" required
-            value=${s.signIn.token} data-intent=${i.TokenEdited} />
-        </label>
-        <button type="submit" aria-busy=${s.signIn.busy} ?disabled=${s.signIn.busy}>Sign in</button>
-      </form>
-      ${s.signIn.error === undefined ? nothing : html`<p role="alert">${s.signIn.error}</p>`}
-    </section>
-  `;
 }
 
 function issued(s: State): TemplateResult | typeof nothing {
