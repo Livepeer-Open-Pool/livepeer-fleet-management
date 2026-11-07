@@ -106,8 +106,9 @@ writes the numbers into RELIABILITY and the scaling stages.
   from the head of its `delta` branch (`46c24fe`), and kept as anvil state.
   Whether that commit's contracts are byte for byte the ones Arbitrum One
   runs is not checked. On a local network the scripts deploy
-  `AdjustableRoundsManager`, so rounds count anvil's blocks and a test can
-  set the round. The Minter reads L1's circulating supply from an
+  `AdjustableRoundsManager`, which keeps its own block number: a test passes
+  a round with its `mineBlocks`, gives it a block hash with `setBlockHash`,
+  and initializes it. The Minter reads L1's circulating supply from an
   `L2LPTDataCache`, which only Arbitrum has, so the protocol's own dummy is
   deployed and registered too; without it no round initializes. A stand-in
   ETH/USD feed answers 2,000 USD an ether at the latest block's time, and

@@ -133,8 +133,11 @@ compiles the protocol, which takes minutes, so `make check` leaves it out.
   ether. Anvil mines a block a second, so its answer is never stale.
 - The protocol's `DummyL2LPTDataCache` is deployed and registered: the Minter
   reads L1's circulating supply from it, and without it no round initializes.
-- Rounds are the local deployment's `AdjustableRoundsManager`: 5,760 blocks
-  each, or set directly.
+- Rounds are the local deployment's `AdjustableRoundsManager`, which keeps
+  its own block number: anvil's blocks do not advance it. A round of 5,760
+  blocks passes when anyone calls its `mineBlocks(5760)`, and `setBlockHash`
+  gives the round the block hash tickets are checked against, zero until
+  set. Then `livepeer chain round initialize` starts the round.
 - The chain id is 31337, and anvil's test accounts are funded; the first
   deployed the contracts and owns them.
 

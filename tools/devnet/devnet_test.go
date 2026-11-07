@@ -51,6 +51,24 @@ func rpc(url, method string, params ...any) (string, error) {
 	return out.Result, nil
 }
 
+// deployer is anvil's first account, which deployed the contracts and which
+// the devnet leaves unlocked.
+const deployer = "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266"
+
+// rpcObject calls the devnet's JSON-RPC and answers an object result.
+func rpcObject(url, method string, params ...any) (map[string]any, error) {
+	body, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+	res, err := http.Post(url, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	defer res.Body.Close()
+	var out struct {
+		Result map[string]any `json:"result"`
+	}
+	return out.Result, json.NewDecoder(res.Body).Decode(&out)
+}
+
 // word answers the i-th 32-byte word of a call's hex result.
 func word(t *testing.T, result string, i int) *big.Int {
 	t.Helper()
@@ -110,8 +128,38 @@ func TestTheDevnetHasLivepeersContractsAndAFreshPriceFeed(t *testing.T) {
 	if protocol := chain("protocol", "get"); !strings.Contains(protocol, "Paused: false") || !strings.Contains(protocol, "Supply: ") {
 		t.Errorf("the protocol, unpaused:\n%s", protocol)
 	}
-	if round := chain("round", "get"); !strings.Contains(round, "Initialized: true") {
-		t.Errorf("the current round, initialized:\n%s", round)
+	if round := chain("round", "get"); !strings.Contains(round, "Current round: 0") || !strings.Contains(round, "Initialized: true") {
+		t.Errorf("round 0, initialized:\n%s", round)
+	}
+
+	// Rounds are the rounds manager's own blocks, not anvil's: a round passes
+	// when it mines 5,760 of them, and the round's block hash, which tickets
+	// are checked against, is whatever it is set to. Anyone may do both; the
+	// deployer, unlocked, does. Then the round initializes, which needs the
+	// Minter to read the global supply through the data cache's stand-in.
+	send := func(data string) {
+		t.Helper()
+		tx, err := rpc(url, "eth_sendTransaction", map[string]string{"from": deployer, "to": addresses["RoundsManager"], "data": data})
+		if err != nil {
+			t.Fatalf("%s: %v", data[:10], err)
+		}
+		for deadline := time.Now().Add(15 * time.Second); ; time.Sleep(200 * time.Millisecond) {
+			if receipt, err := rpcObject(url, "eth_getTransactionReceipt", tx); err == nil && receipt["status"] != nil {
+				if receipt["status"] != "0x1" {
+					t.Fatalf("%s reverted: %v", data[:10], receipt)
+				}
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s was not mined", data[:10])
+			}
+		}
+	}
+	send("0xf82de7b0" + fmt.Sprintf("%064x", 5760))                                         // mineBlocks(5760)
+	send("0x2127c30a" + "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90") // setBlockHash
+	send("0xd4807fb2")                                                                      // initializeRound()
+	if round := chain("round", "get"); !strings.Contains(round, "Current round: 1") || !strings.Contains(round, "Last initialized round: 1") {
+		t.Errorf("round 1, initialized:\n%s", round)
 	}
 
 	// The stand-in feed: 2,000 USD an ether at 8 decimals, observed at the
