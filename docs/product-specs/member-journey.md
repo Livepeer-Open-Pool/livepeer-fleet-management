@@ -1,6 +1,10 @@
 # A pool member, start to finish
 
-Status: specified.
+Status: built. `make journey` runs it through the member and admin sites
+against a pool and fleet control built from the checkout, paying on a dev
+chain; `make contract` runs the agent, the node and rotation against the
+pinned node. The session cap in step 2 (`lfm-a41`) and the link in step 6
+(`lfm-43p`) are still to come.
 
 Alice has a server with two RTX 4090s and wants to earn from it through Open
 Pool's `us-east` region.
