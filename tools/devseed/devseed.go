@@ -58,7 +58,7 @@ func test(path string, checks ...map[string]any) map[string]any {
 	if checks == nil {
 		checks = []map[string]any{}
 	}
-	return map[string]any{"method": "GET", "path": path, "headers": []any{}, "body_kind": "none", "body": "",
+	return map[string]any{"method": "GET", "path": path, "headers": []any{}, "body_kind": "none", "body": "", "parts": []any{},
 		"expect_status": 200, "expect_content_type": "", "expect_contains": []any{}, "expect_json": checks,
 		"expect_min_bytes": 0, "expect_stream": map[string]any{"min_events": 0, "last_contains": ""}, "timeout_ms": 5000}
 }

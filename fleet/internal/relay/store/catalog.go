@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -190,4 +191,29 @@ func (c *CatalogCache) Load() (types.Catalog, bool, error) {
 	}
 	cat, err := parseCatalog(data)
 	return cat, err == nil, err
+}
+
+// TestFile fetches a file a deployment's test uploads: what to call it, its
+// type, and what is in it.
+func (c *Control) TestFile(ctx context.Context, id string) (types.TestFile, error) {
+	target := c.base.JoinPath("/v1/relay/test-files", id).String()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
+	if err != nil {
+		return types.TestFile{}, err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.token)
+	resp, err := c.http.Do(req)
+	if err != nil {
+		return types.TestFile{}, err
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 6<<20))
+	if err != nil {
+		return types.TestFile{}, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		return types.TestFile{}, refusal(resp.StatusCode, data)
+	}
+	_, params, _ := mime.ParseMediaType(resp.Header.Get("Content-Disposition"))
+	return types.TestFile{Name: params["filename"], ContentType: resp.Header.Get("Content-Type"), Data: data}, nil
 }

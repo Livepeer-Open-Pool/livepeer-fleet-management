@@ -1,0 +1,11 @@
+{
+  "title": "TestPart",
+  "description": "One field of a test's upload: a text value, or a file fleet control keeps, which relays fetch before they send the test.",
+  "type": "object",
+  "required": ["name", "value", "file"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,100}$" },
+    "value": { "type": "string", "pattern": "^[\\s\\S]{0,1000}$", "description": "The field's text; empty for a file." },
+    "file": { "type": "string", "pattern": "^(sample:[A-Za-z0-9._-]{1,64}|sha256:[0-9a-f]{64})?$", "description": "The file it sends, by its id: sample:<name> for one fleet control comes with, sha256:<hex> for one uploaded; empty for a text field." }
+  }
+}

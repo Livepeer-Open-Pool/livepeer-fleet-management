@@ -45,7 +45,7 @@ func stateJSON(s desired.Signed) string {
 }
 
 // modelsTest is a test as fleet control keeps it.
-const modelsTest = `{"method":"GET","path":"/v1/models","headers":[],"body_kind":"none","body":"","expect_status":200,
+const modelsTest = `{"method":"GET","path":"/v1/models","headers":[],"body_kind":"none","body":"","parts":[],"expect_status":200,
  "expect_content_type":"application/json","expect_contains":[],"expect_json":[{"path":"data[0].id","is":"not_empty","value":""}],
  "expect_min_bytes":0,"expect_stream":{"min_events":0,"last_contains":""},"timeout_ms":5000}`
 

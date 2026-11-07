@@ -37,7 +37,7 @@ test('creates a deployment, changes its price and keeps it, writes its test, and
   await test.fill('{ "method": ');
   await page.getByRole('button', { name: 'Save test' }).click();
   await expect(page.locator('section[aria-labelledby=test] [role=alert]')).toContainText('The test is not JSON');
-  const example = { method: 'GET', path: '/health', headers: [], body_kind: 'none', body: '', expect_status: 200, expect_content_type: '',
+  const example = { method: 'GET', path: '/health', headers: [], body_kind: 'none', body: '', parts: [], expect_status: 200, expect_content_type: '',
     expect_contains: [], expect_json: [], expect_min_bytes: 0, expect_stream: { min_events: 0, last_contains: '' } };
   await test.fill(JSON.stringify({ ...example, timeout_ms: 0 }));
   await page.getByRole('button', { name: 'Save test' }).click();

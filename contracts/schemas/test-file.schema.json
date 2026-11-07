@@ -1,0 +1,15 @@
+{
+  "title": "TestFile",
+  "description": "A file a deployment's test can upload: a sample fleet control comes with, or one the operator uploaded, named by its content so the same file has the same id everywhere.",
+  "type": "object",
+  "required": ["id", "name", "content_type", "size", "sample", "about", "created_at"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^(sample:[A-Za-z0-9._-]{1,64}|sha256:[0-9a-f]{64})$" },
+    "name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f/\\\\]{1,255}$", "description": "The file's own name, which an upload sends it as." },
+    "content_type": { "type": "string", "pattern": "^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$", "description": "Its media type, without parameters." },
+    "size": { "type": "integer", "minimum": 1 },
+    "sample": { "type": "boolean", "description": "Whether fleet control comes with it." },
+    "about": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{0,200}$", "description": "What a sample is; empty for an upload." },
+    "created_at": { "type": "string", "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$", "description": "When it was uploaded, UTC; empty for a sample." }
+  }
+}

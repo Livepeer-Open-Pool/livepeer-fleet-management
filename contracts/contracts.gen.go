@@ -772,6 +772,48 @@ func (v *TestHeader) Validate() error {
 	)
 }
 
+// TestPart is one field of a test's upload: a text value, or a file fleet
+// control keeps, which relays fetch before they send the test.
+type TestPart struct {
+	Name string `json:"name"`
+
+	// The field's text; empty for a file.
+	Value string `json:"value"`
+
+	// The file it sends, by its id: sample:<name> for one fleet control comes
+	// with, sha256:<hex> for one uploaded; empty for a text field.
+	File string `json:"file"`
+}
+
+var testPartKeys = []string{"name", "value", "file"}
+
+var testPartNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,100}$")
+
+var testPartValuePattern = regexp.MustCompile("^[\\s\\S]{0,1000}$")
+
+var testPartFilePattern = regexp.MustCompile("^(sample:[A-Za-z0-9._-]{1,64}|sha256:[0-9a-f]{64})?$")
+
+// UnmarshalJSON decodes a TestPart strictly: every field must be present and valid.
+func (v *TestPart) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "TestPart", testPartKeys); err != nil {
+		return err
+	}
+	type plain TestPart
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *TestPart) Validate() error {
+	return firstError(
+		checkPattern("TestPart.name", v.Name, testPartNamePattern),
+		checkPattern("TestPart.value", v.Value, testPartValuePattern),
+		checkPattern("TestPart.file", v.File, testPartFilePattern),
+	)
+}
+
 // ValueCheck is something a deployment test asks of one value in a JSON
 // answer.
 type ValueCheck struct {
@@ -860,12 +902,16 @@ type DeploymentTest struct {
 
 	Headers []TestHeader `json:"headers"`
 
-	// No body; body as application/json; or body as it is, its type set by
-	// headers.
+	// No body; body as application/json; body as it is, its type set by headers;
+	// or parts as multipart/form-data, an upload.
 	BodyKind string `json:"body_kind"`
 
-	// The request's body, at most 256 kB; empty when body_kind is none.
+	// The request's body, at most 256 kB; empty when body_kind is none or form.
 	Body string `json:"body"`
+
+	// An upload's fields, in order: from 1 to 20 when body_kind is form, none
+	// otherwise.
+	Parts []TestPart `json:"parts"`
 
 	// The status a good answer has.
 	ExpectStatus int64 `json:"expect_status"`
@@ -889,7 +935,7 @@ type DeploymentTest struct {
 	TimeoutMs int64 `json:"timeout_ms"`
 }
 
-var deploymentTestKeys = []string{"method", "path", "headers", "body_kind", "body", "expect_status", "expect_content_type", "expect_contains", "expect_json", "expect_min_bytes", "expect_stream", "timeout_ms"}
+var deploymentTestKeys = []string{"method", "path", "headers", "body_kind", "body", "parts", "expect_status", "expect_content_type", "expect_contains", "expect_json", "expect_min_bytes", "expect_stream", "timeout_ms"}
 
 var deploymentTestPathPattern = regexp.MustCompile("^/[\\x21-\\x7E]*$")
 
@@ -917,8 +963,9 @@ func (v *DeploymentTest) Validate() error {
 		checkEnum("DeploymentTest.method", v.Method, "GET", "POST", "PUT", "PATCH", "DELETE"),
 		checkPattern("DeploymentTest.path", v.Path, deploymentTestPathPattern),
 		checkList("DeploymentTest.headers", v.Headers),
-		checkEnum("DeploymentTest.body_kind", v.BodyKind, "none", "json", "text"),
+		checkEnum("DeploymentTest.body_kind", v.BodyKind, "none", "json", "text", "form"),
 		checkPattern("DeploymentTest.body", v.Body, deploymentTestBodyPattern),
+		checkList("DeploymentTest.parts", v.Parts),
 		checkRange("DeploymentTest.expect_status", v.ExpectStatus, 100, 599),
 		checkPattern("DeploymentTest.expect_content_type", v.ExpectContentType, deploymentTestExpectContentTypePattern),
 		checkStrings("DeploymentTest.expect_contains", v.ExpectContains, deploymentTestExpectContainsPattern),
@@ -3005,6 +3052,94 @@ func (v *TermsInForce) UnmarshalJSON(data []byte) error {
 func (v *TermsInForce) Validate() error {
 	return firstError(
 		checkList("TermsInForce.terms", v.Terms),
+	)
+}
+
+// TestFile is a file a deployment's test can upload: a sample fleet control
+// comes with, or one the operator uploaded, named by its content so the same
+// file has the same id everywhere.
+type TestFile struct {
+	ID string `json:"id"`
+
+	// The file's own name, which an upload sends it as.
+	Name string `json:"name"`
+
+	// Its media type, without parameters.
+	ContentType string `json:"content_type"`
+
+	Size int64 `json:"size"`
+
+	// Whether fleet control comes with it.
+	Sample bool `json:"sample"`
+
+	// What a sample is; empty for an upload.
+	About string `json:"about"`
+
+	// When it was uploaded, UTC; empty for a sample.
+	CreatedAt string `json:"created_at"`
+}
+
+var testFileKeys = []string{"id", "name", "content_type", "size", "sample", "about", "created_at"}
+
+var testFileIDPattern = regexp.MustCompile("^(sample:[A-Za-z0-9._-]{1,64}|sha256:[0-9a-f]{64})$")
+
+var testFileNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f/\\\\]{1,255}$")
+
+var testFileContentTypePattern = regexp.MustCompile("^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$")
+
+var testFileAboutPattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{0,200}$")
+
+var testFileCreatedAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
+
+// UnmarshalJSON decodes a TestFile strictly: every field must be present and valid.
+func (v *TestFile) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "TestFile", testFileKeys); err != nil {
+		return err
+	}
+	type plain TestFile
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *TestFile) Validate() error {
+	return firstError(
+		checkPattern("TestFile.id", v.ID, testFileIDPattern),
+		checkPattern("TestFile.name", v.Name, testFileNamePattern),
+		checkPattern("TestFile.content_type", v.ContentType, testFileContentTypePattern),
+		checkMin("TestFile.size", v.Size, 1),
+		checkPattern("TestFile.about", v.About, testFileAboutPattern),
+		checkPattern("TestFile.created_at", v.CreatedAt, testFileCreatedAtPattern),
+	)
+}
+
+// TestFileList is the files tests can upload: the samples first, then
+// uploads, newest first. An upload no test names is dropped a day after it
+// was uploaded.
+type TestFileList struct {
+	Files []TestFile `json:"files"`
+}
+
+var testFileListKeys = []string{"files"}
+
+// UnmarshalJSON decodes a TestFileList strictly: every field must be present and valid.
+func (v *TestFileList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "TestFileList", testFileListKeys); err != nil {
+		return err
+	}
+	type plain TestFileList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *TestFileList) Validate() error {
+	return firstError(
+		checkList("TestFileList.files", v.Files),
 	)
 }
 

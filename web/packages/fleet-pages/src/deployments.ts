@@ -100,7 +100,7 @@ const emptyForm: DeploymentForm = {
 
 /** A test to start from when a deployment has none. */
 const exampleTest: DeploymentTest = {
-  method: 'GET', path: '/', headers: [], body_kind: 'none', body: '', expect_status: 200, expect_content_type: '',
+  method: 'GET', path: '/', headers: [], body_kind: 'none', body: '', parts: [], expect_status: 200, expect_content_type: '',
   expect_contains: [], expect_json: [], expect_min_bytes: 0, expect_stream: { min_events: 0, last_contains: '' },
   timeout_ms: 30000,
 };

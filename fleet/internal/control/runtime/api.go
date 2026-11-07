@@ -72,12 +72,16 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/hold", a.holdInstance)
 	v1.HandleFunc("DELETE /v1/servers/{id}/instances/{deployment}/hold", a.releaseInstance)
 	v1.HandleFunc("GET /v1/servers/{id}/test-results", a.testResults)
+	v1.HandleFunc("GET /v1/test-files", a.listTestFiles)
+	v1.HandleFunc("POST /v1/test-files", a.uploadTestFile)
+	v1.HandleFunc("GET /v1/test-files/{id}", a.testFileContent)
 
 	relays := http.NewServeMux()
 	relays.HandleFunc("GET /v1/relay/config", a.relayConfig)
 	relays.HandleFunc("POST /v1/relay/test-results", a.recordTestResults)
 	relays.HandleFunc("POST /v1/relay/status", a.recordStatus)
 	relays.HandleFunc("POST /v1/relay/usage", a.recordUsage)
+	relays.HandleFunc("GET /v1/relay/test-files/{id}", a.testFileContent)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -402,7 +406,8 @@ func (a *api) failed(w http.ResponseWriter, err error, what string) bool {
 		fail(w, http.StatusConflict, "a "+what+" already has this id")
 	case errors.Is(err, store.ErrInUse):
 		fail(w, http.StatusConflict, "servers are still assigned this deployment; assign them others first")
-	case errors.Is(err, store.ErrUnknownDeployment), errors.Is(err, apptest.ErrInvalid), errors.Is(err, service.ErrInvalidDeployment):
+	case errors.Is(err, store.ErrUnknownDeployment), errors.Is(err, apptest.ErrInvalid), errors.Is(err, service.ErrInvalidDeployment),
+		errors.Is(err, service.ErrInvalidFile):
 		fail(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, store.ErrNoTest), errors.Is(err, store.ErrNotAssigned):
 		fail(w, http.StatusNotFound, err.Error())

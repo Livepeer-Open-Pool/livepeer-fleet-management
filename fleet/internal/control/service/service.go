@@ -127,6 +127,9 @@ func (c *Control) PutTest(ctx context.Context, deploymentID string, t apptest.Te
 	if err != nil {
 		return t, err
 	}
+	if err := c.testFilesExist(ctx, t); err != nil {
+		return t, err
+	}
 	return t, c.notify(c.store.PutTest(ctx, deploymentID, t))
 }
 

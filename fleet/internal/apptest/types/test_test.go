@@ -15,8 +15,7 @@ func translation(adjust func(*apptest.Test)) apptest.Test {
 	return t
 }
 
-// Ported from the fork's TestATestsRequestAndChecksAreValidated, without
-// uploads (lfm-6sx.8).
+// Ported from the fork's TestATestsRequestAndChecksAreValidated.
 func TestATestsRequestAndChecksAreValidated(t *testing.T) {
 	bad := map[string]struct {
 		adjust func(*apptest.Test)
@@ -27,9 +26,29 @@ func TestATestsRequestAndChecksAreValidated(t *testing.T) {
 		"a status that is not":   {func(t *apptest.Test) { t.ExpectStatus = 600 }, "must expect an HTTP status between 100 and 599"},
 		"no time to answer":      {func(t *apptest.Test) { t.TimeoutMs = 0 }, "time limit must be from 1 ms to 5 minutes"},
 		"too long to wait":       {func(t *apptest.Test) { t.TimeoutMs = 300001 }, "time limit must be from 1 ms to 5 minutes"},
-		"unknown body kind":      {func(t *apptest.Test) { t.BodyKind = "xml" }, "body must be none, json or text"},
-		"an upload, for now":     {func(t *apptest.Test) { t.BodyKind = "form" }, "body must be none, json or text"},
-		"JSON that is not":       {func(t *apptest.Test) { t.BodyKind, t.Body = apptest.BodyJSON, `{"model": ` }, "body is not valid JSON"},
+		"unknown body kind":      {func(t *apptest.Test) { t.BodyKind = "xml" }, "body must be none, json, text or form"},
+		"an upload of nothing":   {func(t *apptest.Test) { t.BodyKind = apptest.BodyForm }, "an upload needs at least one field"},
+		"a field with no name": {func(t *apptest.Test) { t.BodyKind, t.Parts = apptest.BodyForm, []apptest.Part{{Name: " ", Value: "x"}} },
+			"every field of an upload needs a name"},
+		"a file and a value": {func(t *apptest.Test) {
+			t.BodyKind, t.Parts = apptest.BodyForm, []apptest.Part{{Name: "file", Value: "x", File: "sample:speech.wav"}}
+		}, `upload field "file" is a file or a text, not both`},
+		"a file that is not named as one": {func(t *apptest.Test) {
+			t.BodyKind, t.Parts = apptest.BodyForm, []apptest.Part{{Name: "file", File: "clip.mp3"}}
+		}, `upload field "file" names no file: a file is sample:<name> or sha256:<64 hex digits>`},
+		"a field's name too long": {func(t *apptest.Test) {
+			t.BodyKind, t.Parts = apptest.BodyForm, []apptest.Part{{Name: strings.Repeat("é", 101), Value: "x"}}
+		}, "the name of an upload field is at most 100 characters"},
+		"a field's text too long": {func(t *apptest.Test) {
+			t.BodyKind, t.Parts = apptest.BodyForm, []apptest.Part{{Name: "prompt", Value: strings.Repeat("é", 1001)}}
+		}, `upload field "prompt" has at most 1000 characters of text`},
+		"too many fields": {func(t *apptest.Test) {
+			t.BodyKind, t.Parts = apptest.BodyForm, make([]apptest.Part, apptest.MaxChecks+1)
+			for i := range t.Parts {
+				t.Parts[i] = apptest.Part{Name: "f", Value: "v"}
+			}
+		}, "an upload has at most 20 fields"},
+		"JSON that is not": {func(t *apptest.Test) { t.BodyKind, t.Body = apptest.BodyJSON, `{"model": ` }, "body is not valid JSON"},
 		"a body too big": {func(t *apptest.Test) { t.BodyKind, t.Body = apptest.BodyText, strings.Repeat("x", apptest.MaxBody+1) },
 			"body must be at most 256 kB"},
 		"a header with no name": {func(t *apptest.Test) { t.Headers = []apptest.Header{{Name: "", Value: "x"}} }, "every header needs a name"},
@@ -69,7 +88,7 @@ func TestATestIsKeptInOneForm(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := apptest.Test{
-		Method: "POST", Path: "/v1/chat/completions", BodyKind: apptest.BodyNone,
+		Method: "POST", Path: "/v1/chat/completions", BodyKind: apptest.BodyNone, Parts: []apptest.Part{},
 		Headers:           []apptest.Header{{Name: "X-Model", Value: "qwen"}},
 		ExpectStatus:      200,
 		ExpectContentType: "text/event-stream",
@@ -90,5 +109,29 @@ func TestATestIsKeptInOneForm(t *testing.T) {
 	got, err = apptest.Test{Path: "/health", ExpectStatus: 200, TimeoutMs: 1000}.Normalize()
 	if err != nil || got.BodyKind != apptest.BodyNone {
 		t.Fatalf("got %+v, %v", got, err)
+	}
+}
+
+func TestAnUploadIsKeptAsItsFieldsInOrder(t *testing.T) {
+	got, err := translation(func(t *apptest.Test) {
+		t.BodyKind, t.Body = apptest.BodyForm, "left over"
+		t.Parts = []apptest.Part{{Name: " file ", File: " sha256:" + strings.Repeat("ab", 32) + " "}, {Name: "model", Value: " whisper-1 "},
+			{Name: "clip", File: "sample:speech.wav"}}
+	}).Normalize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []apptest.Part{{Name: "file", File: "sha256:" + strings.Repeat("ab", 32)}, {Name: "model", Value: " whisper-1 "},
+		{Name: "clip", File: "sample:speech.wav"}}
+	if got.Body != "" || !reflect.DeepEqual(got.Parts, want) {
+		t.Fatalf("got %q, %+v", got.Body, got.Parts)
+	}
+	if files := got.Files(); !reflect.DeepEqual(files, []string{"sha256:" + strings.Repeat("ab", 32), "sample:speech.wav"}) {
+		t.Fatalf("the files it names: %v", files)
+	}
+	// Any other test sends no fields, whatever it was given.
+	got, _ = translation(func(t *apptest.Test) { t.Parts = []apptest.Part{{Name: "file", Value: "x"}} }).Normalize()
+	if len(got.Parts) != 0 || got.Parts == nil {
+		t.Fatalf("a test with no upload kept %+v", got.Parts)
 	}
 }

@@ -205,6 +205,16 @@ export const TestHeader = z.object({
 });
 export type TestHeader = z.infer<typeof TestHeader>;
 
+/** One field of a test's upload: a text value, or a file fleet control keeps, which relays fetch before they send the test. */
+export const TestPart = z.object({
+  name: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]{1,100}$")),
+  /** The field's text; empty for a file. */
+  value: z.string().regex(new RegExp("^[\\s\\S]{0,1000}$")),
+  /** The file it sends, by its id: sample:<name> for one fleet control comes with, sha256:<hex> for one uploaded; empty for a text field. */
+  file: z.string().regex(new RegExp("^(sample:[A-Za-z0-9._-]{1,64}|sha256:[0-9a-f]{64})?$")),
+});
+export type TestPart = z.infer<typeof TestPart>;
+
 /** Something a deployment test asks of one value in a JSON answer. */
 export const ValueCheck = z.object({
   /** Leads to the value: names joined by dots, positions in brackets, as in data[0].embedding. */
@@ -231,10 +241,12 @@ export const DeploymentTest = z.object({
   /** The request's path on the app, with its query if it has one. */
   path: z.string().regex(new RegExp("^/[\\x21-\\x7E]*$")),
   headers: z.array(TestHeader),
-  /** No body; body as application/json; or body as it is, its type set by headers. */
-  body_kind: z.enum(["none", "json", "text"]),
-  /** The request's body, at most 256 kB; empty when body_kind is none. */
+  /** No body; body as application/json; body as it is, its type set by headers; or parts as multipart/form-data, an upload. */
+  body_kind: z.enum(["none", "json", "text", "form"]),
+  /** The request's body, at most 256 kB; empty when body_kind is none or form. */
   body: z.string().regex(new RegExp("^[\\s\\S]*$")),
+  /** An upload's fields, in order: from 1 to 20 when body_kind is form, none otherwise. */
+  parts: z.array(TestPart),
   /** The status a good answer has. */
   expect_status: z.int().min(100).max(599),
   /** What a good answer's media type starts with, such as audio/ or application/json; empty asks nothing of it. */
@@ -805,6 +817,29 @@ export const TermsInForce = z.object({
   terms: z.array(Terms),
 });
 export type TermsInForce = z.infer<typeof TermsInForce>;
+
+/** A file a deployment's test can upload: a sample fleet control comes with, or one the operator uploaded, named by its content so the same file has the same id everywhere. */
+export const TestFile = z.object({
+  id: z.string().regex(new RegExp("^(sample:[A-Za-z0-9._-]{1,64}|sha256:[0-9a-f]{64})$")),
+  /** The file's own name, which an upload sends it as. */
+  name: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f/\\\\]{1,255}$")),
+  /** Its media type, without parameters. */
+  content_type: z.string().regex(new RegExp("^[a-z0-9!#$&^_.+-]+/[a-z0-9!#$&^_.+-]+$")),
+  size: z.int().min(1),
+  /** Whether fleet control comes with it. */
+  sample: z.boolean(),
+  /** What a sample is; empty for an upload. */
+  about: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]{0,200}$")),
+  /** When it was uploaded, UTC; empty for a sample. */
+  created_at: z.string().regex(new RegExp("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")),
+});
+export type TestFile = z.infer<typeof TestFile>;
+
+/** The files tests can upload: the samples first, then uploads, newest first. An upload no test names is dropped a day after it was uploaded. */
+export const TestFileList = z.object({
+  files: z.array(TestFile),
+});
+export type TestFileList = z.infer<typeof TestFileList>;
 
 /** One test of an instance: what a relay found when it sent the deployment's test to the server. */
 export const TestResult = z.object({

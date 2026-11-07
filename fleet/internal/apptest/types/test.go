@@ -10,8 +10,10 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // What a test's request carries.
@@ -22,6 +24,8 @@ const (
 	BodyJSON = "json"
 	// BodyText sends Body as it is; its type is whatever Headers say.
 	BodyText = "text"
+	// BodyForm sends Parts as multipart/form-data: an upload.
+	BodyForm = "form"
 )
 
 // What a ValueCheck asks of the value at its path.
@@ -39,6 +43,9 @@ const (
 	MaxBody      = 256 << 10
 	MaxChecks    = 20
 	MaxTimeoutMs = 5 * 60 * 1000
+	// An upload field's name and text, in characters.
+	MaxPartName  = 100
+	MaxPartValue = 1000
 )
 
 // ErrInvalid is the error every test that does not hold wraps.
@@ -54,6 +61,8 @@ type Test struct {
 	BodyKind string `json:"body_kind"`
 	// Body is the request's body when it is json or text.
 	Body string `json:"body"`
+	// Parts are the fields of an upload, in order; empty for any other body.
+	Parts []Part `json:"parts"`
 	// ExpectStatus is the status a good answer has.
 	ExpectStatus int `json:"expect_status"`
 	// ExpectContentType is what a good answer's type starts with, such as
@@ -74,6 +83,34 @@ type Test struct {
 
 // Defined says whether there is a test: the zero Test asks nothing.
 func (t Test) Defined() bool { return t.Path != "" }
+
+// Part is one field of an upload: a text value, or a file fleet control
+// keeps, which relays fetch before they send the test.
+type Part struct {
+	Name  string `json:"name"`
+	Value string `json:"value"`
+	// File names a file by its id: sample:<name> for one fleet control
+	// comes with, sha256:<hex> for one the operator uploaded. Empty for a
+	// text field.
+	File string `json:"file"`
+}
+
+// fileID is how a file is named: a sample's name, or an upload's content.
+var fileID = regexp.MustCompile(`^(sample:[A-Za-z0-9._-]{1,64}|sha256:[0-9a-f]{64})$`)
+
+// IsFileID says whether id names a file as a test's field does.
+func IsFileID(id string) bool { return fileID.MatchString(id) }
+
+// Files answers the files an upload names, in order, each once.
+func (t Test) Files() []string {
+	var files []string
+	for _, p := range t.Parts {
+		if p.File != "" && !slices.Contains(files, p.File) {
+			files = append(files, p.File)
+		}
+	}
+	return files
+}
 
 // Header is one header of a test's request.
 type Header struct {
@@ -167,17 +204,55 @@ func (t *Test) normalizeRequest() error {
 	}
 	switch t.BodyKind {
 	case BodyNone:
-		t.Body = ""
+		t.Body, t.Parts = "", []Part{}
 	case BodyJSON, BodyText:
+		t.Parts = []Part{}
 		if len(t.Body) > MaxBody {
 			return invalid("its body must be at most %d kB", MaxBody>>10)
 		}
 		if t.BodyKind == BodyJSON && !json.Valid([]byte(t.Body)) {
 			return invalid("its body is not valid JSON")
 		}
+	case BodyForm:
+		t.Body = ""
+		return t.normalizeParts()
 	default:
-		return invalid("its body must be none, json or text")
+		return invalid("its body must be none, json, text or form")
 	}
+	return nil
+}
+
+// normalizeParts checks an upload's fields.
+func (t *Test) normalizeParts() error {
+	if len(t.Parts) == 0 {
+		return invalid("an upload needs at least one field")
+	}
+	if len(t.Parts) > MaxChecks {
+		return invalid("an upload has at most %d fields", MaxChecks)
+	}
+	parts := make([]Part, len(t.Parts))
+	for i, p := range t.Parts {
+		p.Name, p.File = strings.TrimSpace(p.Name), strings.TrimSpace(p.File)
+		if p.Name == "" || strings.IndexFunc(p.Name, unicode.IsControl) >= 0 {
+			return invalid("every field of an upload needs a name")
+		}
+		if utf8.RuneCountInString(p.Name) > MaxPartName {
+			return invalid("the name of an upload field is at most %d characters", MaxPartName)
+		}
+		if utf8.RuneCountInString(p.Value) > MaxPartValue {
+			return invalid("upload field %q has at most %d characters of text", p.Name, MaxPartValue)
+		}
+		if p.File != "" {
+			if p.Value != "" {
+				return invalid("upload field %q is a file or a text, not both", p.Name)
+			}
+			if !IsFileID(p.File) {
+				return invalid("upload field %q names no file: a file is sample:<name> or sha256:<64 hex digits>", p.Name)
+			}
+		}
+		parts[i] = p
+	}
+	t.Parts = parts
 	return nil
 }
 

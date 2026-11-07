@@ -16,7 +16,9 @@ does not want to keep a static list of them in the node's configuration.
 3. **Define a deployment.** The capability (`chat`), the container image pinned
    by digest, the model and its revision, the mode (single-shot), the price in
    USD per hour or per request, the session cap, and a test: a request and what
-   a good answer looks like.
+   a good answer looks like. A test of an app that takes files, such as speech
+   to text, uploads one: a sample fleet control comes with, or a file Dana
+   uploaded once.
 4. **Add a server.** The console shows the server's credential once, with the
    command that starts the fleet agent. Dana runs it on the server.
 5. **The server comes online.** The agent dials the relay, receives its desired

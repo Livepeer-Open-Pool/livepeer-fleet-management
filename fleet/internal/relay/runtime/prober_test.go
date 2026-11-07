@@ -2,15 +2,18 @@ package runtime_test
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/runtime"
+	relaytypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
 // dialer is a tunnel that reaches an app the test serves, as an agent would
@@ -99,5 +102,69 @@ func TestALongStreamIsJudgedByItsEnd(t *testing.T) {
 	outcome := runtime.Prober{}.Probe(context.Background(), link, "gpu-1", "chat", test)
 	if !outcome.OK {
 		t.Fatalf("want a pass, got %+v", outcome)
+	}
+}
+
+// files is fleet control's test files as a relay fetches them, counting
+// each fetch.
+type files struct {
+	kept    map[string]relaytypes.TestFile
+	fetched int
+}
+
+func (f *files) TestFile(_ context.Context, id string) (relaytypes.TestFile, error) {
+	f.fetched++
+	file, ok := f.kept[id]
+	if !ok {
+		return relaytypes.TestFile{}, errors.New("fleet control has no file " + id)
+	}
+	return file, nil
+}
+
+// Ported from the fork's TestARunnersTestIsSentWithItsFiles.
+func TestATestIsSentWithItsFiles(t *testing.T) {
+	clip := "sha256:" + strings.Repeat("ab", 32)
+	source := &files{kept: map[string]relaytypes.TestFile{clip: {Name: "clip.mp3", ContentType: "audio/mpeg", Data: []byte("ID3 a clip")}}}
+	type part struct{ name, filename, contentType, data string }
+	var got []part
+	link := app(t, func(w http.ResponseWriter, r *http.Request) {
+		reader, err := r.MultipartReader()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
+		for {
+			p, err := reader.NextPart()
+			if err != nil {
+				break
+			}
+			data, _ := io.ReadAll(p)
+			got = append(got, part{p.FormName(), p.FileName(), p.Header.Get("Content-Type"), string(data)})
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"text":"Hello"}`)
+	})
+	test := apptest.Test{Method: "POST", Path: "/v1/audio/translations", BodyKind: apptest.BodyForm, ExpectStatus: 200, TimeoutMs: 2000,
+		Parts: []apptest.Part{{Name: "file", File: clip}, {Name: "model", Value: "whisper-1"}}}
+	prober := runtime.Prober{Files: runtime.KeepFiles(source)}
+	if outcome := prober.Probe(context.Background(), link, "gpu-1", "whisper", test); !outcome.OK {
+		t.Fatalf("want a pass, got %+v", outcome)
+	}
+	want := []part{{"file", "clip.mp3", "audio/mpeg", "ID3 a clip"}, {"model", "", "", "whisper-1"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("the app got %+v, want %+v", got, want)
+	}
+	// A file is fetched once: it is named by its content, so it never changes.
+	prober.Probe(context.Background(), link, "gpu-1", "whisper", test)
+	if source.fetched != 1 {
+		t.Fatalf("fetched %d times", source.fetched)
+	}
+
+	// A file fleet control does not have fails the test, saying so, and sends nothing.
+	got = nil
+	test.Parts[0].File = "sha256:" + strings.Repeat("cd", 32)
+	outcome := prober.Probe(context.Background(), link, "gpu-1", "whisper", test)
+	if outcome.OK || !strings.Contains(outcome.Detail, "could not fetch the test's file") || got != nil {
+		t.Fatalf("got %+v, sent %+v", outcome, got)
 	}
 }
