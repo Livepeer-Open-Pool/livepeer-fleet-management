@@ -71,7 +71,7 @@ func TestReadsADatabaseThePinnedNodeCreated(t *testing.T) {
 	if err != nil || len(read) != 1 {
 		t.Fatalf("got %v, %v", read, err)
 	}
-	if r := read[0]; r.Sig != "0x09ab" || r.FaceValueWei.String() != "250000000000000000" ||
+	if r := read[0]; r.Sig != sigHex(9) || r.Sender != payer || r.TxHash != txOf(9) || r.FaceValueWei.String() != "250000000000000000" ||
 		!r.SettledAt.Equal(time.Date(2026, 11, 7, 10, 0, 0, 123456789, time.UTC)) {
 		t.Fatalf("got %+v", r)
 	}

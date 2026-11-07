@@ -1,6 +1,7 @@
 // Command pool-redemption-reader reads the tickets the node settled from its
 // payments database, read-only, beside the node and as the node's user, and
-// stops when the database has migrations it was not tested against.
+// delivers them to the pool's ledger. It stops when the database has
+// migrations it was not tested against.
 //
 //	pool-redemption-reader -config reader.json
 package main
@@ -9,6 +10,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"net/http"
 	"os"
 	"os/signal"
 	"syscall"
@@ -37,7 +39,7 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.Parse(data)
+	cfg, err := config.Parse(data, os.ReadFile)
 	if err != nil {
 		return err
 	}
@@ -48,5 +50,6 @@ func run(ctx context.Context, path string) error {
 	defer payments.Close()
 	ticker := time.NewTicker(cfg.PollEvery)
 	defer ticker.Stop()
-	return runtime.Run(ctx, service.NewReader(payments), ticker.C, logging.New(os.Stdout, "pool-redemption-reader"))
+	pool := runtime.Pool{API: cfg.PoolAPI, Token: cfg.PoolToken, NodeID: cfg.NodeID, HTTP: &http.Client{Timeout: 30 * time.Second}}
+	return runtime.Run(ctx, service.NewReader(payments), pool, ticker.C, logging.New(os.Stdout, "pool-redemption-reader"))
 }

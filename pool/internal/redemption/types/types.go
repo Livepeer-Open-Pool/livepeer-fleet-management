@@ -19,6 +19,9 @@ type Redemption struct {
 	// Sig is the ticket's signature, 0x-prefixed hex: it names the ticket.
 	Sig          string
 	FaceValueWei *big.Int
+	Sender       string // the payer's address, as the node wrote it
+	Recipient    string // the orchestrator address the ticket credited
+	TxHash       string // the redemption's transaction; empty when the node found the ticket already used
 	SettledAt    time.Time
 }
 

@@ -1,10 +1,12 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
+	"fmt"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -62,19 +64,34 @@ func exec(t *testing.T, db *sql.DB, query string, args ...any) {
 	}
 }
 
+// The addresses the node writes, checksummed as go-ethereum writes them.
+const (
+	payer     = "0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed"
+	recipient = "0xfB6916095ca1df60bB79Ce92cE3Ea74c37c5d359"
+)
+
+// sigOf is a 65-byte ticket signature made of b, and sigHex the same in hex.
+func sigOf(b byte) []byte { return bytes.Repeat([]byte{b}, 65) }
+
+func sigHex(b byte) string { return "0x" + strings.Repeat(fmt.Sprintf("%02x", b), 65) }
+
+// txOf is the redemption transaction the node records for ticket b.
+func txOf(b byte) string { return "0x" + strings.Repeat(fmt.Sprintf("%02x", b), 32) }
+
 // win stores a winning ticket as the node does, settled at redeemedAt
-// (RFC 3339, as the node writes it) or not yet when it is empty.
+// (RFC 3339, as the node writes it) with its transaction, or not yet when it
+// is empty.
 func win(t *testing.T, path string, sig byte, faceWei string, redeemedAt string) {
 	t.Helper()
 	face, _ := new(big.Int).SetString(faceWei, 10)
-	var settled any
+	var settled, tx any
 	if redeemedAt != "" {
-		settled = redeemedAt
+		settled, tx = redeemedAt, txOf(sig)
 	}
 	exec(t, open(t, path), `INSERT INTO winning_tickets(payer_address,recipient,face_value,win_prob,ticket_nonce,recipient_rand,
-		recipient_rand_hash,sig,creation_round,creation_round_block_hash,params_expiration_block,enqueued_at,redeemed_at)
-		VALUES('0xpayer','0xrecipient',?,?,1,?,'0xhash',?,4000,'0xblock','123','2026-11-07T00:00:00Z',?)`,
-		face.Bytes(), []byte{1}, []byte{2}, []byte{sig, 0xab}, settled)
+		recipient_rand_hash,sig,creation_round,creation_round_block_hash,params_expiration_block,enqueued_at,redeemed_at,tx_hash)
+		VALUES(?,?,?,?,1,?,'0xhash',?,4000,'0xblock','123','2026-11-07T00:00:00Z',?,?)`,
+		payer, recipient, face.Bytes(), []byte{1}, []byte{2}, sigOf(sig), settled, tx)
 }
 
 func TestReadsTheMigrationsTheNodeApplied(t *testing.T) {
@@ -119,8 +136,8 @@ func TestReadsEachSettledTicketsSignatureFaceValueAndTime(t *testing.T) {
 		t.Fatalf("got %d redemptions, want the one settled", len(got))
 	}
 	r := got[0]
-	if r.Sig != "0x01ab" || r.FaceValueWei.String() != "1000000000000000000" ||
-		!r.SettledAt.Equal(time.Date(2026, 11, 7, 10, 0, 0, 250_000_000, time.UTC)) {
+	if r.Sig != sigHex(1) || r.FaceValueWei.String() != "1000000000000000000" || r.Sender != payer || r.Recipient != recipient ||
+		r.TxHash != txOf(1) || !r.SettledAt.Equal(time.Date(2026, 11, 7, 10, 0, 0, 250_000_000, time.UTC)) {
 		t.Fatalf("got %+v", r)
 	}
 }
@@ -144,7 +161,7 @@ func TestReadsTicketsSettledSinceATimeToTheNanosecond(t *testing.T) {
 	for _, r := range got {
 		sigs = append(sigs, r.Sig)
 	}
-	if strings.Join(sigs, " ") != "0x02ab 0x03ab 0x04ab" {
+	if strings.Join(sigs, " ") != strings.Join([]string{sigHex(2), sigHex(3), sigHex(4)}, " ") {
 		t.Fatalf("got %v, want the three settled at or after 10:00:00, in time order", sigs)
 	}
 }
