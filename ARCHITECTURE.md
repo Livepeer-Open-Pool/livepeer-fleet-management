@@ -71,7 +71,8 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/internal/agent` | The agent's domain: its apps, config, the tunnel loop with backoff, and routing the relay's requests to apps | exists |
 | `fleet/cmd/fleet` | The operator's CLI | exists: deployments, tests, servers, holds, retirement, credentials, the signing key and usage |
 | `fleet/internal/cli` | The CLI's commands and its Control API client | exists |
-| `pool/cmd/pool` | The pool service and its API | planned |
+| `pool/cmd/pool` | The pool service and its API | started: keeps the ledger of usage, read from fleet control's usage log; no API yet |
+| `pool/internal/ledger` | The ledger's domain: payout windows, the usage booked in them, and reading fleet control's usage log | exists |
 | `pool/cmd/pool-redemption-reader` | Reads settled tickets from the node's database | exists: reads them read-only and logs each, and stops on migrations it was not tested against; delivers them to the pool with `lfm-7n7.3` |
 | `pool/internal/redemption` | The reader's domain: the node's payments database, the migration guard and the polling | exists |
 | `contracts/` | Go module: the schemas, the Control API (OpenAPI), examples, and the generated Go types | exists |
