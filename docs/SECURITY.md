@@ -8,7 +8,7 @@ Who can reach what, and which secret lives where.
 | --- | --- |
 | The node's bootstrap credential | Held by relays only, never by a server. |
 | Server to relay | One credential per server, checked when the tunnel opens and stored only as a hash. The agent checks the relay's TLS identity. Revoking a credential disconnects the server at once. |
-| Desired state | Signed by fleet control. The agent checks the signature and its own allowlist before applying anything. |
+| Desired state | Signed by fleet control with an Ed25519 key, over the server's id, the time of issue and the file. The agent accepts a file only if the operator's key verifies it, it names this server, it is no older than the one the agent runs, and the agent's own allowlist accepts it: app containers on private networks, nothing reaching outside them. The relay only carries it. |
 | Relay to server | Only requests for sessions bound to that server. Payment headers are removed, so a test looks like paid work. |
 | Fallback media path | The agent forwards only the node's hostname, from a listener on the server's own network, and the relay forwards only to the node's TLS proxy (`node_tls_address`), refusing any stream that asks for anything else. TLS runs end to end between app and node; the relay sees encrypted bytes. Neither is an open proxy. |
 | Pool to fleet control | An authenticated API on the private network. |
@@ -34,6 +34,10 @@ Who can reach what, and which secret lives where.
   its config names; agents check the certificate against `relay_ca_file` or the
   system's roots. The local stack's certificate is self-signed, made by
   `tools/devenv`.
+- Fleet control's signing key lives in the file `signing_key_file` names,
+  created the first time with mode 0600. Agents are installed with its public
+  half (`GET /v1/signing-key`), so losing the file means installing every
+  agent again.
 - A relay keeps the runner credential the node issued it in its state
   directory, in a file only the relay's user can read (mode 0600), so a restart
   re-attaches to its registration. Unregistering deletes it.
