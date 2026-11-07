@@ -1,6 +1,7 @@
 package runtime_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -8,6 +9,7 @@ import (
 	"net/http/httptest"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,6 +26,22 @@ var noon = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 type pool struct {
 	url              string
 	operator, wallet string // sessions
+	tokens           *session.Tokens
+	control          *control
+	mail             *mailbox
+	apps             *service.Applications
+}
+
+type mailbox struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (m *mailbox) Send(_ context.Context, to, subject, text string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.sent = append(m.sent, to+": "+subject+"\n"+text)
+	return nil
 }
 
 func serve(t *testing.T) pool {
@@ -38,14 +56,23 @@ func serve(t *testing.T) pool {
 	if err != nil {
 		t.Fatal(err)
 	}
+	control, fleet := startControl(t)
+	box := &mailbox{}
+	apps := &service.Applications{Store: s, Mail: box, Fleet: fleet, Region: "us-east", RegionName: "US East",
+		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: clock, NewID: service.RandomID,
+		Log: slog.New(slog.DiscardHandler)}
 	mux := http.NewServeMux()
-	runtime.API{Terms: &service.Terms{Store: s, Now: clock}, Gate: session.Gate{Tokens: tokens},
-		Log: slog.New(slog.DiscardHandler)}.Register(mux)
+	runtime.API{
+		Terms:        &service.Terms{Store: s, Now: clock},
+		Applications: apps,
+		Gate:         session.Gate{Tokens: tokens},
+		Log:          slog.New(slog.DiscardHandler),
+	}.Register(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	operator, _ := tokens.Issue(session.Operator, "ops@open-pool.com")
 	wallet, _ := tokens.Issue(session.Wallet, "0xAbC")
-	return pool{url: srv.URL, operator: operator, wallet: wallet}
+	return pool{url: srv.URL, operator: operator, wallet: wallet, tokens: tokens, control: control, mail: box, apps: apps}
 }
 
 // call sends body with the session and decodes the answer into out.

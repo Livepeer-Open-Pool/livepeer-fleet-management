@@ -6,7 +6,10 @@
 // the batch the settlement rule gives once its end and the settle delay
 // have passed. It signs people in: members with their wallet, the operator
 // with a code mailed to them. It keeps the terms of service, which the
-// operator publishes.
+// operator publishes, and takes applications to join, signed by the
+// applicant's wallet. Approving one registers the new member's servers with
+// fleet control, owned by the member; a server fleet control cannot take
+// then is registered on a later pass.
 //
 //	pool -config pool.json
 package main
@@ -24,6 +27,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
+	peopleconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/config"
 	peopleruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/runtime"
 	peopleservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
 	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
@@ -53,7 +57,7 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	sections, rest, err := configfile.Split(data, "sign_in", "mail")
+	sections, rest, err := configfile.Split(data, "sign_in", "mail", "people")
 	if err != nil {
 		return err
 	}
@@ -62,6 +66,10 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	signIn, err := signinconfig.Parse(sections["sign_in"], os.ReadFile)
+	if err != nil {
+		return err
+	}
+	region, err := peopleconfig.Parse(sections["people"])
 	if err != nil {
 		return err
 	}
@@ -96,15 +104,22 @@ func run(ctx context.Context, path string) error {
 			Log: log},
 		Log: log,
 	}.Register(mux)
+	applications := &peopleservice.Applications{
+		Store: people, Mail: mailer, Region: region.Region, RegionName: region.RegionName, AdminSite: region.AdminSite,
+		OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
+		Fleet: peopleruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 30 * time.Second}},
+	}
 	peopleruntime.API{
-		Terms: &peopleservice.Terms{Store: people, Now: time.Now},
-		Gate:  session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256},
-		Log:   log,
+		Terms:        &peopleservice.Terms{Store: people, Now: time.Now},
+		Applications: applications,
+		Gate:         session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256},
+		Log:          log,
 	}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
-	log.Info("listening", "event", "start", "listen", cfg.Listen, "counts_from", cfg.CountsFrom.Format("2006-01-02"))
+	log.Info("listening", "event", "start", "listen", cfg.Listen, "region", region.Region,
+		"counts_from", cfg.CountsFrom.Format("2006-01-02"))
 
 	control := runtime.Control{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 30 * time.Second}}
 	ticker := time.NewTicker(cfg.PollEvery)
@@ -112,6 +127,9 @@ func run(ctx context.Context, path string) error {
 	ran := make(chan error, 1)
 	settings := runtime.Settings{CountsFrom: cfg.CountsFrom, SettleDelay: cfg.SettleDelay, Commission: cfg.Commission}
 	go func() { ran <- runtime.Run(ctx, ledger, control, settings, time.Now, ticker.C, log) }()
+	registerEvery := time.NewTicker(30 * time.Second)
+	defer registerEvery.Stop()
+	go peopleruntime.RegisterWaiting(ctx, applications, registerEvery.C)
 
 	select {
 	case err := <-served:

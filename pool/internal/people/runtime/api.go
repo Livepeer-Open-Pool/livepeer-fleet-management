@@ -1,6 +1,8 @@
 // Package runtime serves the pool's people on the pool's API: the terms,
-// read by anyone and published by the operator. Each body is decoded with
-// its contract.
+// read by anyone and published by the operator; applications, made by a
+// signed-in wallet and decided by the operator; and fleet control's Control
+// API, where approval registers a member's servers. Each body is decoded
+// with its contract.
 package runtime
 
 import (
@@ -19,15 +21,23 @@ import (
 
 // API is the people's part of the pool's API.
 type API struct {
-	Terms *service.Terms
-	Gate  session.Gate
-	Log   *slog.Logger
+	Terms        *service.Terms
+	Applications *service.Applications
+	Gate         session.Gate
+	Log          *slog.Logger
 }
 
 // Register adds the people's endpoints to mux.
 func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/terms", a.termsInForce)
 	mux.HandleFunc("POST /v1/terms", a.publishTerms)
+	mux.HandleFunc("POST /v1/applications/message", a.applicationMessage)
+	mux.HandleFunc("POST /v1/applications", a.submitApplication)
+	mux.HandleFunc("GET /v1/applications", a.listApplications)
+	mux.HandleFunc("GET /v1/applications/{id}", a.getApplication)
+	mux.HandleFunc("POST /v1/applications/{id}/reject", a.rejectApplication)
+	mux.HandleFunc("POST /v1/applications/{id}/approve", a.approveApplication)
+	mux.HandleFunc("GET /v1/me/applications", a.myApplications)
 }
 
 func (a API) termsInForce(w http.ResponseWriter, r *http.Request) {
@@ -66,15 +76,28 @@ func toTerms(t types.Terms) contracts.Terms {
 		PublishedAt: t.PublishedAt.UTC().Format(time.RFC3339Nano)}
 }
 
-// failed answers a refusal with 400 and anything else with 500, and says
-// whether there was an error to answer.
+// failed answers an error the people's rules give with its status: a
+// refusal 400, a conflict 409, something missing 404, and fleet control
+// not answering 503. Anything else is 500. It says whether there was an
+// error to answer.
 func (a API) failed(w http.ResponseWriter, err error) bool {
-	var refusal types.Refusal
+	var (
+		refusal     types.Refusal
+		conflict    types.Conflict
+		notFound    types.NotFound
+		unavailable types.Unavailable
+	)
 	switch {
 	case err == nil:
 		return false
 	case errors.As(err, &refusal):
 		fail(w, http.StatusBadRequest, refusal.Reason)
+	case errors.As(err, &conflict):
+		fail(w, http.StatusConflict, conflict.Reason)
+	case errors.As(err, &notFound):
+		fail(w, http.StatusNotFound, notFound.Reason)
+	case errors.As(err, &unavailable):
+		fail(w, http.StatusServiceUnavailable, unavailable.Reason)
 	default:
 		a.Log.Error("the people's store failed", "event", "people_store_failed", "error", err.Error())
 		fail(w, http.StatusInternalServerError, "the pool could not do that; try again")
