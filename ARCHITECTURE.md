@@ -105,6 +105,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `dev/` | Boots the whole system per worktree, with logs, metrics and traces | exists |
 | `tools/devenv`, `tools/fakeapp` | Per-worktree ports, secrets and certificates; the stand-in app container, which also starts live sessions | exists |
 | `tools/devseed` | Puts the local stack's deployments and servers into fleet control through the Control API, and writes each server's credential for its agent | exists |
+| `tools/devnet` | The devnet image's test: anvil with Livepeer's protocol contracts from `dev/devnet`, read with the pinned node's own chain commands (`make devnet`) | exists |
 | `tools/tlsproxy` | The local stack's stand-in for the HTTPS proxy in front of the node's public address | exists |
 | `e2e/` | The devnet end-to-end run | planned |
 

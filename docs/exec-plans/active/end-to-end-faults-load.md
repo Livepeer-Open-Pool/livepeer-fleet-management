@@ -101,13 +101,23 @@ writes the numbers into RELIABILITY and the scaling stages.
   rounds and redemptions. `make contract` keeps testing each part on every
   pull request.
 
+- **2026-11-07. The devnet** (`lfm-c2w.2`). Anvil with the protocol's
+  contracts, deployed by its own hardhat-deploy scripts in a Docker build
+  from the head of its `delta` branch (`46c24fe`), and kept as anvil state.
+  Whether that commit's contracts are byte for byte the ones Arbitrum One
+  runs is not checked. On a local network the scripts deploy
+  `AdjustableRoundsManager`, which keeps its own block number: a test passes
+  a round with its `mineBlocks`, gives it a block hash with `setBlockHash`,
+  and initializes it. The Minter reads L1's circulating supply from an
+  `L2LPTDataCache`, which only Arbitrum has, so the protocol's own dummy is
+  deployed and registered too; without it no round initializes. A stand-in
+  ETH/USD feed answers 2,000 USD an ether at the latest block's time, and
+  anvil mines a block a second to keep it fresh.
+
 ## Questions to answer first
 
 Each is answered in the bead that needs it, and recorded here:
 
-- Which protocol commit to pin: the one deployed on Arbitrum One today.
-- Whether the contracts deploy to anvil as a plain chain, so rounds count
-  anvil's own blocks, or need Arbitrum's L1 block number.
 - The least a node needs to be an active orchestrator on a fresh devnet:
   LPT minted to it, bonded, registered, and a round initialized.
 - What a client needs to pay through the signer: the node's discovery,
