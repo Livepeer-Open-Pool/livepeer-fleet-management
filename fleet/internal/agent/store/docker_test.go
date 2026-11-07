@@ -26,7 +26,18 @@ func TestComposeAgainstRealDocker(t *testing.T) {
 		}
 		return strings.TrimSpace(string(out))
 	}
-	docker("pull", "--quiet", "busybox:stable")
+	// Docker Hub is sometimes slow to answer CI; try the pull a few times.
+	for try := 1; ; try++ {
+		out, err := exec.Command("docker", "pull", "--quiet", "busybox:stable").CombinedOutput()
+		if err == nil {
+			break
+		}
+		if try == 3 {
+			t.Fatalf("docker pull busybox:stable failed %d times; the last: %v: %s", try, err, out)
+		}
+		t.Logf("docker pull busybox:stable, try %d: %v: %s", try, err, out)
+		time.Sleep(time.Duration(try) * 10 * time.Second)
+	}
 	image := docker("image", "inspect", "--format", "{{index .RepoDigests 0}}", "busybox:stable")
 	file := func(deployments ...string) []byte {
 		var spec desired.Spec
