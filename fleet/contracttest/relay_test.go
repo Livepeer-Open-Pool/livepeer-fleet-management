@@ -202,6 +202,12 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 	})
 
 	t.Run("a retired server finishes its session and is then refused", func(t *testing.T) {
+		// gpu-2's agent may still be finding the relay restarted above: over
+		// QUIC that takes up to its 15 s idle timeout.
+		waitFor(t, "the node to offer live-far", 45*time.Second, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-live-far/session")
+		})
 		session, _ := reserve(t, stack, "relay-1-live-far")
 		waitFor(t, "the relay to bind the session to gpu-2", 15*time.Second, func() bool {
 			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
