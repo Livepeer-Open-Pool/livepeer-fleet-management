@@ -205,7 +205,12 @@ sequenceDiagram
   N-->>R: app id and o2r channel, the first time
 ```
 
-Without a pool, the operator's own rules in fleet control decide rotation.
+Without a pool, the operator's own rules in fleet control decide rotation:
+the go-livepeer pool's, ported. A new instance is on probation and takes no
+sessions; a passing test puts it in rotation; three failures in a row take it
+out, and three passes in a row bring it back. An operator overrides them by
+holding an instance on probation, in rotation or out of it; the pool's trust
+policy will set rotation the same way.
 
 ### A paid live-video session
 

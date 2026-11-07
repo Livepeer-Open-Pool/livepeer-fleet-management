@@ -38,7 +38,7 @@ func relayOverQUIC(t *testing.T) (runner, addr string, trust *tls.Config, fleet 
 	pool.AddCert(leaf)
 
 	deployments := []types.Deployment{{ID: "gpu", Capability: "llm", Mode: types.SingleShot, Capacity: 2, PriceUSD: "0.01", PriceUnit: types.PerRequest}}
-	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"gpu"}}}
+	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"gpu"}, InRotation: []string{"gpu"}}}
 	fleet = service.NewFleet(deployments, servers)
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	ln, err := tunnel.ListenQUIC("127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}, tunnel.Options{})

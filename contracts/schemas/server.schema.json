@@ -2,11 +2,11 @@
   "title": "Server",
   "description": "A GPU server in the operator's fleet. It holds a credential, shown once, and opens a tunnel to a relay.",
   "type": "object",
-  "required": ["id", "deployments", "rotation", "created_at"],
+  "required": ["id", "deployments", "instances", "created_at"],
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "Names the server." },
     "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "The deployments assigned to it, in id order." },
-    "rotation": { "type": "string", "enum": ["in", "out"], "description": "Whether the server's instances take sessions." },
+    "instances": { "type": "array", "items": { "$ref": "instance.schema.json" }, "description": "Each assignment and its rotation, in deployment id order." },
     "created_at": { "type": "string", "format": "date-time", "description": "When the server was added." }
   }
 }

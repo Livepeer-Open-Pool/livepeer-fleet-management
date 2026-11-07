@@ -141,7 +141,7 @@ func TestAServersCredentialIsShownOnceWhenItIsAdded(t *testing.T) {
 	if status, body := a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":["chat"]}`, &added); status != 201 {
 		t.Fatalf("add: %d %s", status, body)
 	}
-	if added.Server.Rotation != "out" || len(added.Server.Deployments) != 1 {
+	if len(added.Server.Instances) != 1 || added.Server.Instances[0].Rotation != "probation" || len(added.Server.Deployments) != 1 {
 		t.Fatalf("got %+v", added)
 	}
 	_, raw := a.call("GET", "/v1/servers/gpu-1", "", &contracts.Server{})

@@ -1,0 +1,14 @@
+{
+  "title": "Instance",
+  "description": "A server's assignment to a deployment, and whether it takes new sessions. A new instance is on probation until it passes its deployment's test.",
+  "type": "object",
+  "required": ["deployment_id", "rotation", "hold", "reason", "failures", "passes"],
+  "properties": {
+    "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "rotation": { "type": "string", "enum": ["probation", "in", "out"], "description": "On probation, taking no sessions; in rotation, taking new sessions; or out, taking none until it passes its test enough times in a row." },
+    "hold": { "type": "boolean", "description": "Whether an operator holds it where it is; test results then move nothing." },
+    "reason": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "Why it is where it is, for people to read; empty for a new instance." },
+    "failures": { "type": "integer", "minimum": 0, "description": "Tests failed in a row, up to now." },
+    "passes": { "type": "integer", "minimum": 0, "description": "Tests passed in a row, up to now." }
+  }
+}

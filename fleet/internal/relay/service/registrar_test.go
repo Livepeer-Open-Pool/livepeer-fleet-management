@@ -30,7 +30,7 @@ func echoAndLive() ([]types.Deployment, []types.Server) {
 			{ID: "echo", Capability: "chat", Mode: types.SingleShot, Capacity: 2, PriceUSD: "0.002", PriceUnit: types.PerRequest, Metadata: `{"v":1}`},
 			{ID: "live", Capability: "video", Mode: types.Persistent, Capacity: 1, PriceUSD: "1.50", PriceUnit: types.PerHour},
 		},
-		[]types.Server{{ID: "gpu-0", Deployments: []string{"echo", "live"}}}
+		[]types.Server{{ID: "gpu-0", Deployments: []string{"echo", "live"}, InRotation: []string{"echo", "live"}}}
 }
 
 func TestTheSnapshotRegistersEveryDeploymentAtTheOperatorsPrice(t *testing.T) {
@@ -215,7 +215,7 @@ func served() (config.Config, *service.Fleet) {
 	deployments, _ := echoAndLive()
 	deployments = append(deployments, types.Deployment{ID: "gpu", Capability: "llm", Mode: types.SingleShot,
 		Capacity: 2, PriceUSD: "0.01", PriceUnit: types.PerRequest})
-	return cfg, service.NewFleet(deployments, []types.Server{{ID: "gpu-1", Deployments: []string{"gpu"}}})
+	return cfg, service.NewFleet(deployments, []types.Server{{ID: "gpu-1", Deployments: []string{"gpu"}, InRotation: []string{"gpu"}}})
 }
 
 func TestADeploymentWithNoServerConnectedIsRegisteredButUnavailable(t *testing.T) {

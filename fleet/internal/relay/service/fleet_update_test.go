@@ -31,7 +31,7 @@ func catalog(revision int64, price string, servers ...types.Server) types.Catalo
 }
 
 func gpu(id, credential string) types.Server {
-	return types.Server{ID: id, CredentialSHA256: hashOf(credential), Deployments: []string{"echo"}}
+	return types.Server{ID: id, CredentialSHA256: hashOf(credential), Deployments: []string{"echo"}, InRotation: []string{"echo"}}
 }
 
 func TestAnUpdateChangesWhatTheRelayServes(t *testing.T) {

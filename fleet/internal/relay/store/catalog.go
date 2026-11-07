@@ -94,7 +94,7 @@ func parseCatalog(data []byte) (types.Catalog, error) {
 		return types.Catalog{}, fmt.Errorf("fleet control's catalog: %w", err)
 	}
 	for _, s := range cfg.Servers {
-		srv := types.Server{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments}
+		srv := types.Server{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments, InRotation: s.InRotation}
 		if err := srv.Validate(); err != nil {
 			return types.Catalog{}, fmt.Errorf("fleet control's catalog: %w", err)
 		}
@@ -148,11 +148,8 @@ func (c *CatalogCache) Save(cat types.Catalog) error {
 		}
 	}
 	for _, s := range cat.Servers {
-		deployments := s.Deployments
-		if deployments == nil {
-			deployments = []string{}
-		}
-		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: deployments})
+		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256,
+			Deployments: orEmpty(s.Deployments), InRotation: orEmpty(s.InRotation)})
 	}
 	data, err := json.Marshal(out)
 	if err != nil {
@@ -171,6 +168,13 @@ func (c *CatalogCache) Save(cat types.Catalog) error {
 		return err
 	}
 	return os.Rename(tmp.Name(), c.path)
+}
+
+func orEmpty(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
 }
 
 // Load returns the last catalog kept, if there is one.

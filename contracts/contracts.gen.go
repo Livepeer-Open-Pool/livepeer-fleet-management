@@ -325,6 +325,92 @@ func (v *Error) Validate() error {
 	)
 }
 
+// Instance is a server's assignment to a deployment, and whether it takes new
+// sessions. A new instance is on probation until it passes its deployment's
+// test.
+type Instance struct {
+	DeploymentID string `json:"deployment_id"`
+
+	// On probation, taking no sessions; in rotation, taking new sessions; or
+	// out, taking none until it passes its test enough times in a row.
+	Rotation string `json:"rotation"`
+
+	// Whether an operator holds it where it is; test results then move nothing.
+	Hold bool `json:"hold"`
+
+	// Why it is where it is, for people to read; empty for a new instance.
+	Reason string `json:"reason"`
+
+	// Tests failed in a row, up to now.
+	Failures int64 `json:"failures"`
+
+	// Tests passed in a row, up to now.
+	Passes int64 `json:"passes"`
+}
+
+var instanceKeys = []string{"deployment_id", "rotation", "hold", "reason", "failures", "passes"}
+
+var instanceDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var instanceReasonPattern = regexp.MustCompile("^[\\s\\S]*$")
+
+// UnmarshalJSON decodes an Instance strictly: every field must be present and valid.
+func (v *Instance) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Instance", instanceKeys); err != nil {
+		return err
+	}
+	type plain Instance
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Instance) Validate() error {
+	return firstError(
+		checkPattern("Instance.deployment_id", v.DeploymentID, instanceDeploymentIDPattern),
+		checkEnum("Instance.rotation", v.Rotation, "probation", "in", "out"),
+		checkPattern("Instance.reason", v.Reason, instanceReasonPattern),
+		checkMin("Instance.failures", v.Failures, 0),
+		checkMin("Instance.passes", v.Passes, 0),
+	)
+}
+
+// InstanceHold is where an operator holds an instance. While it is held, test
+// results move it nowhere.
+type InstanceHold struct {
+	Rotation string `json:"rotation"`
+
+	// The operator's words, shown as the instance's reason; empty says the
+	// operator held it.
+	Reason string `json:"reason"`
+}
+
+var instanceHoldKeys = []string{"rotation", "reason"}
+
+var instanceHoldReasonPattern = regexp.MustCompile("^[^\\x00-\\x1F\\x7F]{0,500}$")
+
+// UnmarshalJSON decodes an InstanceHold strictly: every field must be present and valid.
+func (v *InstanceHold) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "InstanceHold", instanceHoldKeys); err != nil {
+		return err
+	}
+	type plain InstanceHold
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *InstanceHold) Validate() error {
+	return firstError(
+		checkEnum("InstanceHold.rotation", v.Rotation, "probation", "in", "out"),
+		checkPattern("InstanceHold.reason", v.Reason, instanceHoldReasonPattern),
+	)
+}
+
 // NewServer is a server to add, with the deployments assigned to it.
 type NewServer struct {
 	// Names the server.
@@ -521,16 +607,23 @@ type RelayServer struct {
 	// credential stored.
 	CredentialSHA256 string `json:"credential_sha256"`
 
+	// Every deployment assigned to it, which the relay tests.
 	Deployments []string `json:"deployments"`
+
+	// Those of its deployments it takes new sessions for; the relay counts
+	// capacity and places sessions only there.
+	InRotation []string `json:"in_rotation"`
 }
 
-var relayServerKeys = []string{"id", "credential_sha256", "deployments"}
+var relayServerKeys = []string{"id", "credential_sha256", "deployments", "in_rotation"}
 
 var relayServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
 var relayServerCredentialSHA256Pattern = regexp.MustCompile("^[0-9a-f]{64}$")
 
 var relayServerDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var relayServerInRotationPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
 // UnmarshalJSON decodes a RelayServer strictly: every field must be present and valid.
 func (v *RelayServer) UnmarshalJSON(data []byte) error {
@@ -550,6 +643,7 @@ func (v *RelayServer) Validate() error {
 		checkPattern("RelayServer.id", v.ID, relayServerIDPattern),
 		checkPattern("RelayServer.credential_sha256", v.CredentialSHA256, relayServerCredentialSHA256Pattern),
 		checkStrings("RelayServer.deployments", v.Deployments, relayServerDeploymentsPattern),
+		checkStrings("RelayServer.in_rotation", v.InRotation, relayServerInRotationPattern),
 	)
 }
 
@@ -601,14 +695,14 @@ type Server struct {
 	// The deployments assigned to it, in id order.
 	Deployments []string `json:"deployments"`
 
-	// Whether the server's instances take sessions.
-	Rotation string `json:"rotation"`
+	// Each assignment and its rotation, in deployment id order.
+	Instances []Instance `json:"instances"`
 
 	// When the server was added.
 	CreatedAt string `json:"created_at"`
 }
 
-var serverKeys = []string{"id", "deployments", "rotation", "created_at"}
+var serverKeys = []string{"id", "deployments", "instances", "created_at"}
 
 var serverIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -631,7 +725,7 @@ func (v *Server) Validate() error {
 	return firstError(
 		checkPattern("Server.id", v.ID, serverIDPattern),
 		checkStrings("Server.deployments", v.Deployments, serverDeploymentsPattern),
-		checkEnum("Server.rotation", v.Rotation, "in", "out"),
+		checkList("Server.instances", v.Instances),
 		checkDateTime("Server.created_at", v.CreatedAt),
 	)
 }
@@ -721,6 +815,89 @@ func (v *ServerList) UnmarshalJSON(data []byte) error {
 func (v *ServerList) Validate() error {
 	return firstError(
 		checkList("ServerList.servers", v.Servers),
+	)
+}
+
+// TestResult is one test of an instance: what a relay found when it sent the
+// deployment's test to the server.
+type TestResult struct {
+	// Chosen by the relay; a result reported twice is counted once.
+	ID string `json:"id"`
+
+	ServerID string `json:"server_id"`
+
+	DeploymentID string `json:"deployment_id"`
+
+	// When the relay sent the test, by its clock.
+	At string `json:"at"`
+
+	OK bool `json:"ok"`
+
+	// How long the answer took.
+	LatencyMs int64 `json:"latency_ms"`
+
+	// What was wrong with the answer; empty when it passed.
+	Detail string `json:"detail"`
+}
+
+var testResultKeys = []string{"id", "server_id", "deployment_id", "at", "ok", "latency_ms", "detail"}
+
+var testResultIDPattern = regexp.MustCompile("^[0-9a-f]{32}$")
+
+var testResultServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var testResultDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var testResultDetailPattern = regexp.MustCompile("^[\\s\\S]*$")
+
+// UnmarshalJSON decodes a TestResult strictly: every field must be present and valid.
+func (v *TestResult) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "TestResult", testResultKeys); err != nil {
+		return err
+	}
+	type plain TestResult
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *TestResult) Validate() error {
+	return firstError(
+		checkPattern("TestResult.id", v.ID, testResultIDPattern),
+		checkPattern("TestResult.server_id", v.ServerID, testResultServerIDPattern),
+		checkPattern("TestResult.deployment_id", v.DeploymentID, testResultDeploymentIDPattern),
+		checkDateTime("TestResult.at", v.At),
+		checkMin("TestResult.latency_ms", v.LatencyMs, 0),
+		checkPattern("TestResult.detail", v.Detail, testResultDetailPattern),
+	)
+}
+
+// TestResultList is test results: a relay's report, in the order the tests
+// ran, or an instance's history, newest first.
+type TestResultList struct {
+	Results []TestResult `json:"results"`
+}
+
+var testResultListKeys = []string{"results"}
+
+// UnmarshalJSON decodes a TestResultList strictly: every field must be present and valid.
+func (v *TestResultList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "TestResultList", testResultListKeys); err != nil {
+		return err
+	}
+	type plain TestResultList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *TestResultList) Validate() error {
+	return firstError(
+		checkList("TestResultList.results", v.Results),
 	)
 }
 

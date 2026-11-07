@@ -153,15 +153,16 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	t.Run("an instance held out of rotation takes its capacity off the node", func(t *testing.T) {
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/echo/hold", `{"rotation":"out","reason":""}`)
+		waitForDiscovery(t, stack, false, 15*time.Second)
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/echo/hold", `{"rotation":"in","reason":""}`)
+		waitForDiscovery(t, stack, true, 15*time.Second)
+	})
+
 	t.Run("a credential replaced in fleet control disconnects its server at once", func(t *testing.T) {
 		replaced := time.Now()
-		req, _ := http.NewRequest(http.MethodPost, stack.control+"/v1/servers/gpu-1/credential", nil)
-		req.Header.Set("Authorization", "Bearer "+stack.apiToken)
-		resp, err := http.DefaultClient.Do(req)
-		if err != nil || resp.StatusCode != http.StatusOK {
-			t.Fatalf("replacing gpu-1's credential: %v, %v", resp, err)
-		}
-		resp.Body.Close()
+		stack.operator(t, http.MethodPost, "/v1/servers/gpu-1/credential", "")
 		waitFor(t, "the relay to disconnect gpu-1", 10*time.Second, func() bool {
 			return hasField(stack.logs("relay", replaced), "server_disconnected", "server_id", "gpu-1")
 		})
@@ -387,6 +388,23 @@ func (s *stack) seed() {
 }
 
 // logs returns a service's logs, from since on unless since is zero.
+// operator calls the Control API with the operator's token, and fails the
+// test unless fleet control answers 200.
+func (s *stack) operator(t *testing.T, method, path, body string) {
+	t.Helper()
+	req, _ := http.NewRequest(method, s.control+path, strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+s.apiToken)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		answer, _ := io.ReadAll(resp.Body)
+		t.Fatalf("%s %s: fleet control answered %d: %s", method, path, resp.StatusCode, answer)
+	}
+}
+
 func (s *stack) logs(service string, since time.Time) string {
 	args := []string{"logs", "--no-color", "--no-log-prefix"}
 	if !since.IsZero() {

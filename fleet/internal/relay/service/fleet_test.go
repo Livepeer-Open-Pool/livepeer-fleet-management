@@ -21,7 +21,7 @@ func fleet(perServer int, servers ...string) *service.Fleet {
 	deployments := []types.Deployment{{ID: "echo", Capacity: perServer}, {ID: "other", Capacity: 1}}
 	var known []types.Server
 	for _, id := range servers {
-		known = append(known, types.Server{ID: id, Deployments: []string{"echo"}})
+		known = append(known, types.Server{ID: id, Deployments: []string{"echo"}, InRotation: []string{"echo"}})
 	}
 	f := service.NewFleet(deployments, known)
 	f.Pick = func(n int) int { return n - 1 } // ties go to the last candidate

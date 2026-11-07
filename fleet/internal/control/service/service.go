@@ -19,6 +19,7 @@ import (
 // Control is fleet control's service. It is safe for concurrent use.
 type Control struct {
 	Now   func() time.Time
+	Rules Rules // decide rotation from test results
 	store *store.Store
 
 	mu      sync.Mutex
@@ -27,7 +28,7 @@ type Control struct {
 
 // New returns the service over s.
 func New(s *store.Store) *Control {
-	return &Control{Now: time.Now, store: s, changed: make(chan struct{})}
+	return &Control{Now: time.Now, Rules: Rules{FailuresToSuspend: 3, PassesToReinstate: 3}, store: s, changed: make(chan struct{})}
 }
 
 // notify wakes everyone waiting for a change, after a write succeeded.

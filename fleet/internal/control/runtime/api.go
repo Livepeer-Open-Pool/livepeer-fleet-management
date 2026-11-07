@@ -59,9 +59,13 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("DELETE /v1/servers/{id}", a.removeServer)
 	v1.HandleFunc("PUT /v1/servers/{id}/deployments", a.assignDeployments)
 	v1.HandleFunc("POST /v1/servers/{id}/credential", a.replaceCredential)
+	v1.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/hold", a.holdInstance)
+	v1.HandleFunc("DELETE /v1/servers/{id}/instances/{deployment}/hold", a.releaseInstance)
+	v1.HandleFunc("GET /v1/servers/{id}/test-results", a.testResults)
 
 	relays := http.NewServeMux()
 	relays.HandleFunc("GET /v1/relay/config", a.relayConfig)
+	relays.HandleFunc("POST /v1/relay/test-results", a.recordTestResults)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -240,6 +244,50 @@ func (a *api) replaceCredential(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, contracts.ServerCredential{Server: toServer(server), Credential: credential})
 }
 
+func (a *api) holdInstance(w http.ResponseWriter, r *http.Request) {
+	var body contracts.InstanceHold
+	if !parse(w, r, &body) {
+		return
+	}
+	in, err := a.c.HoldInstance(r.Context(), r.PathValue("id"), r.PathValue("deployment"), body.Rotation, body.Reason)
+	if a.failed(w, err, "server") {
+		return
+	}
+	a.log.Info("instance held", "event", "instance_held", "server_id", r.PathValue("id"),
+		"deployment_id", r.PathValue("deployment"), "rotation", in.Rotation)
+	reply(w, http.StatusOK, toInstance(in))
+}
+
+func (a *api) releaseInstance(w http.ResponseWriter, r *http.Request) {
+	in, err := a.c.ReleaseInstance(r.Context(), r.PathValue("id"), r.PathValue("deployment"))
+	if a.failed(w, err, "server") {
+		return
+	}
+	a.log.Info("instance released", "event", "instance_released", "server_id", r.PathValue("id"),
+		"deployment_id", r.PathValue("deployment"), "rotation", in.Rotation)
+	reply(w, http.StatusOK, toInstance(in))
+}
+
+func (a *api) testResults(w http.ResponseWriter, r *http.Request) {
+	results, err := a.c.TestResults(r.Context(), r.PathValue("id"))
+	if a.failed(w, err, "server") {
+		return
+	}
+	reply(w, http.StatusOK, toTestResults(results))
+}
+
+// recordTestResults takes a relay's report of the tests it ran.
+func (a *api) recordTestResults(w http.ResponseWriter, r *http.Request) {
+	var body contracts.TestResultList
+	if !parse(w, r, &body) {
+		return
+	}
+	if a.failed(w, a.c.RecordTestResults(r.Context(), fromTestResults(body)), "") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // parse decodes the body strictly, as its contract says, answering 400 with
 // the reason when it does not hold.
 func parse(w http.ResponseWriter, r *http.Request, into any) bool {
@@ -268,7 +316,7 @@ func (a *api) failed(w http.ResponseWriter, err error, what string) bool {
 		fail(w, http.StatusConflict, "servers are still assigned this deployment; assign them others first")
 	case errors.Is(err, store.ErrUnknownDeployment), errors.Is(err, apptest.ErrInvalid):
 		fail(w, http.StatusBadRequest, err.Error())
-	case errors.Is(err, store.ErrNoTest):
+	case errors.Is(err, store.ErrNoTest), errors.Is(err, store.ErrNotAssigned):
 		fail(w, http.StatusNotFound, err.Error())
 	default:
 		a.log.Error("a request failed", "event", "request_failed", "error", err)

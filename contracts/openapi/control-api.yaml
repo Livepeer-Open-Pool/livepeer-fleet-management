@@ -402,6 +402,121 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/servers/{id}/instances/{deployment}/hold:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    put:
+      operationId: holdInstance
+      summary: Put an instance on probation, in rotation or out of it, and hold it there
+      description: >
+        While an instance is held, its test results are counted but move it
+        nowhere. Without a reason, the instance says the operator held it.
+        Relays hear of the change at once.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/instance-hold.schema.json"
+      responses:
+        "200":
+          description: The instance, held.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/instance.schema.json"
+        "400":
+          description: The body is not a hold.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id, or it is not assigned this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    delete:
+      operationId: releaseInstance
+      summary: Release an instance, so that its tests move it again
+      description: >
+        The instance stays where it is, with its counts of failures and passes
+        in a row started again; an instance out of rotation comes back after
+        enough passes.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The instance, released.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/instance.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id, or it is not assigned this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/servers/{id}/test-results:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    get:
+      operationId: listTestResults
+      summary: A server's latest test results, newest first
+      description: The latest 100, from the last two weeks.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The results.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/test-result-list.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/relay/config:
     get:
       operationId: relayConfig
@@ -430,6 +545,39 @@ paths:
                 $ref: "../schemas/relay-config.schema.json"
         "400":
           description: The revision is not a number.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid relay token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/relay/test-results:
+    post:
+      operationId: reportTestResults
+      summary: A relay reports the tests it ran
+      description: >
+        Fleet control counts each result once, by its id, in the order given,
+        and moves instances as its rules say: a pass ends probation, three
+        failures in a row take an instance out of rotation, three passes in a
+        row bring it back. A result for an instance no server has is ignored.
+        Relays authenticate with the relay token.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/test-result-list.schema.json"
+      responses:
+        "204":
+          description: Counted.
+        "400":
+          description: The body is not a list of results.
           content:
             application/json:
               schema:

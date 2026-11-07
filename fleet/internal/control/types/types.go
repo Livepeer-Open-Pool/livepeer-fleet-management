@@ -14,8 +14,9 @@ const (
 	Persistent = "persistent"
 	PerHour    = "hour"
 	PerRequest = "request"
-	InRotation = "in"
-	OutOfIt    = "out"
+	Probation  = "probation" // a new instance, until it passes its test
+	InRotation = "in"        // takes new sessions
+	OutOfIt    = "out"       // takes none; passing tests brings it back unless it is held
 )
 
 // Deployment is a capability the operator offers, at the operator's price.
@@ -31,9 +32,32 @@ type Deployment struct {
 // only by its SHA-256.
 type Server struct {
 	ID          string
-	Deployments []string // in id order
-	Rotation    string
+	Deployments []string   // in id order
+	Instances   []Instance // its assignments, in deployment id order
 	CreatedAt   time.Time
+}
+
+// Instance is a server's assignment to a deployment, and whether it takes
+// new sessions.
+type Instance struct {
+	DeploymentID string
+	Rotation     string // Probation, InRotation or OutOfIt
+	// Hold keeps Rotation where an operator put it: tests are still counted,
+	// but move nothing.
+	Hold   bool
+	Reason string // why it is where it is, for people to read
+	// Failures and Passes count the latest results in a row; one of them is 0.
+	Failures, Passes int
+}
+
+// TestResult is one test of an instance, as a relay reports it.
+type TestResult struct {
+	ID                     string // the relay's; a result reported twice is counted once
+	ServerID, DeploymentID string
+	At                     time.Time // when the relay sent the test, by its clock
+	OK                     bool
+	LatencyMs              int64
+	Detail                 string // what was wrong; empty when it passed
 }
 
 // RelayServer is a server as a relay knows it.
@@ -41,6 +65,7 @@ type RelayServer struct {
 	ID               string
 	CredentialSHA256 string
 	Deployments      []string
+	InRotation       []string // those of Deployments it takes new sessions for
 }
 
 // DeploymentTest is a deployment's test.

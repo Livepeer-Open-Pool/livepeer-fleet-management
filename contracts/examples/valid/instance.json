@@ -1,0 +1,1 @@
+{"deployment_id":"chat","rotation":"out","hold":false,"reason":"failed 3 tests in a row: answered 500, expected 200: CUDA out of memory","failures":3,"passes":0}

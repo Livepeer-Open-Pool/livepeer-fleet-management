@@ -41,10 +41,11 @@ revoking a credential disconnects the server at once.
 | Relays take their config from fleet control | `lfm-6sx.2` | `lfm-6sx.1` |
 | Signed desired state: servers run what fleet control assigns them | `lfm-6sx.3` | `lfm-6sx.2` |
 | A deployment's test, ported from the fork | `lfm-6sx.4` | `lfm-6sx.2` |
-| Rotation from test results | `lfm-6sx.7` | `lfm-6sx.4` |
+| Rotation per instance: the fork's rules, holds and test results | `lfm-6sx.7` | `lfm-6sx.4` |
+| Relays test the instances connected to them | `lfm-6sx.9` | `lfm-6sx.7` |
 | Tests that upload files | `lfm-6sx.8` | `lfm-6sx.4` |
 | Rollouts: a new version reaches servers a few at a time | `lfm-6sx.5` | `lfm-6sx.3` |
-| Retire a server gracefully | `lfm-6sx.6` | `lfm-6sx.7` |
+| Retire a server gracefully | `lfm-6sx.6` | `lfm-6sx.9` |
 
 ## Decision log
 
@@ -63,7 +64,7 @@ revoking a credential disconnects the server at once.
 - **2026-11-06. The generator learned lists of strings** with a pattern or an
   enum (a server's deployments).
 - **2026-11-06. A new server starts out of rotation**; tests put it in
-  (`lfm-6sx.4`).
+  (`lfm-6sx.4`). Superseded below: rotation belongs to each instance.
 
 - **2026-11-06. Relays follow fleet control with a long poll** (`lfm-6sx.2`):
   `GET /v1/relay/config?after=<revision>` answers as soon as the state is past
@@ -100,3 +101,16 @@ Written when `lfm-6sx` closes.
   headers are a list of names and values, and its stream check is always
   there, asking nothing while `min_events` is 0. A test may wait at most five
   minutes for its answer; the fork set no limit.
+- **2026-11-06. Rotation belongs to each instance** (`lfm-6sx.7`), a server's
+  assignment to a deployment, as it belonged to each runner in the fork. A new
+  instance is on probation. Fleet control applies the fork's rules as the
+  operator's own (a pass ends probation; three failures in a row take an
+  instance out; three passes bring it back), with the fork's defaults, not yet
+  configurable. An operator holds an instance anywhere, and the pool's trust
+  policy will do the same; releasing a hold restarts the counts. Reassigning
+  a server keeps the rotation of what it keeps.
+- **2026-11-06. Relays report test results with ids they choose**, so a
+  report sent twice is counted once. Only a change of rotation raises the
+  revision, since that is all relays need. Results are kept two weeks.
+- **2026-11-06. Until relays run tests (`lfm-6sx.9`), the local stack holds
+  its instances in rotation**, as an operator would by hand.
