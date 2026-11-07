@@ -159,3 +159,18 @@ Written when `lfm-6sx` closes.
   environment, GPUs (all, none or a number), shared memory and a cache path.
   The cache volume is named after the deployment, so a new image keeps the
   model files.
+- **2026-11-06. The agent runs in a container with the Docker socket**
+  (`lfm-6sx.11`), as the fork's did. Given `compose_project`, it applies each
+  state it accepts with `docker compose up --remove-orphans`, removes the
+  networks the file dropped (Compose does not), puts its own container
+  (`agent_container`) on each app's network and routes to
+  `http://app-<deployment>:<port>` by Docker's DNS; a refused state is applied
+  again every 30 seconds. An agent on the host itself, not in a container, is
+  not supported yet. A deployment the config's `apps` name still goes there,
+  so the stack's other servers keep their apps until `apps` goes.
+- **2026-11-06. Relays test an instance not in rotation every 30 seconds**,
+  and one in rotation every 10 minutes: a new instance's app may still be
+  pulling when its server connects.
+- **2026-11-06. The local stack has a registry and a third server**: `dev/up.sh`
+  pushes the fake app to the registry, so `gpu-3`'s desired state pins it by
+  digest, and `gpu-3`'s agent runs it with this machine's Docker.

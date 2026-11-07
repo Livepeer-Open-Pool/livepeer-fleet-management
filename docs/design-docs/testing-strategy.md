@@ -27,7 +27,8 @@ The contract tests with the node live in `fleet/contracttest` and run with
 - registration, o2r events and the headers on proxied requests;
 - a request reaching an app only through an agent's tunnel, with capacity
   following the agent;
-- each agent accepting the desired state fleet control signed for it;
+- each agent accepting the desired state fleet control signed for it, and one
+  running its apps with Docker, which then serve requests through the node;
 - the tunnel over QUIC, and its fallback to TCP;
 - a relay killed and restarted;
 - the runner stop callback releasing a session whose server left;
