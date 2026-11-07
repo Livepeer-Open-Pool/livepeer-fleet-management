@@ -29,7 +29,10 @@ does not want to keep a static list of them in the node's configuration.
    and by day, and exports it for her own accounting.
 7. **Change the price.** New sessions pay the new price; sessions already running
    keep the one they started at.
-8. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
+8. **Change what a server runs.** Dana gives a server other deployments from
+   the console. Each instance it no longer runs leaves rotation and finishes
+   its sessions before it goes; the new ones start on probation.
+9. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
    and is removed; its credential stops working.
 
 ## Acceptance criteria

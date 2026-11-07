@@ -175,3 +175,19 @@ func TestAMembersServerIsRetiredThroughThePoolNotTheFleetPages(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatAMembersServerRunsIsNotChangedThroughTheFleetPages(t *testing.T) {
+	pool, f, _, operator, _, stop := setup(t)
+	defer stop()
+	res, body := send(t, http.MethodPut, pool+"/fleet/v1/servers/5b0e7d2a91c4-1/deployments", operator, `{"deployments":["image"]}`)
+	if res.StatusCode != http.StatusConflict || !strings.Contains(body, "server 5b0e7d2a91c4-1 is a member's, and the pool keeps what it runs") {
+		t.Errorf("a member's server: %d %s", res.StatusCode, body)
+	}
+	if len(f.asked) != 0 {
+		t.Fatalf("fleet control was asked: %+v", f.asked)
+	}
+	// The operator's own servers change as before.
+	if res, body := send(t, http.MethodPut, pool+"/fleet/v1/servers/gpu-1/deployments", operator, `{"deployments":["image"]}`); res.StatusCode != http.StatusOK {
+		t.Errorf("the operator's server: %d %s", res.StatusCode, body)
+	}
+}

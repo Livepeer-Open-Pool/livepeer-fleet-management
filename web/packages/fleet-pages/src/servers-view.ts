@@ -79,6 +79,7 @@ function row(srv: Server, r: RowState): TemplateResult {
       <td>${srv.sessions}</td>
       <td><ul class="instances">${srv.instances.map((inst) => instance(srv.id, inst, r.busy))}</ul></td>
       <td class="actions">
+        ${srv.retiring ? nothing : runs(srv, r.busy)}
         ${action(srv.id, '', 'credential', 'New credential', r.busy)}
         ${srv.retiring ? nothing : action(srv.id, '', 'retire', 'Retire', r.busy)}
       </td>
@@ -99,6 +100,18 @@ function instance(server: string, inst: Instance, busy: boolean): TemplateResult
               ${action(server, inst.deployment_id, 'out', 'Hold out', busy)}`
       }
     </li>
+  `;
+}
+
+/** What the server runs, as deployment ids separated by commas, which the operator replaces. */
+function runs(srv: Server, busy: boolean): TemplateResult {
+  return html`
+    <form class="action runs" data-intent=${i.Act}>
+      <input type="hidden" name="server" value=${srv.id} />
+      <input type="hidden" name="deployment" value="" />
+      <input name="deployments" aria-label=${`What ${srv.id} runs`} placeholder="chat, live" value=${srv.deployments.join(', ')} />
+      <button type="submit" name="action" value="deployments" ?disabled=${busy}>Change what it runs</button>
+    </form>
   `;
 }
 

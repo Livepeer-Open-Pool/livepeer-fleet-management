@@ -32,26 +32,38 @@ type Forward struct {
 	Now     func() time.Time
 	Log     *slog.Logger
 	// MembersServer reports whether the server with this id is a member's,
-	// which the pool owns: such a server is retired through the pool, which
-	// records it, never by a forwarded call.
+	// which the pool owns: such a server is retired, and what it runs is
+	// changed, through the pool, which records it, never by a forwarded call.
 	MembersServer func(ctx context.Context, id string) (bool, error)
 }
 
 const prefix = "/fleet"
 
-// removal matches the calls that take a server out of the fleet: retiring it
-// or removing it, with its id.
-var removal = regexp.MustCompile(`^/v1/servers/([A-Za-z0-9._:-]+)(/retire)?$`)
+// serverCall matches a call on one server, with its id and what it does.
+var serverCall = regexp.MustCompile(`^/v1/servers/([A-Za-z0-9._:-]+)(/retire|/deployments)?$`)
 
-// membersServerIn answers the member's server a call would take out of the
-// fleet, if it would take one.
-func (f Forward) membersServerIn(r *http.Request, path string) (string, bool, error) {
-	m := removal.FindStringSubmatch(path)
-	if m == nil || (r.Method == http.MethodPost) != (m[2] == "/retire") || (r.Method != http.MethodPost && r.Method != http.MethodDelete) {
-		return "", false, nil
+// membersOnly are the calls on a server that the pool makes itself when the
+// server is a member's, by method and what follows the server's id, with
+// what the refusal says after "server <id> is a member's".
+var membersOnly = map[string]string{
+	"POST /retire":     ": retire it on the member's page, so the pool knows",
+	"DELETE ":          ": retire it on the member's page, so the pool knows",
+	"PUT /deployments": ", and the pool keeps what it runs: change it through the pool",
+}
+
+// membersServerIn answers the member's server a call would change, if the
+// pool changes it itself, and what to do instead.
+func (f Forward) membersServerIn(r *http.Request, path string) (server, instead string, members bool, err error) {
+	m := serverCall.FindStringSubmatch(path)
+	if m == nil {
+		return "", "", false, nil
 	}
-	members, err := f.MembersServer(r.Context(), m[1])
-	return m[1], members, err
+	instead, ok := membersOnly[r.Method+" "+m[2]]
+	if !ok {
+		return "", "", false, nil
+	}
+	members, err = f.MembersServer(r.Context(), m[1])
+	return m[1], instead, members, err
 }
 
 // fleetPaths are the Control API's operator endpoints the fleet pages use:
@@ -107,14 +119,14 @@ func (f Forward) Register(mux *http.ServeMux) {
 			fail(w, http.StatusMethodNotAllowed, "the fleet takes GET, POST, PUT and DELETE")
 			return
 		}
-		switch server, members, err := f.membersServerIn(r, path); {
+		switch server, instead, members, err := f.membersServerIn(r, path); {
 		case err != nil:
 			f.Log.Error("could not tell whether a server is a member's", "event", "member_server_lookup_failed", "server", server,
 				"error", err.Error())
 			fail(w, http.StatusInternalServerError, "the pool could not check whose server this is; try again")
 			return
 		case members:
-			fail(w, http.StatusConflict, fmt.Sprintf("server %s is a member's: retire it on the member's page, so the pool knows", server))
+			fail(w, http.StatusConflict, fmt.Sprintf("server %s is a member's%s", server, instead))
 			return
 		}
 		rec := &status{ResponseWriter: w, code: http.StatusOK}
