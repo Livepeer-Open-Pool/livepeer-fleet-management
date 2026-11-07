@@ -1,7 +1,7 @@
 # Frontend
 
-Four sites, one pnpm workspace in `web/`; the fleet console and the admin site
-exist, the member and public sites are planned. Each builds to static files
+Four sites, one pnpm workspace in `web/`; the fleet console, the admin site and
+the member site exist, the public site is planned. Each builds to static files
 that any web server or CDN can host, and calls APIs from the visitor's browser.
 
 | Site | For | Rendering |
@@ -125,9 +125,38 @@ pnpm -C web/apps/admin dev` serves `/config.json`, the policy and every
 address itself. Its browser tests (`make web-browser`) serve the built site
 the same way, with `vite preview`, against two regions of their own: each a
 pool and a fleet control built from the checkout, which a harness seeds,
-mails for and stops and starts (`web/apps/admin/e2e/regions.ts`). They follow
-the fork's admin tests that still apply, and stop one region for the last
-ones.
+mails for and stops and starts (`@lfm/test-regions`, in
+`web/packages/test-regions`). They follow the fork's admin tests that still
+apply, and stop one region for the last ones.
+
+## The member site
+
+`web/apps/member` builds the same way, for applicants and members, on the
+same regions: it asks every region, as the admin site does, with the same
+`@lfm/regions` (`web/packages/regions`). Its pages:
+
+| Address | Page |
+| --- | --- |
+| `/` | Where the member stands in each region: their membership and servers, or their latest application, or a link to apply |
+| `/apply?region=<region>` | The terms in force there, a display name and each server with its GPUs; the wallet signs the text the pool writes from them |
+| `/servers` | Each server as the fleet sees it: its tunnel, what it runs and in which rotation, its recent tests; a new credential, shown once with the command that starts the fleet agent; asking for another server |
+| `/earnings` | Each week: what the member's servers served, their share once the week closes, and where its payment stands |
+
+A member signs in with their wallet: the interface a wallet extension
+injects at `window.ethereum` (EIP-1193), as a Gyral driver the tests
+substitute. The first region that answers gives a nonce; the wallet signs a
+Sign-In with Ethereum message naming this site's host, which every region's
+pool must list in `sign_in.domains`; that region gives the session, which
+works in every region, since they share the session secret. The site never
+holds a key: applying asks the wallet to sign the pool's own text of the
+application. A host serves `/config.json`, every address and the policy as
+for the admin site, and every pool lists the site's origin in
+`sites.origins`.
+
+`POOL_REGIONS=… pnpm -C web/apps/member dev` runs it as the admin site runs.
+Its browser tests give the browser a wallet that holds a test key, against
+two regions of their own, and follow the fork's member tests that still
+apply.
 
 ## Acceptance specs
 
