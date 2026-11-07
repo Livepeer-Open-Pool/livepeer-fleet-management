@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+	"slices"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 )
@@ -84,6 +85,7 @@ type Server struct {
 	ID               string   `json:"id"`
 	CredentialSHA256 string   `json:"credential_sha256"` // hex; the credential itself is never stored
 	Deployments      []string `json:"deployments"`       // the deployments it serves
+	InRotation       []string `json:"in_rotation"`       // those it takes new sessions for
 }
 
 // Validate reports the first way s cannot serve.
@@ -93,6 +95,11 @@ func (s Server) Validate() error {
 		return fmt.Errorf("server id %q must be lower-case letters, digits, '-' or '_'", s.ID)
 	case !sha256Hex.MatchString(s.CredentialSHA256):
 		return fmt.Errorf("server %s has credential_sha256 %q; give the credential's SHA-256 as 64 lower-case hex digits", s.ID, s.CredentialSHA256)
+	}
+	for _, d := range s.InRotation {
+		if !slices.Contains(s.Deployments, d) {
+			return fmt.Errorf("server %s is in rotation for %s, which it is not assigned", s.ID, d)
+		}
 	}
 	return nil
 }

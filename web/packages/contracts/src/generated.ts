@@ -92,6 +92,30 @@ export const Error = z.object({
 });
 export type Error = z.infer<typeof Error>;
 
+/** A server's assignment to a deployment, and whether it takes new sessions. A new instance is on probation until it passes its deployment's test. */
+export const Instance = z.object({
+  deployment_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** On probation, taking no sessions; in rotation, taking new sessions; or out, taking none until it passes its test enough times in a row. */
+  rotation: z.enum(["probation", "in", "out"]),
+  /** Whether an operator holds it where it is; test results then move nothing. */
+  hold: z.boolean(),
+  /** Why it is where it is, for people to read; empty for a new instance. */
+  reason: z.string().regex(new RegExp("^[\\s\\S]*$")),
+  /** Tests failed in a row, up to now. */
+  failures: z.int().min(0),
+  /** Tests passed in a row, up to now. */
+  passes: z.int().min(0),
+});
+export type Instance = z.infer<typeof Instance>;
+
+/** Where an operator holds an instance. While it is held, test results move it nowhere. */
+export const InstanceHold = z.object({
+  rotation: z.enum(["probation", "in", "out"]),
+  /** The operator's words, shown as the instance's reason; empty says the operator held it. */
+  reason: z.string().regex(new RegExp("^[^\\x00-\\x1F\\x7F]{0,500}$")),
+});
+export type InstanceHold = z.infer<typeof InstanceHold>;
+
 /** A server to add, with the deployments assigned to it. */
 export const NewServer = z.object({
   /** Names the server. */
@@ -145,7 +169,10 @@ export const RelayServer = z.object({
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
   /** What the server's agent presents, hashed; the relay never sees the credential stored. */
   credential_sha256: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+  /** Every deployment assigned to it, which the relay tests. */
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
+  /** Those of its deployments it takes new sessions for; the relay counts capacity and places sessions only there. */
+  in_rotation: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
 });
 export type RelayServer = z.infer<typeof RelayServer>;
 
@@ -166,8 +193,8 @@ export const Server = z.object({
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
   /** The deployments assigned to it, in id order. */
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
-  /** Whether the server's instances take sessions. */
-  rotation: z.enum(["in", "out"]),
+  /** Each assignment and its rotation, in deployment id order. */
+  instances: z.array(Instance),
   /** When the server was added. */
   created_at: z.iso.datetime({ offset: true }),
 });
@@ -192,6 +219,28 @@ export const ServerList = z.object({
   servers: z.array(Server),
 });
 export type ServerList = z.infer<typeof ServerList>;
+
+/** One test of an instance: what a relay found when it sent the deployment's test to the server. */
+export const TestResult = z.object({
+  /** Chosen by the relay; a result reported twice is counted once. */
+  id: z.string().regex(new RegExp("^[0-9a-f]{32}$")),
+  server_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  deployment_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** When the relay sent the test, by its clock. */
+  at: z.iso.datetime({ offset: true }),
+  ok: z.boolean(),
+  /** How long the answer took. */
+  latency_ms: z.int().min(0),
+  /** What was wrong with the answer; empty when it passed. */
+  detail: z.string().regex(new RegExp("^[\\s\\S]*$")),
+});
+export type TestResult = z.infer<typeof TestResult>;
+
+/** Test results: a relay's report, in the order the tests ran, or an instance's history, newest first. */
+export const TestResultList = z.object({
+  results: z.array(TestResult),
+});
+export type TestResultList = z.infer<typeof TestResultList>;
 
 /** What one session, or one instance's single-shot requests in one minute, was worth at the agreed price. Relays write it, fleet control's usage log keeps it, and the pool's ledger reads it. */
 export const UsageRecord = z.object({

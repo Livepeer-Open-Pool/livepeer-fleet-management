@@ -21,8 +21,38 @@ func fromDeployment(d contracts.Deployment) types.Deployment {
 }
 
 func toServer(s types.Server) contracts.Server {
-	return contracts.Server{ID: s.ID, Deployments: s.Deployments, Rotation: s.Rotation,
+	out := contracts.Server{ID: s.ID, Deployments: s.Deployments, Instances: make([]contracts.Instance, 0, len(s.Instances)),
 		CreatedAt: s.CreatedAt.UTC().Format(time.RFC3339Nano)}
+	for _, in := range s.Instances {
+		out.Instances = append(out.Instances, toInstance(in))
+	}
+	return out
+}
+
+func toInstance(in types.Instance) contracts.Instance {
+	return contracts.Instance{DeploymentID: in.DeploymentID, Rotation: in.Rotation, Hold: in.Hold, Reason: in.Reason,
+		Failures: int64(in.Failures), Passes: int64(in.Passes)}
+}
+
+func toTestResults(results []types.TestResult) contracts.TestResultList {
+	out := contracts.TestResultList{Results: make([]contracts.TestResult, 0, len(results))}
+	for _, r := range results {
+		out.Results = append(out.Results, contracts.TestResult{ID: r.ID, ServerID: r.ServerID, DeploymentID: r.DeploymentID,
+			At: r.At.UTC().Format(time.RFC3339Nano), OK: r.OK, LatencyMs: r.LatencyMs, Detail: r.Detail})
+	}
+	return out
+}
+
+// fromTestResults reads a relay's report. The contract has checked each
+// time already.
+func fromTestResults(list contracts.TestResultList) []types.TestResult {
+	out := make([]types.TestResult, 0, len(list.Results))
+	for _, r := range list.Results {
+		at, _ := time.Parse(time.RFC3339Nano, r.At)
+		out = append(out, types.TestResult{ID: r.ID, ServerID: r.ServerID, DeploymentID: r.DeploymentID, At: at,
+			OK: r.OK, LatencyMs: r.LatencyMs, Detail: r.Detail})
+	}
+	return out
 }
 
 func toRelayConfig(view types.RelayView) contracts.RelayConfig {
@@ -38,7 +68,8 @@ func toRelayConfig(view types.RelayView) contracts.RelayConfig {
 			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath})
 	}
 	for _, s := range view.Servers {
-		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments})
+		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256,
+			Deployments: s.Deployments, InRotation: s.InRotation})
 	}
 	return out
 }

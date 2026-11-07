@@ -20,7 +20,7 @@ func TestAnAppThatAsksIsToldOfItsSessionsEvents(t *testing.T) {
 		{ID: "live", Capability: "live-echo", Mode: types.Persistent, Capacity: 2, PriceUSD: "1", PriceUnit: types.PerHour, EventsPath: "/v1/live/events"},
 		{ID: "quiet", Capability: "live-echo", Mode: types.Persistent, Capacity: 2, PriceUSD: "1", PriceUnit: types.PerHour},
 	}
-	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"live", "quiet"}}}
+	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"live", "quiet"}, InRotation: []string{"live", "quiet"}}}
 	fleet := service.NewFleet(deployments, servers)
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
 	tn := httptest.NewServer(runtime.Tunnels{Fleet: fleet, Log: log}.Handler())

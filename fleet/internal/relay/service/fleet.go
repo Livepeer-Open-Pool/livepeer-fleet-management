@@ -41,7 +41,7 @@ type Fleet struct {
 	revision    int64
 	deployments map[string]types.Deployment
 	servers     map[string]types.Server
-	serves      map[string]map[string]bool // server → the deployments it serves
+	inRotation  map[string]map[string]bool // server → those it takes new sessions for
 	byHash      map[string]string          // credential SHA-256 → server
 	connected   map[string]*connection     // by server id
 	bound       map[string]*binding        // by session id
@@ -73,7 +73,7 @@ func NewFleet(deployments []types.Deployment, servers []types.Server) *Fleet {
 		revision:    -1,
 		deployments: map[string]types.Deployment{},
 		servers:     map[string]types.Server{},
-		serves:      map[string]map[string]bool{},
+		inRotation:  map[string]map[string]bool{},
 		byHash:      map[string]string{},
 		connected:   map[string]*connection{},
 		bound:       map[string]*binding{},
@@ -98,14 +98,14 @@ func (f *Fleet) Update(c types.Catalog) {
 		f.deployments[d.ID] = d
 	}
 	f.servers = make(map[string]types.Server, len(c.Servers))
-	f.serves = make(map[string]map[string]bool, len(c.Servers))
+	f.inRotation = make(map[string]map[string]bool, len(c.Servers))
 	f.byHash = make(map[string]string, len(c.Servers))
 	for _, s := range c.Servers {
 		f.servers[s.ID] = s
 		f.byHash[s.CredentialSHA256] = s.ID
-		f.serves[s.ID] = map[string]bool{}
-		for _, d := range s.Deployments {
-			f.serves[s.ID][d] = true
+		f.inRotation[s.ID] = map[string]bool{}
+		for _, d := range s.InRotation {
+			f.inRotation[s.ID][d] = true
 		}
 	}
 	var lost []*binding
@@ -231,14 +231,14 @@ func (f *Fleet) unbindLocked(c *connection) []*binding {
 	return lost
 }
 
-// Capacity is how many sessions the connected servers of a deployment take
-// together. The node counts the sessions in use itself.
+// Capacity is how many sessions the connected servers in rotation for a
+// deployment take together. The node counts the sessions in use itself.
 func (f *Fleet) Capacity(deployment string) int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	total := 0
 	for _, c := range f.connected {
-		if f.serves[c.server][deployment] {
+		if f.inRotation[c.server][deployment] {
 			total += f.deployments[deployment].Capacity
 		}
 	}
@@ -246,9 +246,10 @@ func (f *Fleet) Capacity(deployment string) int {
 }
 
 // Bind returns the server a session goes to. The first time, it chooses the
-// connected server of the deployment with the fewest sessions, breaking ties
-// with Pick; after that the session stays on that server while it is
-// connected. A session no server can take is dropped.
+// connected server in rotation for the deployment with the fewest sessions,
+// breaking ties with Pick; after that the session stays on that server while
+// it is connected, in rotation or not. A session no server can take is
+// dropped.
 func (f *Fleet) Bind(deployment, session, token string) (serverID string, link Link, err error) {
 	f.mu.Lock()
 	if b := f.bound[session]; b != nil {
@@ -279,7 +280,7 @@ func (f *Fleet) chooseLocked(deployment string) (*connection, error) {
 	any := false
 	perServer := f.deployments[deployment].Capacity
 	for _, c := range f.connected {
-		if !f.serves[c.server][deployment] {
+		if !f.inRotation[c.server][deployment] {
 			continue
 		}
 		any = true

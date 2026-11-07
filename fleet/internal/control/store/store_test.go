@@ -61,8 +61,8 @@ func TestAServerIsAddedWithItsAssignmentsAndKnownByItsCredential(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.Server(ctx, "gpu-1")
-	if err != nil || got.Rotation != types.OutOfIt || len(got.Deployments) != 1 || !got.CreatedAt.Equal(added) {
-		t.Fatalf("got %+v, %v; a new server starts out of rotation", got, err)
+	if err != nil || len(got.Instances) != 1 || got.Instances[0].Rotation != types.Probation || len(got.Deployments) != 1 || !got.CreatedAt.Equal(added) {
+		t.Fatalf("got %+v, %v; a new server's instances start on probation", got, err)
 	}
 	if id, err := s.ServerByCredential(ctx, "hash-1"); err != nil || id != "gpu-1" {
 		t.Fatalf("got %q, %v", id, err)

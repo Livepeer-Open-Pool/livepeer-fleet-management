@@ -1,10 +1,10 @@
 // Package devseed puts the local stack's fixture into fleet control, through
 // the Control API, as an operator would: the deployments the fake apps serve,
 // and the servers gpu-1 (which reaches the node directly) and gpu-2 (which
-// reaches it only through its tunnel). Each server's credential is written
-// to the state folder, where its agent's container reads it. Seeding again
-// changes nothing, and issues a credential only for a server whose file is
-// gone.
+// reaches it only through its tunnel), with every instance held in rotation.
+// Each server's credential is written to the state folder, where its agent's
+// container reads it. Seeding again changes nothing, and issues a credential
+// only for a server whose file is gone.
 package devseed
 
 import (
@@ -82,6 +82,21 @@ func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir 
 		}
 		if err := writeCredential(stateDir, s.id, answer); err != nil {
 			return err
+		}
+	}
+	return holdInRotation(ctx, api)
+}
+
+// holdInRotation puts every instance in rotation and holds it there, as an
+// operator would: nothing tests the stack's instances yet (lfm-6sx.9), and
+// an instance on probation takes no sessions.
+func holdInRotation(ctx context.Context, api api) error {
+	hold := map[string]any{"rotation": "in", "reason": "held in rotation by devseed"}
+	for _, s := range servers {
+		for _, d := range s.deployments {
+			if _, err := api.call(ctx, http.MethodPut, "/v1/servers/"+s.id+"/instances/"+d+"/hold", hold, http.StatusOK); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

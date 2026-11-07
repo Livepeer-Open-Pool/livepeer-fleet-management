@@ -1,0 +1,15 @@
+{
+  "title": "TestResult",
+  "description": "One test of an instance: what a relay found when it sent the deployment's test to the server.",
+  "type": "object",
+  "required": ["id", "server_id", "deployment_id", "at", "ok", "latency_ms", "detail"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "Chosen by the relay; a result reported twice is counted once." },
+    "server_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "at": { "type": "string", "format": "date-time", "description": "When the relay sent the test, by its clock." },
+    "ok": { "type": "boolean" },
+    "latency_ms": { "type": "integer", "minimum": 0, "description": "How long the answer took." },
+    "detail": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "What was wrong with the answer; empty when it passed." }
+  }
+}

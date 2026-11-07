@@ -1,0 +1,9 @@
+{
+  "title": "TestResultList",
+  "description": "Test results: a relay's report, in the order the tests ran, or an instance's history, newest first.",
+  "type": "object",
+  "required": ["results"],
+  "properties": {
+    "results": { "type": "array", "items": { "$ref": "test-result.schema.json" } }
+  }
+}

@@ -20,6 +20,8 @@ func TestAServerNeedsAnIdACredentialHashAndDeployments(t *testing.T) {
 	}{
 		"bad id":     {types.Server{ID: "GPU 1", CredentialSHA256: hash, Deployments: []string{"echo"}}, "server id"},
 		"short hash": {types.Server{ID: "gpu-1", CredentialSHA256: "abc", Deployments: []string{"echo"}}, "credential_sha256"},
+		"in rotation for what it does not serve": {types.Server{ID: "gpu-1", CredentialSHA256: hash, Deployments: []string{"echo"}, InRotation: []string{"chat"}},
+			"server gpu-1 is in rotation for chat, which it is not assigned"},
 	}
 	for name, c := range cases {
 		if err := c.server.Validate(); err == nil || !strings.Contains(err.Error(), c.want) {

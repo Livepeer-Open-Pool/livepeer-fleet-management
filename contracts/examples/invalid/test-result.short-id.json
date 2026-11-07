@@ -1,0 +1,1 @@
+{"id":"abc","server_id":"gpu-1","deployment_id":"chat","at":"2026-11-06T10:00:00Z","ok":false,"latency_ms":812,"detail":"answered 500, expected 200: CUDA out of memory"}

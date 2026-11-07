@@ -35,7 +35,7 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	id = strings.Split(id, "/")[0]
 	credential := func() {
 		c.issued++
-		_, _ = io.WriteString(w, `{"server":{"id":"`+id+`","deployments":[],"rotation":"out","created_at":"2026-11-06T20:00:00Z"},"credential":"`+strings.Repeat("a", 63)+string(rune('0'+c.issued))+`"}`)
+		_, _ = io.WriteString(w, `{"server":{"id":"`+id+`","deployments":[],"instances":[],"created_at":"2026-11-06T20:00:00Z"},"credential":"`+strings.Repeat("a", 63)+string(rune('0'+c.issued))+`"}`)
 	}
 	switch {
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/servers/"):
@@ -74,7 +74,8 @@ func TestSeedingCreatesTheStackAndHandsEachAgentItsCredential(t *testing.T) {
 	}
 	first := strings.Join(ctl.took(), "|")
 	for _, want := range []string{"PUT /v1/deployments/echo", "PUT /v1/deployments/live", "PUT /v1/deployments/live-far",
-		"GET /v1/servers/gpu-1", "POST /v1/servers"} {
+		"GET /v1/servers/gpu-1", "POST /v1/servers",
+		"PUT /v1/servers/gpu-1/instances/echo/hold", "PUT /v1/servers/gpu-1/instances/live/hold", "PUT /v1/servers/gpu-2/instances/live-far/hold"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("the first seeding did not %s: %s", want, first)
 		}

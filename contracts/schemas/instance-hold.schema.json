@@ -1,0 +1,10 @@
+{
+  "title": "InstanceHold",
+  "description": "Where an operator holds an instance. While it is held, test results move it nowhere.",
+  "type": "object",
+  "required": ["rotation", "reason"],
+  "properties": {
+    "rotation": { "type": "string", "enum": ["probation", "in", "out"] },
+    "reason": { "type": "string", "pattern": "^[^\\x00-\\x1F\\x7F]{0,500}$", "description": "The operator's words, shown as the instance's reason; empty says the operator held it." }
+  }
+}
