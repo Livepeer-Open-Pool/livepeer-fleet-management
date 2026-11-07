@@ -224,12 +224,7 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 	t.Run("re-attaches after a crash", func(t *testing.T) {
 		stack.must("kill", "relay") // SIGKILL: no chance to unregister
 		restarted := time.Now()
-		stack.must("start", "relay")
-		// Once, the restarted relay never ran and printed nothing (lfm-kfz):
-		// say what Docker saw, should it happen again.
-		if out, _ := stack.run(time.Minute, "ps", "--all", "--format", "{{.Service}} {{.State}} {{.Status}}", "relay"); !strings.Contains(out, "running") {
-			t.Fatalf("the relay did not start again: %s", out)
-		}
+		stack.startKilled("relay", restarted)
 		waitFor(t, "the restarted relay to re-attach", 15*time.Second, func() bool {
 			return hasEvent(stack.logs("relay", restarted), "reattached")
 		})
@@ -628,6 +623,34 @@ func (s *stack) logs(service string, since time.Time) string {
 		args = append(args, "--since", since.UTC().Format(time.RFC3339Nano))
 	}
 	return s.compose(time.Minute, append(args, service)...)
+}
+
+// startKilled starts a service Compose killed, and waits until it has
+// started. Docker can take a start that comes just after a kill and leave the
+// container exited, with the start reported as done (lfm-kfz). That happened
+// outside the relay too: a bare container that publishes a port and is on
+// two networks, under rootless Docker, stayed exited 6 times in 40. So this
+// waits for Docker to see the kill through, then starts the service until it
+// logs its start, three times at most, saying each time what Docker saw.
+func (s *stack) startKilled(service string, killed time.Time) {
+	s.t.Helper()
+	waitFor(s.t, "Docker to stop the killed "+service, 30*time.Second, func() bool {
+		out, _ := s.run(time.Minute, "ps", "--all", "--format", "{{.State}}", service)
+		return !strings.Contains(out, "running")
+	})
+	for attempt := 1; ; attempt++ {
+		s.must("start", service)
+		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
+			if hasEvent(s.logs(service, killed), "start") {
+				return
+			}
+		}
+		out, _ := s.run(time.Minute, "ps", "--all", "--format", "{{.Service}} {{.State}} {{.Status}}", service)
+		if attempt == 3 {
+			s.t.Fatalf("%s did not start again after %d starts; Docker says: %s", service, attempt, out)
+		}
+		s.t.Logf("%s did not start; Docker says %q; starting it again (lfm-kfz)", service, strings.TrimSpace(out))
+	}
 }
 
 // must runs a Compose command and fails the test if it fails.
