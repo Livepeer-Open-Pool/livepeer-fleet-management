@@ -2,7 +2,7 @@
 // applies, is approved in one region and turned down in the other, asks for
 // another server, and the operator then works with him; Alice's week, which
 // the harness seeded, is then paid. They run in order.
-import { card, codeAfter, dave, expect, mailbox, regionSection, signInAsOperator, test } from './admin.ts';
+import { card, codeAfter, dave, expect, mailbox, regionSection, seeded, signInAsOperator, test } from './admin.ts';
 import { apply, asOperator, requestServer, toFleet } from './pool-api.ts';
 import { OPERATOR_EMAIL, lastMonday } from './stack.ts';
 
@@ -238,4 +238,26 @@ test('records what was done, and by whom', async ({ page }) => {
   // The harness approved Alice with the pool's API token.
   await expect(east.getByRole('row', { name: /application\.approve/ }).last()).toContainText('api token');
   await expect(regionSection(page, 'EU West').getByRole('row', { name: /payout\.approve/ })).toContainText(OPERATOR_EMAIL);
+});
+
+test('shows each region’s fleet through its pool, and holds an instance out of rotation', async ({ page }) => {
+  const alice = (await seeded()).regions['eu-west']!.alice;
+  type Servers = { servers: { id: string; instances: { hold: boolean; rotation: string }[] }[] };
+  const held = async () => (await toFleet<Servers>('eu-west', 'GET', '/v1/servers')).servers.find((s) => s.id === `${alice}-1`)?.instances[0];
+  await signInAsOperator(page);
+  await page.getByRole('link', { name: 'Deployments', exact: true }).click();
+  await expect(page.getByRole('navigation', { name: 'Regions' }).getByRole('link', { name: 'US East' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('row', { name: /image/ })).toBeVisible();
+
+  await page.getByRole('link', { name: 'Servers', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Regions' }).getByRole('link', { name: 'EU West' }).click();
+  await expect(page).toHaveURL('/fleet/servers?region=eu-west');
+  const server = page.getByRole('row', { name: new RegExp(`${alice}-1`) });
+  await expect(server).toContainText(`member:${alice}`);
+  await server.getByRole('button', { name: 'Hold out' }).click();
+  await expect(server).toContainText('out, held');
+  expect(await held()).toMatchObject({ hold: true, rotation: 'out' });
+  await server.getByRole('button', { name: 'Release' }).click();
+  await expect(server.getByRole('button', { name: 'Hold out' })).toBeVisible();
+  expect((await held())?.hold).toBe(false);
 });
