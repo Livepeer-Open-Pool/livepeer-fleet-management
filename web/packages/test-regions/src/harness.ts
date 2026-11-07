@@ -8,8 +8,8 @@
 // and the node's redemptions last week, and whatever more the site's tests
 // ask for. It then starts the pool again, ready to close last week, and is
 // ready once that week's payout waits for the operator. It also serves the
-// regions' mail API, keeping every message, and lets the tests stop and
-// start a region's pool.
+// regions' mail API, keeping every message, and lets the tests stop, kill
+// and start a region's pool, or start it again ready to close last week.
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
@@ -32,6 +32,15 @@ export interface Options {
   readonly more?: (region: TestRegion, client: ReturnType<typeof regionsClient>) => Promise<Readonly<Record<string, string>>>;
   /** Last of all in a region, once its week waits for the operator: given what was seeded there. */
   readonly after?: (region: TestRegion, seeded: Readonly<Record<string, string>>) => Promise<void>;
+  /**
+   * False leaves Alice out, and last week open: the regions hold deployments
+   * and terms only, for a test in which she applies through the site.
+   */
+  readonly alice?: boolean;
+  /** Every origin the pools let browsers call them from: the site's alone by default. */
+  readonly origins?: readonly string[];
+  /** More of a region's pool config, such as its payout wallet. */
+  readonly pool?: (region: TestRegion) => Readonly<Record<string, unknown>>;
 }
 
 /** Builds, starts and seeds the stack's regions, and serves its harness until stopped. */
@@ -69,7 +78,8 @@ export function serveRegions(stack: Stack, options: Options): void {
     return child;
   }
 
-  async function stop(name: string): Promise<void> {
+  /** Stops a process, or with SIGKILL ends it at once, as a crash would. */
+  async function stop(name: string, signal: 'SIGTERM' | 'SIGKILL' = 'SIGTERM'): Promise<void> {
     const child = running.get(name);
     running.delete(name);
     if (child === undefined || child.exitCode !== null) {
@@ -77,7 +87,7 @@ export function serveRegions(stack: Stack, options: Options): void {
     }
     await new Promise<void>((done) => {
       child.once('exit', () => done());
-      child.kill('SIGTERM');
+      child.kill(signal);
     });
   }
 
@@ -129,7 +139,8 @@ export function serveRegions(stack: Stack, options: Options): void {
         mail: { api: stack.harness, api_key_file: file('mail_key', 'e2e-mail-key'), from: 'Open Pool <pool@open-pool.test>' },
         people: { region: r.id, region_name: r.name, admin_site: stack.site },
         settings: { commission: '0.15', batches_need_approval: true },
-        sites: { origins: [stack.site] },
+        sites: { origins: options.origins ?? [stack.site] },
+        ...options.pool?.(r),
       }),
     );
   }
@@ -150,6 +161,11 @@ export function serveRegions(stack: Stack, options: Options): void {
     poolConfig(r, '200h');
     await startPool(r);
     await asOperator(r.id, 'POST', '/v1/terms', { scope: 'global', body: 'Open Pool terms.\n\nServe what you are assigned.' });
+    if (options.alice === false) {
+      seeded.regions[r.id] = { ...(await options.more?.(r, regionsClient(stack))) };
+      await options.after?.(r, seeded.regions[r.id] ?? {});
+      return;
+    }
     const application = await apply(r.id, alice, 'Alice', [{ label: 'alice-big', gpus: [{ model: 'NVIDIA RTX 4090', count: 1 }] }]);
     await asOperator(r.id, 'POST', `/v1/applications/${application}/approve`, { servers: [{ deployments: ['chat'] }] });
     const { members } = await asOperator<{ members: { id: string; address: string }[] }>(r.id, 'GET', '/v1/members');
@@ -171,9 +187,7 @@ export function serveRegions(stack: Stack, options: Options): void {
         },
       ],
     });
-    await stop(`${r.id}-pool`);
-    poolConfig(r, '1s');
-    await startPool(r);
+    await closeWeek(r);
     for (let i = 0; i < 300; i++) {
       const { payouts } = await asOperator<{ payouts: { status: string }[] }>(r.id, 'GET', '/v1/payouts');
       if (payouts.some((p) => p.status === 'waiting')) {
@@ -183,6 +197,13 @@ export function serveRegions(stack: Stack, options: Options): void {
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw new Error(`${r.id}: last week's payout never came to wait for the operator`);
+  }
+
+  /** Starts the region's pool again with a short settle delay, so last week closes. */
+  async function closeWeek(r: TestRegion): Promise<void> {
+    await stop(`${r.id}-pool`);
+    poolConfig(r, '1s');
+    await startPool(r);
   }
 
   // Every message the regions mail, newest last.
@@ -204,7 +225,7 @@ export function serveRegions(stack: Stack, options: Options): void {
 
   const harness = createServer((req, res) => {
     void (async () => {
-      const region = /^\/regions\/([a-z-]+)\/(stop|start)$/.exec(req.url ?? '');
+      const region = /^\/regions\/([a-z-]+)\/(stop|kill|start|close-week)$/.exec(req.url ?? '');
       if (req.method === 'POST' && req.url === '/emails') {
         mail.push(JSON.parse(await body(req)) as (typeof mail)[number]);
         return answer(res, 200, { id: String(mail.length) });
@@ -220,7 +241,8 @@ export function serveRegions(stack: Stack, options: Options): void {
       }
       const r = stack.regions.find((x) => x.id === region?.[1]);
       if (req.method === 'POST' && r !== undefined) {
-        await (region?.[2] === 'stop' ? stop(`${r.id}-pool`) : startPool(r));
+        const act = { stop: () => stop(`${r.id}-pool`), kill: () => stop(`${r.id}-pool`, 'SIGKILL'), start: () => startPool(r), 'close-week': () => closeWeek(r) };
+        await act[region![2] as keyof typeof act]();
         return answer(res, 204);
       }
       answer(res, 404);
@@ -229,7 +251,7 @@ export function serveRegions(stack: Stack, options: Options): void {
 
   const shutdown = (code: number): void => {
     harness.close();
-    void Promise.all([...running.keys()].map(stop)).then(() => {
+    void Promise.all([...running.keys()].map((name) => stop(name))).then(() => {
       rmSync(dir, { recursive: true, force: true });
       process.exit(code);
     });

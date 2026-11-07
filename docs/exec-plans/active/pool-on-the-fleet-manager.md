@@ -354,6 +354,20 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   refuse to retire or remove a member's server, naming the member's page.
   Fleet control's own API and console still can, unknown to the pool.
 
+- **2026-11-07. The journey runs through both sites** (`lfm-xnk.17`). Each
+  site's browser tests seed Alice approved, and the chain payout was tested
+  without the sites, so nothing ran the journey whole. `make journey` does:
+  the sites' harness with Alice left out, both sites allowed to call the
+  pools, and anvil in Docker paying from US East's wallet. Alice applies on
+  the member site, the operator approves her from the mailed link, she
+  takes her credential, a relay's report of last week's usage stands for
+  her server and the operator's, the operator approves the payout from its
+  mailed link, and the pool is killed while her payment is unmined. The
+  agent, the node and rotation stay with `fleet/contracttest`, which runs
+  them against the pinned node. The journey's last step, moving her server
+  to another deployment, waits for the fleet pages to change what a server
+  runs (`lfm-xnk.18`).
+
 ## Surprises
 
 - **2026-11-07.** A survey of the fork's pool, made for this plan, found
