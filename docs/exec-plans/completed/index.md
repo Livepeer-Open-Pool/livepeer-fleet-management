@@ -5,5 +5,6 @@ first.
 
 | Plan | Epic | Closed |
 | --- | --- | --- |
+| [Live-video sessions](live-video-sessions.md) | `lfm-6nx` | 2026-11-06 |
 | [Tunnel and agent](tunnel-and-agent.md) | `lfm-6kd` | 2026-11-06 |
 | [Repository scaffold](repository-scaffold.md) | `lfm-mha` | 2026-11-06 |
