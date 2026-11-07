@@ -5,6 +5,7 @@ first.
 
 | Plan | Epic | Closed |
 | --- | --- | --- |
+| [The pool on the Fleet Manager](pool-on-the-fleet-manager.md) | `lfm-xnk` | 2026-11-07 |
 | [Usage and the pot](usage-and-the-pot.md) | `lfm-7n7` | 2026-11-07 |
 | [Fleet console and CLI](fleet-console.md) | `lfm-qrh` | 2026-11-07 |
 | [Fleet control](fleet-control.md) | `lfm-6sx` | 2026-11-07 |

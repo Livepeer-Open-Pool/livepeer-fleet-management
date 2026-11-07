@@ -6,4 +6,3 @@ when no plan is active, so the folder does too.
 
 | Plan | Epic |
 | --- | --- |
-| [The pool on the Fleet Manager](pool-on-the-fleet-manager.md) | `lfm-xnk` |

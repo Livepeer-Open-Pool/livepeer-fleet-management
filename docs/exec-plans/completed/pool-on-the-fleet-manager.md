@@ -1,6 +1,6 @@
 # The pool on the Fleet Manager
 
-Epic: `lfm-xnk`. Roadmap step 7.
+Epic: `lfm-xnk`. Roadmap step 7. Closed 2026-11-07.
 
 ## Purpose
 
@@ -413,4 +413,45 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
 
 ## Outcome
 
-Written when `lfm-xnk` closes.
+Closed 2026-11-07, with roadmap step 7 done. Twenty pull requests of the
+epic's own (#53 to #80) and eight for what turned up along the way (#63,
+#66, #71, #73 to #76, #81) built the pool on the Fleet Manager's Control
+API:
+
+- **People.** Members sign in with their wallet and the operator with a
+  mailed code. Applications are signed over the terms in force and the
+  servers declared. Approval registers each server with fleet control as
+  the member's, whose credential the member takes once, with the command
+  that starts the fleet agent. Members ask for more servers. The operator
+  bans and lifts bans through rotation, and changes what a member's server
+  runs or retires it through the pool, which keeps what it assigned. Every
+  operator decision is audited.
+- **Money.** Each closed week becomes a payout the operator approves line
+  by line. The payout wallet sends each payment once, across crashes, and
+  members read their earnings week by week.
+- **Sites.** The admin site works across every region and shows the fleet
+  console's own pages through each region's pool. The member site signs in
+  with the wallet. The public site is prerendered. Each is tested in a
+  browser against two regions built from the checkout, one of them
+  stopped for the last tests.
+
+The epic's acceptance passes in `make journey`: Alice applies on the member
+site, the operator approves her from the mailed link, her server and the
+operator's serve a week, and she is paid 0.085 ETH on anvil exactly once,
+though the pool is killed while her payment is unmined; then the operator
+moves her server to another deployment. A relay's usage report stands for
+her server's agent and the node there; `make contract` runs those against
+the pinned node, with rotation, revocation, and an instance taken off a
+server finishing its sessions.
+
+Open threads, each a bead or noted here:
+
+- The journey's session cap on approval (`lfm-a41`) and its payouts page
+  linking the transaction (`lfm-43p`).
+- The node's pin moves to a release with multi-app registration once one is
+  out (`lfm-10z`).
+- Fleet control's own API and console can still retire or remove a
+  member's server without the pool knowing.
+- Nothing reports the sites' own errors.
+- Roadmap step 8 runs the journey on a devnet with a paid node and the
+  agent's real image.
