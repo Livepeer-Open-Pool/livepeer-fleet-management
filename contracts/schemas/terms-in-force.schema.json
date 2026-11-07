@@ -1,0 +1,9 @@
+{
+  "title": "TermsInForce",
+  "description": "The latest terms of each scope published so far: the whole pool's first, then this region's. Empty until the operator publishes any; the pool takes no applications until the whole pool's are published.",
+  "type": "object",
+  "required": ["terms"],
+  "properties": {
+    "terms": { "type": "array", "items": { "$ref": "terms.schema.json" } }
+  }
+}

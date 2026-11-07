@@ -726,6 +726,40 @@ func (v *NewServer) Validate() error {
 	)
 }
 
+// NewTerms is terms the operator publishes as the next version of a scope.
+// Publishing the text already in force changes nothing.
+type NewTerms struct {
+	// The whole pool's terms, or this region's.
+	Scope string `json:"scope"`
+
+	// The terms as text, at most 256 KiB.
+	Body string `json:"body"`
+}
+
+var newTermsKeys = []string{"scope", "body"}
+
+var newTermsBodyPattern = regexp.MustCompile("\\S")
+
+// UnmarshalJSON decodes a NewTerms strictly: every field must be present and valid.
+func (v *NewTerms) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "NewTerms", newTermsKeys); err != nil {
+		return err
+	}
+	type plain NewTerms
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *NewTerms) Validate() error {
+	return firstError(
+		checkEnum("NewTerms.scope", v.Scope, "global", "regional"),
+		checkPattern("NewTerms.body", v.Body, newTermsBodyPattern),
+	)
+}
+
 // OperatorCodeRequest is asks for a sign-in code mailed to the operator. The
 // answer is the same whatever the address, so it never tells whose address is
 // the operator's.
@@ -1406,6 +1440,83 @@ func (v *SigningKey) UnmarshalJSON(data []byte) error {
 func (v *SigningKey) Validate() error {
 	return firstError(
 		checkPattern("SigningKey.public_key", v.PublicKey, signingKeyPublicKeyPattern),
+	)
+}
+
+// Terms is one published version of the terms of service: the whole pool's,
+// or this region's on top of them. An applicant signs the hash of each
+// version in force.
+type Terms struct {
+	// The whole pool's terms, or this region's.
+	Scope string `json:"scope"`
+
+	// Counts up from 1 within the scope.
+	Version int64 `json:"version"`
+
+	// The terms as text, at most 256 KiB.
+	Body string `json:"body"`
+
+	// The body's SHA-256, as hex.
+	Hash string `json:"hash"`
+
+	// When this version came into force.
+	PublishedAt string `json:"published_at"`
+}
+
+var termsKeys = []string{"scope", "version", "body", "hash", "published_at"}
+
+var termsBodyPattern = regexp.MustCompile("\\S")
+
+var termsHashPattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+// UnmarshalJSON decodes a Terms strictly: every field must be present and valid.
+func (v *Terms) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Terms", termsKeys); err != nil {
+		return err
+	}
+	type plain Terms
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Terms) Validate() error {
+	return firstError(
+		checkEnum("Terms.scope", v.Scope, "global", "regional"),
+		checkMin("Terms.version", v.Version, 1),
+		checkPattern("Terms.body", v.Body, termsBodyPattern),
+		checkPattern("Terms.hash", v.Hash, termsHashPattern),
+		checkDateTime("Terms.published_at", v.PublishedAt),
+	)
+}
+
+// TermsInForce is the latest terms of each scope published so far: the whole
+// pool's first, then this region's. Empty until the operator publishes any;
+// the pool takes no applications until the whole pool's are published.
+type TermsInForce struct {
+	Terms []Terms `json:"terms"`
+}
+
+var termsInForceKeys = []string{"terms"}
+
+// UnmarshalJSON decodes a TermsInForce strictly: every field must be present and valid.
+func (v *TermsInForce) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "TermsInForce", termsInForceKeys); err != nil {
+		return err
+	}
+	type plain TermsInForce
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *TermsInForce) Validate() error {
+	return firstError(
+		checkList("TermsInForce.terms", v.Terms),
 	)
 }
 

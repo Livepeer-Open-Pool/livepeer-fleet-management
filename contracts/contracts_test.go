@@ -56,6 +56,9 @@ var decoders = map[string]func([]byte) (any, error){
 	"operator-code-request": decode[OperatorCodeRequest],
 	"operator-sign-in":      decode[OperatorSignIn],
 	"session":               decode[Session],
+	"terms":                 decode[Terms],
+	"terms-in-force":        decode[TermsInForce],
+	"new-terms":             decode[NewTerms],
 }
 
 func decode[T any](data []byte) (any, error) {

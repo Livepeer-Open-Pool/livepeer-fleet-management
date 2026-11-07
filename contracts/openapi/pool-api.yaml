@@ -216,6 +216,55 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/terms:
+    get:
+      operationId: termsInForce
+      summary: The terms of service in force
+      description: >
+        The latest terms of each scope published so far: the whole pool's,
+        then this region's. Anyone may read them, signed in or not.
+      responses:
+        "200":
+          description: The terms in force.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/terms-in-force.schema.json"
+    post:
+      operationId: publishTerms
+      summary: The operator publishes the next version of a scope's terms
+      description: >
+        The terms are in force from now. Publishing the text already in
+        force changes nothing and answers that version, which is how the
+        admin site brings every region level. The operator authenticates
+        with an operator session or its API token.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/new-terms.schema.json"
+      responses:
+        "200":
+          description: The terms now in force for the scope.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/terms.schema.json"
+        "400":
+          description: The terms are blank, too long, or of no known scope.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:

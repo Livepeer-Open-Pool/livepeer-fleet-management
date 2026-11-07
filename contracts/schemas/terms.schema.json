@@ -1,0 +1,13 @@
+{
+  "title": "Terms",
+  "description": "One published version of the terms of service: the whole pool's, or this region's on top of them. An applicant signs the hash of each version in force.",
+  "type": "object",
+  "required": ["scope", "version", "body", "hash", "published_at"],
+  "properties": {
+    "scope": { "type": "string", "enum": ["global", "regional"], "description": "The whole pool's terms, or this region's." },
+    "version": { "type": "integer", "minimum": 1, "description": "Counts up from 1 within the scope." },
+    "body": { "type": "string", "pattern": "\\S", "description": "The terms as text, at most 256 KiB." },
+    "hash": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "The body's SHA-256, as hex." },
+    "published_at": { "type": "string", "format": "date-time", "description": "When this version came into force." }
+  }
+}
