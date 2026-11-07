@@ -1,0 +1,9 @@
+{
+  "title": "ServerList",
+  "description": "Every server, in id order.",
+  "type": "object",
+  "required": ["servers"],
+  "properties": {
+    "servers": { "type": "array", "items": { "$ref": "server.schema.json" } }
+  }
+}

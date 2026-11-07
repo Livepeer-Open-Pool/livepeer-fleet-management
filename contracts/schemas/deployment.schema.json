@@ -1,0 +1,17 @@
+{
+  "title": "Deployment",
+  "description": "A capability the operator offers, served by the servers assigned to it, at the operator's price.",
+  "type": "object",
+  "required": ["id", "capability", "image", "port", "mode", "capacity", "price_usd", "price_unit", "events_path"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "Names the deployment: part of its app id on the node and of its URLs." },
+    "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$", "description": "The app id's capability on the node, from the live runner standard's capability list." },
+    "image": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$", "description": "The app's container image, pinned by digest." },
+    "port": { "type": "integer", "minimum": 1, "maximum": 65535, "description": "The port the app serves HTTP on inside its container." },
+    "mode": { "type": "string", "enum": ["single-shot", "persistent"], "description": "Single requests, or sessions." },
+    "capacity": { "type": "integer", "minimum": 1, "maximum": 10000, "description": "The requests or sessions one server serves at once." },
+    "price_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$", "description": "The operator's price in US dollars, as a decimal string." },
+    "price_unit": { "type": "string", "enum": ["hour", "request"], "description": "What the price is for." },
+    "events_path": { "type": "string", "pattern": "^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$", "description": "Where on the app the relay sends session events; empty sends none." }
+  }
+}

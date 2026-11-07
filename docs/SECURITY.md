@@ -22,7 +22,9 @@ Who can reach what, and which secret lives where.
 - Read from files, never from command-line flags, and never written to logs.
 - Never committed. `.gitignore` excludes `secrets/` and `.env` files.
 - Credentials and session tokens are stored as hashes where the system only needs
-  to check them.
+  to check them. Fleet control keeps each server's credential, and the
+  operator's API token, only as their SHA-256; a server's credential is shown
+  once, when it is issued.
 - The node's public address serves HTTPS from the operator's reverse proxy; the
   relay trusts it by `node_ca_file` or the system's roots. Apps reach it with
   the session token the node gave them, so a server reaches only its own

@@ -7,6 +7,103 @@ import (
 	"regexp"
 )
 
+// Deployment is a capability the operator offers, served by the servers
+// assigned to it, at the operator's price.
+type Deployment struct {
+	// Names the deployment: part of its app id on the node and of its URLs.
+	ID string `json:"id"`
+
+	// The app id's capability on the node, from the live runner standard's
+	// capability list.
+	Capability string `json:"capability"`
+
+	// The app's container image, pinned by digest.
+	Image string `json:"image"`
+
+	// The port the app serves HTTP on inside its container.
+	Port int64 `json:"port"`
+
+	// Single requests, or sessions.
+	Mode string `json:"mode"`
+
+	// The requests or sessions one server serves at once.
+	Capacity int64 `json:"capacity"`
+
+	// The operator's price in US dollars, as a decimal string.
+	PriceUSD string `json:"price_usd"`
+
+	// What the price is for.
+	PriceUnit string `json:"price_unit"`
+
+	// Where on the app the relay sends session events; empty sends none.
+	EventsPath string `json:"events_path"`
+}
+
+var deploymentKeys = []string{"id", "capability", "image", "port", "mode", "capacity", "price_usd", "price_unit", "events_path"}
+
+var deploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var deploymentCapabilityPattern = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
+
+var deploymentImagePattern = regexp.MustCompile("^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$")
+
+var deploymentPriceUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+var deploymentEventsPathPattern = regexp.MustCompile("^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$")
+
+// UnmarshalJSON decodes a Deployment strictly: every field must be present and valid.
+func (v *Deployment) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Deployment", deploymentKeys); err != nil {
+		return err
+	}
+	type plain Deployment
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Deployment) Validate() error {
+	return firstError(
+		checkPattern("Deployment.id", v.ID, deploymentIDPattern),
+		checkPattern("Deployment.capability", v.Capability, deploymentCapabilityPattern),
+		checkPattern("Deployment.image", v.Image, deploymentImagePattern),
+		checkRange("Deployment.port", v.Port, 1, 65535),
+		checkEnum("Deployment.mode", v.Mode, "single-shot", "persistent"),
+		checkRange("Deployment.capacity", v.Capacity, 1, 10000),
+		checkPattern("Deployment.price_usd", v.PriceUSD, deploymentPriceUSDPattern),
+		checkEnum("Deployment.price_unit", v.PriceUnit, "hour", "request"),
+		checkPattern("Deployment.events_path", v.EventsPath, deploymentEventsPathPattern),
+	)
+}
+
+// DeploymentList is every deployment, in id order.
+type DeploymentList struct {
+	Deployments []Deployment `json:"deployments"`
+}
+
+var deploymentListKeys = []string{"deployments"}
+
+// UnmarshalJSON decodes a DeploymentList strictly: every field must be present and valid.
+func (v *DeploymentList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "DeploymentList", deploymentListKeys); err != nil {
+		return err
+	}
+	type plain DeploymentList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *DeploymentList) Validate() error {
+	return firstError(
+		checkList("DeploymentList.deployments", v.Deployments),
+	)
+}
+
 // Error is why a request failed, in a sentence a person can act on.
 type Error struct {
 	// What went wrong and what to do about it.
@@ -33,6 +130,41 @@ func (v *Error) UnmarshalJSON(data []byte) error {
 func (v *Error) Validate() error {
 	return firstError(
 		checkPattern("Error.error", v.Error, errorErrorPattern),
+	)
+}
+
+// NewServer is a server to add, with the deployments assigned to it.
+type NewServer struct {
+	// Names the server.
+	ID string `json:"id"`
+
+	// The deployments to assign to it.
+	Deployments []string `json:"deployments"`
+}
+
+var newServerKeys = []string{"id", "deployments"}
+
+var newServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var newServerDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a NewServer strictly: every field must be present and valid.
+func (v *NewServer) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "NewServer", newServerKeys); err != nil {
+		return err
+	}
+	type plain NewServer
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *NewServer) Validate() error {
+	return firstError(
+		checkPattern("NewServer.id", v.ID, newServerIDPattern),
+		checkStrings("NewServer.deployments", v.Deployments, newServerDeploymentsPattern),
 	)
 }
 
@@ -100,6 +232,138 @@ func (v *Redemption) Validate() error {
 		checkPattern("Redemption.recipient", v.Recipient, redemptionRecipientPattern),
 		checkPattern("Redemption.tx_hash", v.TxHash, redemptionTxHashPattern),
 		checkDateTime("Redemption.settled_at", v.SettledAt),
+	)
+}
+
+// Server is a GPU server in the operator's fleet. It holds a credential,
+// shown once, and opens a tunnel to a relay.
+type Server struct {
+	// Names the server.
+	ID string `json:"id"`
+
+	// The deployments assigned to it, in id order.
+	Deployments []string `json:"deployments"`
+
+	// Whether the server's instances take sessions.
+	Rotation string `json:"rotation"`
+
+	// When the server was added.
+	CreatedAt string `json:"created_at"`
+}
+
+var serverKeys = []string{"id", "deployments", "rotation", "created_at"}
+
+var serverIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var serverDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a Server strictly: every field must be present and valid.
+func (v *Server) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Server", serverKeys); err != nil {
+		return err
+	}
+	type plain Server
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Server) Validate() error {
+	return firstError(
+		checkPattern("Server.id", v.ID, serverIDPattern),
+		checkStrings("Server.deployments", v.Deployments, serverDeploymentsPattern),
+		checkEnum("Server.rotation", v.Rotation, "in", "out"),
+		checkDateTime("Server.created_at", v.CreatedAt),
+	)
+}
+
+// ServerCredential is a server and its new credential. The credential is
+// shown this once; fleet control keeps only its SHA-256.
+type ServerCredential struct {
+	Server Server `json:"server"`
+
+	// What the server's agent presents to its relay.
+	Credential string `json:"credential"`
+}
+
+var serverCredentialKeys = []string{"server", "credential"}
+
+var serverCredentialCredentialPattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+// UnmarshalJSON decodes a ServerCredential strictly: every field must be present and valid.
+func (v *ServerCredential) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ServerCredential", serverCredentialKeys); err != nil {
+		return err
+	}
+	type plain ServerCredential
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ServerCredential) Validate() error {
+	return firstError(
+		checkNested("ServerCredential.server", &v.Server),
+		checkPattern("ServerCredential.credential", v.Credential, serverCredentialCredentialPattern),
+	)
+}
+
+// ServerDeployments is the deployments assigned to a server, replacing those
+// it had.
+type ServerDeployments struct {
+	Deployments []string `json:"deployments"`
+}
+
+var serverDeploymentsKeys = []string{"deployments"}
+
+var serverDeploymentsDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a ServerDeployments strictly: every field must be present and valid.
+func (v *ServerDeployments) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ServerDeployments", serverDeploymentsKeys); err != nil {
+		return err
+	}
+	type plain ServerDeployments
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ServerDeployments) Validate() error {
+	return firstError(
+		checkStrings("ServerDeployments.deployments", v.Deployments, serverDeploymentsDeploymentsPattern),
+	)
+}
+
+// ServerList is every server, in id order.
+type ServerList struct {
+	Servers []Server `json:"servers"`
+}
+
+var serverListKeys = []string{"servers"}
+
+// UnmarshalJSON decodes a ServerList strictly: every field must be present and valid.
+func (v *ServerList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ServerList", serverListKeys); err != nil {
+		return err
+	}
+	type plain ServerList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ServerList) Validate() error {
+	return firstError(
+		checkList("ServerList.servers", v.Servers),
 	)
 }
 

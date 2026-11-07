@@ -1,0 +1,321 @@
+// Package store keeps fleet control's state in SQLite: the system of record
+// for deployments, servers, their credentials' hashes and their assignments.
+package store
+
+import (
+	"context"
+	"database/sql"
+	"embed"
+	"errors"
+	"fmt"
+	"io/fs"
+	"sort"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
+)
+
+// Errors the store answers with.
+var (
+	ErrNotFound          = errors.New("not found")
+	ErrExists            = errors.New("already exists")
+	ErrInUse             = errors.New("still assigned to servers")
+	ErrUnknownDeployment = errors.New("no such deployment")
+)
+
+//go:embed migrations/*.sql
+var migrations embed.FS
+
+// Store is fleet control's database. It is safe for concurrent use.
+type Store struct{ db *sql.DB }
+
+// Open opens the database at path, creating it if need be, and applies the
+// migrations it has not applied yet, each once, in order.
+func Open(path string) (*Store, error) {
+	db, err := sql.Open("sqlite", "file:"+path+
+		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
+	if err != nil {
+		return nil, err
+	}
+	s := &Store{db: db}
+	if err := s.migrate(); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("store %s: %w", path, err)
+	}
+	return s, nil
+}
+
+func (s *Store) migrate() error {
+	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)`); err != nil {
+		return err
+	}
+	names, err := fs.Glob(migrations, "migrations/*.sql")
+	if err != nil {
+		return err
+	}
+	sort.Strings(names)
+	for _, name := range names {
+		err := s.tx(context.Background(), func(tx *sql.Tx) error {
+			var done int
+			if err := tx.QueryRow(`SELECT count(*) FROM migrations WHERE name = ?`, name).Scan(&done); err != nil || done > 0 {
+				return err
+			}
+			body, err := migrations.ReadFile(name)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(string(body)); err != nil {
+				return fmt.Errorf("%s: %w", name, err)
+			}
+			_, err = tx.Exec(`INSERT INTO migrations (name) VALUES (?)`, name)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Close closes the database.
+func (s *Store) Close() error { return s.db.Close() }
+
+// tx runs fn in a transaction, committing if it returns nil.
+func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := fn(tx); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
+// change runs fn in a transaction and raises the revision with it.
+func (s *Store) change(ctx context.Context, fn func(*sql.Tx) error) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		if err := fn(tx); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`UPDATE revision SET number = number + 1 WHERE id = 1`)
+		return err
+	})
+}
+
+// Revision is raised by every change.
+func (s *Store) Revision(ctx context.Context) (int64, error) {
+	var n int64
+	err := s.db.QueryRowContext(ctx, `SELECT number FROM revision WHERE id = 1`).Scan(&n)
+	return n, err
+}
+
+// PutDeployment creates a deployment, or replaces the one with its id.
+func (s *Store) PutDeployment(ctx context.Context, d types.Deployment) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec(`INSERT INTO deployments (id, capability, image, port, mode, capacity, price_usd, price_unit, events_path)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+			ON CONFLICT (id) DO UPDATE SET capability = excluded.capability, image = excluded.image, port = excluded.port,
+			  mode = excluded.mode, capacity = excluded.capacity, price_usd = excluded.price_usd,
+			  price_unit = excluded.price_unit, events_path = excluded.events_path`,
+			d.ID, d.Capability, d.Image, d.Port, d.Mode, d.Capacity, d.PriceUSD, d.PriceUnit, d.EventsPath)
+		return err
+	})
+}
+
+const deploymentColumns = `id, capability, image, port, mode, capacity, price_usd, price_unit, events_path`
+
+func scanDeployment(row interface{ Scan(...any) error }) (types.Deployment, error) {
+	var d types.Deployment
+	err := row.Scan(&d.ID, &d.Capability, &d.Image, &d.Port, &d.Mode, &d.Capacity, &d.PriceUSD, &d.PriceUnit, &d.EventsPath)
+	return d, err
+}
+
+// Deployment reads one deployment.
+func (s *Store) Deployment(ctx context.Context, id string) (types.Deployment, error) {
+	d, err := scanDeployment(s.db.QueryRowContext(ctx, `SELECT `+deploymentColumns+` FROM deployments WHERE id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return d, ErrNotFound
+	}
+	return d, err
+}
+
+// Deployments reads every deployment, in id order.
+func (s *Store) Deployments(ctx context.Context) ([]types.Deployment, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT `+deploymentColumns+` FROM deployments ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []types.Deployment{}
+	for rows.Next() {
+		d, err := scanDeployment(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+// DeleteDeployment removes a deployment no server is assigned.
+func (s *Store) DeleteDeployment(ctx context.Context, id string) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		var assigned int
+		if err := tx.QueryRow(`SELECT count(*) FROM assignments WHERE deployment_id = ?`, id).Scan(&assigned); err != nil {
+			return err
+		}
+		if assigned > 0 {
+			return ErrInUse
+		}
+		return affected(tx.Exec(`DELETE FROM deployments WHERE id = ?`, id))
+	})
+}
+
+// AddServer adds a server, out of rotation, with its assignments and its
+// credential's SHA-256.
+func (s *Store) AddServer(ctx context.Context, id string, deployments []string, credentialSHA256 string, at time.Time) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		var exists int
+		if err := tx.QueryRow(`SELECT count(*) FROM servers WHERE id = ?`, id).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			return ErrExists
+		}
+		if _, err := tx.Exec(`INSERT INTO servers (id, credential_sha256, rotation, created_at) VALUES (?, ?, ?, ?)`,
+			id, credentialSHA256, types.OutOfIt, at.UTC().Format(time.RFC3339Nano)); err != nil {
+			return err
+		}
+		return assign(tx, id, deployments)
+	})
+}
+
+// assign replaces a server's assignments.
+func assign(tx *sql.Tx, id string, deployments []string) error {
+	if _, err := tx.Exec(`DELETE FROM assignments WHERE server_id = ?`, id); err != nil {
+		return err
+	}
+	for _, d := range deployments {
+		var known int
+		if err := tx.QueryRow(`SELECT count(*) FROM deployments WHERE id = ?`, d).Scan(&known); err != nil {
+			return err
+		}
+		if known == 0 {
+			return fmt.Errorf("%w: %s", ErrUnknownDeployment, d)
+		}
+		if _, err := tx.Exec(`INSERT OR IGNORE INTO assignments (server_id, deployment_id) VALUES (?, ?)`, id, d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// AssignDeployments replaces a server's assignments.
+func (s *Store) AssignDeployments(ctx context.Context, id string, deployments []string) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		if err := serverExists(tx, id); err != nil {
+			return err
+		}
+		return assign(tx, id, deployments)
+	})
+}
+
+// ReplaceCredential gives a server a new credential's SHA-256; the old one
+// stops working.
+func (s *Store) ReplaceCredential(ctx context.Context, id, credentialSHA256 string) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		return affected(tx.Exec(`UPDATE servers SET credential_sha256 = ? WHERE id = ?`, credentialSHA256, id))
+	})
+}
+
+// RemoveServer removes a server and its assignments.
+func (s *Store) RemoveServer(ctx context.Context, id string) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		return affected(tx.Exec(`DELETE FROM servers WHERE id = ?`, id))
+	})
+}
+
+// Server reads one server.
+func (s *Store) Server(ctx context.Context, id string) (types.Server, error) {
+	all, err := s.servers(ctx, `WHERE s.id = ?`, id)
+	if err != nil {
+		return types.Server{}, err
+	}
+	if len(all) == 0 {
+		return types.Server{}, ErrNotFound
+	}
+	return all[0], nil
+}
+
+// Servers reads every server, in id order.
+func (s *Store) Servers(ctx context.Context) ([]types.Server, error) { return s.servers(ctx, "") }
+
+// ServerByCredential finds the server whose credential has this SHA-256.
+func (s *Store) ServerByCredential(ctx context.Context, credentialSHA256 string) (string, error) {
+	var id string
+	err := s.db.QueryRowContext(ctx, `SELECT id FROM servers WHERE credential_sha256 = ?`, credentialSHA256).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return id, err
+}
+
+// servers reads the servers a WHERE clause on "s" picks, with their
+// assignments.
+func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types.Server, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.rotation, s.created_at, coalesce(group_concat(a.deployment_id, ','), '')
+		FROM servers s LEFT JOIN assignments a ON a.server_id = s.id `+where+`
+		GROUP BY s.id ORDER BY s.id`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []types.Server{}
+	for rows.Next() {
+		var srv types.Server
+		var created, deployments string
+		if err := rows.Scan(&srv.ID, &srv.Rotation, &created, &deployments); err != nil {
+			return nil, err
+		}
+		if srv.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {
+			return nil, err
+		}
+		srv.Deployments = []string{}
+		if deployments != "" {
+			srv.Deployments = strings.Split(deployments, ",")
+			sort.Strings(srv.Deployments)
+		}
+		out = append(out, srv)
+	}
+	return out, rows.Err()
+}
+
+func serverExists(tx *sql.Tx, id string) error {
+	var n int
+	if err := tx.QueryRow(`SELECT count(*) FROM servers WHERE id = ?`, id).Scan(&n); err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// affected turns an UPDATE or DELETE that touched no row into ErrNotFound.
+func affected(res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		if err != nil {
+			return err
+		}
+		return ErrNotFound
+	}
+	return nil
+}

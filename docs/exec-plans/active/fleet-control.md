@@ -1,0 +1,72 @@
+# Fleet control
+
+Epic: `lfm-6sx`. Roadmap step 4.
+
+## Purpose
+
+When this is done, an operator runs a fleet through the Control API alone.
+They define a deployment and its price, add a server and get its credential
+once, and the server comes online, runs what it is assigned, is tested, and
+enters rotation. No relay or agent config names a server or a deployment, and
+revoking a credential disconnects the server at once.
+
+## Context
+
+- [The Fleet Manager design](../../design-docs/fleet-manager.md): fleet control
+  is the system of record for servers, credentials, deployments, prices,
+  assignments and rotation; relays cache their config from it.
+- [An operator's fleet](../../product-specs/operator-fleet.md): the journey and
+  acceptance criteria this epic serves.
+- [Carry-over](../../design-docs/carry-over.md): what ports from the
+  go-livepeer pool. A map of that code, made for this plan, found:
+  - **Desired state** (`pool/internal/compose`): a deterministic compose file
+    per server, signed with Ed25519 over a domain-separated string (server id,
+    issue time, file), checked by the agent against an allowlist that refuses
+    anything reaching outside the containers. The agent applies it with
+    `docker compose up`, keeps running the last good file when the pool is
+    unreachable, and reports containers and GPUs.
+  - **Tests** (`pool/internal/core/testspec.go`): a request and checks (status,
+    content type, contains, JSON paths, minimum bytes, SSE events, timeout),
+    run every 10 minutes; a pass ends probation, three failures suspend, three
+    passes reinstate; operators can hold an instance.
+  - **Rotation** lived on the forked node; here it is fleet control's.
+  - **The known defect**: revoking a credential evicted nothing, because the
+    fork checked credentials only when an instance registered.
+
+## Approach
+
+| Pull request | Bead | Needs |
+| --- | --- | --- |
+| Fleet control: deployments, servers and credentials through the Control API | `lfm-6sx.1` | — |
+| Relays take their config from fleet control | `lfm-6sx.2` | `lfm-6sx.1` |
+| Signed desired state: servers run what fleet control assigns them | `lfm-6sx.3` | `lfm-6sx.2` |
+| Tests and rotation | `lfm-6sx.4` | `lfm-6sx.2` |
+| Rollouts: a new version reaches servers a few at a time | `lfm-6sx.5` | `lfm-6sx.3` |
+| Retire a server gracefully | `lfm-6sx.6` | `lfm-6sx.4` |
+
+## Decision log
+
+- **2026-11-06. SQLite in pure Go** (`modernc.org/sqlite` v1.61.0), so every
+  image still builds without cgo. Migrations are embedded SQL files, each
+  applied once and recorded. Foreign keys on, WAL, immediate transactions.
+- **2026-11-06. Every change raises one revision number**, in the same
+  transaction, so a relay can ask whether anything changed since it last
+  looked.
+- **2026-11-06. A credential is 32 random bytes in hex**, shown once; fleet
+  control keeps its SHA-256, which is what relays compare.
+- **2026-11-06. The Control API parses every body with the generated
+  contracts** and maps them to fleet control's own values in one file
+  (`runtime/convert.go`). The `fleet` module requires `contracts` through a
+  `replace` to `../contracts`, so images copy both.
+- **2026-11-06. The generator learned lists of strings** with a pattern or an
+  enum (a server's deployments).
+- **2026-11-06. A new server starts out of rotation**; tests put it in
+  (`lfm-6sx.4`).
+
+## Surprises
+
+None yet.
+
+## Outcome
+
+Written when `lfm-6sx` closes.

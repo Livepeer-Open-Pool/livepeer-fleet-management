@@ -1,0 +1,68 @@
+// Command fleet-control runs fleet control: the system of record for an
+// operator's deployments, servers and their credentials, served through the
+// Control API (contracts/openapi/control-api.yaml).
+//
+//	fleet-control -config control.json
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/config"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/runtime"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
+)
+
+func main() {
+	path := flag.String("config", "control.json", "fleet control's JSON config")
+	flag.Parse()
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if err := run(ctx, *path); err != nil {
+		fmt.Fprintln(os.Stderr, "fleet-control:", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, path string) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Parse(data, os.ReadFile)
+	if err != nil {
+		return err
+	}
+	log := logging.New(os.Stdout, "fleet-control")
+	s, err := store.Open(cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer s.Close()
+	server := &http.Server{Addr: cfg.Listen, Handler: runtime.Handler(service.New(s), cfg.APITokenSHA256, log), ReadHeaderTimeout: 10 * time.Second}
+	served := make(chan error, 1)
+	go func() { served <- server.ListenAndServe() }()
+	log.Info("listening", "event", "start", "listen", cfg.Listen, "database", cfg.Database)
+	select {
+	case err := <-served:
+		return err
+	case <-ctx.Done():
+	}
+	drain, done := context.WithTimeout(context.Background(), 10*time.Second)
+	defer done()
+	if err := server.Shutdown(drain); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	log.Info("stopped", "event", "stop")
+	return nil
+}

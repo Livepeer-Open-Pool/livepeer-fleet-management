@@ -1,0 +1,1 @@
+{"id":"live","capability":"live-video-to-video","image":"ghcr.io/example/live@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","port":9000,"mode":"persistent","capacity":2,"price_usd":"0.60","price_unit":"hour","events_path":"/v1/live/events"}

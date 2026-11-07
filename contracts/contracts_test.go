@@ -12,11 +12,18 @@ import (
 // decoders map an example's file prefix to its contract. The web package's
 // tests read the same examples with the Zod schemas.
 var decoders = map[string]func([]byte) (any, error){
-	"error":            decode[Error],
-	"redemption":       decode[Redemption],
-	"usage-feed-entry": decode[UsageFeedEntry],
-	"usage-feed-page":  decode[UsageFeedPage],
-	"usage-record":     decode[UsageRecord],
+	"deployment":         decode[Deployment],
+	"deployment-list":    decode[DeploymentList],
+	"error":              decode[Error],
+	"new-server":         decode[NewServer],
+	"server":             decode[Server],
+	"server-credential":  decode[ServerCredential],
+	"server-deployments": decode[ServerDeployments],
+	"server-list":        decode[ServerList],
+	"redemption":         decode[Redemption],
+	"usage-feed-entry":   decode[UsageFeedEntry],
+	"usage-feed-page":    decode[UsageFeedPage],
+	"usage-record":       decode[UsageRecord],
 }
 
 func decode[T any](data []byte) (any, error) {

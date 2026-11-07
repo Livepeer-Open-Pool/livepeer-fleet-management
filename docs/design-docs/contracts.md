@@ -27,7 +27,8 @@ rest, so a schema never promises more than the generated code checks.
 - A string says what a valid value looks like: a `pattern`, an `enum`, or
   `format: date-time`.
 - Integers may have `minimum` and `maximum`; booleans are plain.
-- A field may be another contract (`$ref`), or a list of one.
+- A field may be another contract (`$ref`), a list of one, or a list of
+  strings, each with a `pattern` or an `enum`.
 - **Money is a decimal string**, never a number: wei as an integer string, USD as
   a decimal string with at most 18 decimal places.
 - Readers ignore fields they do not know, so a producer may add a field before

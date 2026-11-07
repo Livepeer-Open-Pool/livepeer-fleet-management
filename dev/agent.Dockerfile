@@ -1,6 +1,8 @@
 # A fleet agent for the local stack and the contract test, built from
 # fleet/cmd/fleet-agent. It listens on no port, so it has no health check.
 FROM golang:1.27.2-alpine AS build
+# The fleet module requires contracts through a replace to ../contracts.
+COPY contracts/ /src/contracts/
 WORKDIR /src/fleet
 COPY fleet/go.mod fleet/go.sum ./
 RUN go mod download
