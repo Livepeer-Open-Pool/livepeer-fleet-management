@@ -1,0 +1,65 @@
+# Fleet console and CLI
+
+Epic: `lfm-qrh`. Roadmap step 5.
+
+## Purpose
+
+When this is done, an operator without a pool runs a fleet from a browser or a
+terminal: they add a server and see its credential once, define a deployment
+and its price, watch the instance enter rotation, and read what each server and
+deployment earned, by hour and by day. Everything goes through the Control API;
+the console and the CLI are its clients and hold no state of their own.
+
+## Context
+
+- [An operator's fleet](../../product-specs/operator-fleet.md): the journey
+  and acceptance criteria. "Every console action is also possible through the
+  CLI and the Control API."
+- [Frontend](../../FRONTEND.md): Gyral, Zod at the boundary, strict
+  TypeScript, modern CSS, semantic HTML, `/config.json`, bearer tokens in
+  browser storage, a Content-Security-Policy. The console is the first web app;
+  `web/packages/contracts` already generates its Zod schemas.
+- [The Fleet Manager design](../../design-docs/fleet-manager.md#the-hot-path):
+  relays meter usage (a session from `reserved` to `released`, single-shot
+  requests per instance per minute) into an outbox, delivered at least once to
+  fleet control's numbered usage log, which the pool reads by number.
+- [Settlement](../../design-docs/settlement.md#the-weights-usage-value): how a
+  record's value is computed, in exact decimals. The contracts `UsageRecord`,
+  `UsageFeedEntry`, `UsageFeedPage` and `GET /v1/usage` exist; nothing writes
+  usage yet.
+- [Fleet control](../completed/fleet-control.md): what the Control API already
+  does.
+
+## Approach
+
+| Pull request | Bead | Needs |
+| --- | --- | --- |
+| Relays meter usage; fleet control keeps the usage log | `lfm-qrh.1` | — |
+| Usage summaries for the operator | `lfm-qrh.2` | `lfm-qrh.1` |
+| The fleet CLI | `lfm-qrh.3` | `lfm-qrh.2` |
+| The fleet console: sign-in and servers | `lfm-qrh.4` | — |
+| The fleet console: deployments, prices and tests | `lfm-qrh.5` | `lfm-qrh.4` |
+| The fleet console: usage | `lfm-qrh.6` | `lfm-qrh.2`, `lfm-qrh.4` |
+
+Usage comes first because the operator's journey ends with it, and the pool
+(roadmap steps 6 and 7) reads the same log. The console's pages follow the
+journey's order; the CLI wraps the same calls.
+
+## Decision log
+
+- **2026-11-07. Owners on servers.** A usage record names its server's owner
+  (`owner_id`). Fleet control keeps one per server, `operator` unless the pool
+  gives a member's reference, and relays copy it onto each record from their
+  catalog, so a record says whose server served it at the time.
+- **2026-11-07. A relay's outbox is a file, not a database**: records are
+  appended to a JSON-lines file in the relay's state directory and removed once
+  fleet control has taken them. A record's id makes delivery idempotent, so a
+  relay that crashes between sending and removing sends it again, harmlessly.
+- **2026-11-07. The console signs in with an API token** for now, as the CLI
+  does; operator accounts wait until more than one person runs a fleet.
+
+## Surprises
+
+## Outcome
+
+Written when `lfm-qrh` closes.

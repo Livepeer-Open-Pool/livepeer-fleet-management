@@ -43,7 +43,7 @@ Each step becomes an epic when it starts.
 | 2 | Tunnel and agent | A single-shot request reaches an app on a server that opens no ports, over TCP 443; then over QUIC | `lfm-6kd` |
 | 3 | Live-video sessions | A persistent session runs media directly to the node, and through the tunnel for a server forced to fall back | `lfm-6nx` |
 | 4 | Fleet control | Servers, credentials, deployments, prices and rotation drive the relays and the agents' desired state, ported from the fork | `lfm-6sx` |
-| 5 | Fleet console and CLI | A non-pool operator adds a server, a deployment and its price, puts the instance in rotation and sees its usage | — |
+| 5 | Fleet console and CLI | A non-pool operator adds a server, a deployment and its price, puts the instance in rotation and sees its usage | `lfm-qrh` |
 | 6 | Usage and the pot | The usage log and the redemption reader feed the pool's ledger; a calendar window closes into the batch the rule predicts | — |
 | 7 | The pool on the Fleet Manager | Applications, trust policy, tests and rollouts work through the Control API; the pool's sites use the console's fleet pages | — |
 | 8 | End to end, faults and load | The devnet run pays a member exactly, the fault tests pass, and load tests set the scaling triggers | — |
