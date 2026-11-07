@@ -1,7 +1,7 @@
 // The member site, against two regions, with a browser wallet. Alice is a
 // member in both, Bob waits in both, and Carol applies during the tests.
-import { alice, bob, carol, expect, regionSection, signInAs, test } from './member.ts';
-import { asOperator, lastMonday } from './stack.ts';
+import { alice, bob, carol, expect, regionSection, seeded, signInAs, test } from './member.ts';
+import { asOperator, lastMonday, toFleet } from './stack.ts';
 
 test('asks a visitor to sign in, and says so when the browser has no wallet', async ({ page }) => {
   await page.goto('/');
@@ -138,6 +138,18 @@ test('shows earnings week by week, and where each payment stands', async ({ page
   await page.reload();
   await expect(week('EU West')).toContainText('approved, to be paid');
   await expect(week('US East')).toContainText('waiting for the operator’s approval');
+});
+
+test('removes a server, which finishes its sessions and leaves the fleet', async ({ page }) => {
+  const id = `${(await seeded()).regions['eu-west']!['alice']!}-1`;
+  await signInAs(page, alice, '/servers');
+  const server = regionSection(page, 'EU West').getByRole('article').filter({ has: page.getByRole('heading', { name: 'alice-big' }) });
+  await server.getByRole('button', { name: 'Remove this server' }).click();
+  await expect(page.getByRole('dialog')).toContainText('It finishes its sessions, then leaves the fleet.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove the server' }).click();
+  await expect(server).toContainText('Removed: it finishes its sessions, then leaves the fleet.');
+  await expect(server.getByRole('button')).toHaveCount(0);
+  expect((await toFleet<{ retiring: boolean }>('eu-west', 'GET', `/v1/servers/${id}`)).retiring).toBe(true);
 });
 
 test('shows the page for an address that is not one', async ({ page }) => {

@@ -169,6 +169,7 @@ const (
 	Registering = "registering" // the pool keeps trying until fleet control takes it
 	Registered  = "registered"  // fleet control has it, owned by the member
 	Refused     = "refused"     // fleet control will not take it; Problem says why
+	Retired     = "retired"     // retired through the pool: it finishes its sessions, then leaves the fleet
 )
 
 // Member is an approved applicant.

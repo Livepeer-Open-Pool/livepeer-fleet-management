@@ -48,7 +48,9 @@ function card(r: Region, x: MemberServerState, s: State): TemplateResult {
     <h3 id=${`server-${key}`}>${x.server.label}</h3>
     <p>${x.server.gpus.map((g) => `${String(g.count)} × ${g.model}`).join(', ')} <code class="badge">${x.server.id}</code></p>
     <p>
-      ${x.server.registration === 'registered'
+      ${x.server.registration === 'retired'
+        ? 'Removed: it finishes its sessions, then leaves the fleet.'
+        : x.server.registration === 'registered'
         ? x.connected
           ? `Connected, serving ${x.sessions === 1 ? '1 session' : `${String(x.sessions)} sessions`}.`
           : 'Not connected. Start its fleet agent with a new credential.'
@@ -73,11 +75,17 @@ function card(r: Region, x: MemberServerState, s: State): TemplateResult {
           </tbody>
         </table></div>`}
     ${tests(results)}
-    <div class="buttons">
-      <button type="button" data-intent=${i.StartReplace} data-key=${key} aria-busy=${busy} ?disabled=${busy}>Take a new credential</button>
-    </div>
+    ${x.server.registration === 'retired'
+      ? nothing
+      : html`<div class="buttons">
+          ${x.server.registration === 'registered'
+            ? html`<button type="button" data-intent=${i.StartReplace} data-key=${key} aria-busy=${busy} ?disabled=${busy}>Take a new credential</button>`
+            : nothing}
+          <button type="button" class="danger" data-intent=${i.StartRemove} data-key=${key} ?disabled=${busy}>Remove this server</button>
+        </div>`}
     ${s.errors[key] === undefined ? nothing : html`<p role="alert">${s.errors[key]}</p>`}
     ${s.confirming === key ? confirm(x.server.label, busy) : nothing}
+    ${s.removing === key ? remove(x.server.label, busy) : nothing}
   </article>`;
 }
 
@@ -159,4 +167,15 @@ function ask(r: Region, a: Ask | undefined): TemplateResult | typeof nothing {
     <button type="submit" aria-busy=${a.busy} ?disabled=${a.busy}>Ask for this server</button>
     ${a.error === undefined ? nothing : html`<p role="alert">${a.error}</p>`}
   </form>`;
+}
+
+function remove(label: string, busy: boolean): TemplateResult {
+  return html`<dialog open aria-labelledby="remove-title">
+    <h3 id="remove-title">Remove ${label} from the pool?</h3>
+    <p>It finishes its sessions, then leaves the fleet. Its credential stops working, and you cannot bring it back: to serve with it again, ask for a server.</p>
+    <div class="buttons">
+      <button type="button" class="danger" data-intent=${i.Remove} aria-busy=${busy} ?disabled=${busy}>Remove the server</button>
+      <button type="button" data-intent=${i.CancelRemove}>Cancel</button>
+    </div>
+  </dialog>`;
 }

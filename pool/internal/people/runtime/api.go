@@ -46,6 +46,7 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/me/servers", a.requestServer)
 	mux.HandleFunc("GET /v1/me/servers/{id}/test-results", a.myServerTestResults)
 	mux.HandleFunc("POST /v1/me/servers/{id}/credential", a.issueMyCredential)
+	mux.HandleFunc("POST /v1/me/servers/{id}/retire", a.retireMyServer)
 	mux.HandleFunc("GET /v1/me/server-requests", a.myServerRequests)
 	mux.HandleFunc("GET /v1/server-requests", a.listServerRequests)
 	mux.HandleFunc("POST /v1/server-requests/{id}/approve", a.approveServerRequest)
@@ -54,6 +55,7 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/members/{id}", a.getMember)
 	mux.HandleFunc("POST /v1/members/{id}/ban", a.banMember)
 	mux.HandleFunc("POST /v1/members/{id}/unban", a.unbanMember)
+	mux.HandleFunc("POST /v1/members/{id}/servers/{server}/retire", a.retireMemberServer)
 }
 
 func (a API) termsInForce(w http.ResponseWriter, r *http.Request) {

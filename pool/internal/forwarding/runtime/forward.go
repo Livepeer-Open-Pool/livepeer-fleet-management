@@ -7,7 +7,9 @@
 package runtime
 
 import (
+	"context"
 	"encoding/json"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httputil"
@@ -29,9 +31,28 @@ type Forward struct {
 	Audit   *audit.Log
 	Now     func() time.Time
 	Log     *slog.Logger
+	// MembersServer reports whether the server with this id is a member's,
+	// which the pool owns: such a server is retired through the pool, which
+	// records it, never by a forwarded call.
+	MembersServer func(ctx context.Context, id string) (bool, error)
 }
 
 const prefix = "/fleet"
+
+// removal matches the calls that take a server out of the fleet: retiring it
+// or removing it, with its id.
+var removal = regexp.MustCompile(`^/v1/servers/([A-Za-z0-9._:-]+)(/retire)?$`)
+
+// membersServerIn answers the member's server a call would take out of the
+// fleet, if it would take one.
+func (f Forward) membersServerIn(r *http.Request, path string) (string, bool, error) {
+	m := removal.FindStringSubmatch(path)
+	if m == nil || (r.Method == http.MethodPost) != (m[2] == "/retire") || (r.Method != http.MethodPost && r.Method != http.MethodDelete) {
+		return "", false, nil
+	}
+	members, err := f.MembersServer(r.Context(), m[1])
+	return m[1], members, err
+}
 
 // fleetPaths are the Control API's operator endpoints the fleet pages use:
 // servers, deployments, usage and the signing key. Relays' endpoints, and
@@ -84,6 +105,16 @@ func (f Forward) Register(mux *http.ServeMux) {
 		case http.MethodPost, http.MethodPut, http.MethodDelete:
 		default:
 			fail(w, http.StatusMethodNotAllowed, "the fleet takes GET, POST, PUT and DELETE")
+			return
+		}
+		switch server, members, err := f.membersServerIn(r, path); {
+		case err != nil:
+			f.Log.Error("could not tell whether a server is a member's", "event", "member_server_lookup_failed", "server", server,
+				"error", err.Error())
+			fail(w, http.StatusInternalServerError, "the pool could not check whose server this is; try again")
+			return
+		case members:
+			fail(w, http.StatusConflict, fmt.Sprintf("server %s is a member's: retire it on the member's page, so the pool knows", server))
 			return
 		}
 		rec := &status{ResponseWriter: w, code: http.StatusOK}

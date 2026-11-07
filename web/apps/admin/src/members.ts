@@ -3,7 +3,7 @@
 // the member's servers out of rotation in fleet control, which the pool does
 // shortly after; the page says whether it has yet.
 import { define, html, intentsOf, nothing, prop, type Command, type TemplateResult } from '@gyral/core';
-import { Member, MemberList } from '@lfm/contracts';
+import { Member, MemberList, MemberServer } from '@lfm/contracts';
 import { z } from 'zod';
 import { pages } from './routes.ts';
 import { alert, reasonDialog } from './decide.ts';
@@ -76,6 +76,7 @@ interface OneProps {
 export interface OneState {
   readonly member: Answers<Member>;
   readonly banning: string | undefined; // the reason being written
+  readonly retiring: MemberServer | undefined; // the server the operator is about to retire
   readonly busy: boolean;
   readonly error: string | undefined;
 }
@@ -88,6 +89,10 @@ export type OneMsg =
   | { readonly _tag: 'CancelBan' }
   | { readonly _tag: 'Ban' }
   | { readonly _tag: 'Unban' }
+  | { readonly _tag: 'StartRetire'; readonly server: string }
+  | { readonly _tag: 'CancelRetire' }
+  | { readonly _tag: 'Retire' }
+  | { readonly _tag: 'Retired' }
   | { readonly _tag: 'Changed'; readonly member: Member }
   | { readonly _tag: 'ChangeFailed'; readonly reason: string; readonly status: number };
 
@@ -103,29 +108,33 @@ const change = (p: OneProps, more: string, body: unknown): Command<OneMsg> =>
     key: 'change',
   });
 
+const get = (p: OneProps): Command<OneMsg> =>
+  call(regionAt(p), p.ctx.token, 'GET', path(p), {
+    schema: Member,
+    onSuccess: (member): OneMsg => ({ _tag: 'Got', member }),
+    onFailure: (reason, status): OneMsg => ({ _tag: 'GetFailed', reason, status }),
+    key: 'member',
+  });
+
 export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-member', {
   shadow: false,
   props: { ...pageProps, at: prop.value(At, { required: true }) },
-  init: (p) => [
-    { member: asking([regionAt(p)]), banning: undefined, busy: false, error: undefined },
-    [
-      call(regionAt(p), p.ctx.token, 'GET', path(p), {
-        schema: Member,
-        onSuccess: (member): OneMsg => ({ _tag: 'Got', member }),
-        onFailure: (reason, status): OneMsg => ({ _tag: 'GetFailed', reason, status }),
-        key: 'member',
-      }),
-    ],
-  ],
+  init: (p) => [{ member: asking([regionAt(p)]), banning: undefined, retiring: undefined, busy: false, error: undefined }, [get(p)]],
   intent: {
     StartBan: true,
     ReasonEdited: ({ value }) => ({ _tag: 'ReasonEdited', value: value ?? '' }),
     CancelBan: true,
     Ban: true,
     Unban: true,
+    StartRetire: ({ target }) => {
+      const server = target.getAttribute('data-server');
+      return server === null ? undefined : { _tag: 'StartRetire', server };
+    },
+    CancelRetire: true,
+    Retire: true,
   },
   update: {
-    Got: (s, m, { props: p }) => ({ ...s, member: answered(s.member, p.at.region, m.member) }),
+    Got: (s, m, { props: p }) => ({ ...s, busy: false, member: answered(s.member, p.at.region, m.member) }),
     GetFailed: (s, m, { props: p }) => [{ ...s, member: failed(s.member, p.at.region, m.reason) }, unauthorized(m.status)],
     StartBan: (s) => ({ ...s, banning: '', error: undefined }),
     ReasonEdited: (s, m) => (s.banning === undefined ? s : { ...s, banning: m.value }),
@@ -135,8 +144,31 @@ export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-me
         ? s
         : [{ ...s, busy: true, error: undefined }, [change(p, '/ban', { reason: s.banning.trim() })]],
     Unban: (s, _m, { props: p }) => (s.busy ? s : [{ ...s, busy: true, error: undefined }, [change(p, '/unban', {})]]),
+    StartRetire: (s, m, { props: p }) => {
+      const a = s.member[p.at.region];
+      const server = a?._tag === 'Answered' ? a.value.servers.find((x) => x.id === m.server) : undefined;
+      return server === undefined ? s : { ...s, retiring: server, error: undefined };
+    },
+    CancelRetire: (s) => ({ ...s, retiring: undefined }),
+    Retire: (s, _m, { props: p }) =>
+      s.busy || s.retiring === undefined
+        ? s
+        : [
+            { ...s, busy: true, error: undefined },
+            [
+              call(regionAt(p), p.ctx.token, 'POST', path(p, `/servers/${encodeURIComponent(s.retiring.id)}/retire`), {
+                body: {},
+                schema: MemberServer,
+                onSuccess: (): OneMsg => ({ _tag: 'Retired' }),
+                onFailure: (reason, status): OneMsg => ({ _tag: 'ChangeFailed', reason, status }),
+                key: 'change',
+              }),
+            ],
+          ],
+    // The member as the pool now holds them, with the server retired.
+    Retired: (s, _m, { props: p }) => [{ ...s, retiring: undefined }, [get(p)]],
     Changed: (s, m, { props: p }) => ({ ...s, busy: false, banning: undefined, member: answered(s.member, p.at.region, m.member) }),
-    ChangeFailed: (s, m) => [{ ...s, busy: false, error: m.reason }, unauthorized(m.status)],
+    ChangeFailed: (s, m) => [{ ...s, busy: false, retiring: undefined, error: m.reason }, unauthorized(m.status)],
   },
   view: (s, _i, { props }) => {
     const r = regionAt(props);
@@ -172,14 +204,17 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
     </p>
     <div class="scroll"><table>
       <caption>Servers</caption>
-      <thead><tr><th scope="col">Server</th><th scope="col">GPUs</th><th scope="col">Runs</th><th scope="col">In fleet control</th></tr></thead>
+      <thead><tr><th scope="col">Server</th><th scope="col">GPUs</th><th scope="col">Runs</th><th scope="col">In fleet control</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
       <tbody>
         ${m.servers.map(
           (x) => html`<tr>
             <th scope="row">${x.label} <code class="badge">${x.id}</code></th>
             <td>${x.gpus.map((g) => `${String(g.count)} × ${g.model}`).join(', ')}</td>
             <td>${x.deployments.length === 0 ? html`<span class="muted">nothing</span>` : x.deployments.join(', ')}</td>
-            <td>${x.registration}${x.problem === '' ? '' : `: ${x.problem}`}</td>
+            <td>${x.registration === 'retired' ? 'retired: it finishes its sessions, then leaves the fleet' : x.registration}${x.problem === '' ? '' : `: ${x.problem}`}</td>
+            <td>${x.registration === 'retired'
+              ? nothing
+              : html`<button type="button" class="danger" data-intent=${one.StartRetire} data-server=${x.id} ?disabled=${s.busy}>Retire ${x.label}</button>`}</td>
           </tr>`,
         )}
       </tbody>
@@ -193,5 +228,17 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
     ${s.banning === undefined
       ? nothing
       : reasonDialog(`Ban ${m.display_name}`, s.banning, s.busy, { edited: one.ReasonEdited, confirm: one.Ban, cancel: one.CancelBan }, 'Ban member')}
+    ${s.retiring === undefined ? nothing : retireDialog(m, s.retiring, s.busy)}
   `;
+}
+
+function retireDialog(m: Member, x: MemberServer, busy: boolean): TemplateResult {
+  return html`<dialog open aria-labelledby="retire-title">
+    <h3 id="retire-title">Retire ${x.label}, ${m.display_name}’s server?</h3>
+    <p>It finishes its sessions, then leaves the fleet. It takes no new credential, and the member cannot bring it back; they would ask for a server again.</p>
+    <div class="buttons">
+      <button type="button" class="danger" data-intent=${one.Retire} aria-busy=${busy} ?disabled=${busy}>Retire the server</button>
+      <button type="button" data-intent=${one.CancelRetire}>Cancel</button>
+    </div>
+  </dialog>`;
 }

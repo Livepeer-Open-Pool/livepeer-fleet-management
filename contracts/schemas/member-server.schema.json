@@ -8,7 +8,7 @@
     "label": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,40}$", "description": "The member's name for it." },
     "gpus": { "type": "array", "items": { "$ref": "declared-gpu.schema.json" } },
     "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "The deployments assigned when the application was approved." },
-    "registration": { "type": "string", "enum": ["registering", "registered", "refused"], "description": "Waiting for fleet control to take it, which the pool keeps trying; taken, owned by the member; or refused, for the reason in problem." },
+    "registration": { "type": "string", "enum": ["registering", "registered", "refused", "retired"], "description": "Waiting for fleet control to take it, which the pool keeps trying; taken, owned by the member; refused, for the reason in problem; or retired through the pool, by the operator or the member: it finishes its sessions, then leaves the fleet." },
     "problem": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "Why fleet control refused it; empty otherwise." }
   }
 }

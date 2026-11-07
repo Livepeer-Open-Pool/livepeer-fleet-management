@@ -32,6 +32,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"net/http"
@@ -58,6 +59,7 @@ import (
 	peopleruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/runtime"
 	peopleservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
 	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
+	peopletypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/configfile"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/cors"
@@ -215,7 +217,15 @@ func run(ctx context.Context, path string) error {
 		log.Warn("no payout wallet: payouts are approved and not sent", "event", "payout_wallet_missing")
 	}
 	payoutsruntime.API{Payouts: payouts, Sender: sender, Gate: gate, Log: log}.Register(mux)
-	forwardingruntime.Forward{Control: fleetAPI, Token: cfg.ControlToken, Gate: gate, Audit: auditLog, Now: time.Now, Log: log}.Register(mux)
+	forwardingruntime.Forward{Control: fleetAPI, Token: cfg.ControlToken, Gate: gate, Audit: auditLog, Now: time.Now, Log: log,
+		MembersServer: func(ctx context.Context, id string) (bool, error) {
+			_, err := people.Server(ctx, id)
+			if errors.As(err, new(peopletypes.NotFound)) {
+				return false, nil
+			}
+			return err == nil, err
+		},
+	}.Register(mux)
 	publicruntime.API{Public: &publicservice.Public{
 		Region: region.Region, RegionName: region.RegionName, CountsFrom: cfg.CountsFrom,
 		Settings: func(ctx context.Context) (string, bool, error) {

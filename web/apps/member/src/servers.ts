@@ -4,7 +4,7 @@
 // with the command that starts the fleet agent with it. A member also asks
 // for another server here, and sees the servers they asked for.
 import { define, type Command } from '@gyral/core';
-import { MemberCredential, MemberServerStateList, ServerRequest, ServerRequestList, TestResultList } from '@lfm/contracts';
+import { MemberCredential, MemberServer, MemberServerStateList, ServerRequest, ServerRequestList, TestResultList } from '@lfm/contracts';
 import type { MemberServerState, TestResult } from '@lfm/contracts';
 import { answered, asking, call, failed, type Answers, type Region } from '@lfm/regions';
 import { pageProps, type MemberCtx, type PageOut, type PageProps } from './ctx.ts';
@@ -29,6 +29,7 @@ export interface State {
   /** Each server's recent tests, by card; a string says why they could not be read. */
   readonly tests: Readonly<Record<string, readonly TestResult[] | string>>;
   readonly confirming: string | undefined; // the card whose credential the member is about to replace
+  readonly removing: string | undefined; // the card the member is about to remove
   readonly busy: Readonly<Record<string, boolean>>;
   readonly errors: Readonly<Record<string, string>>;
   /** A credential just issued: shown this once, until the member says they saved it. */
@@ -50,6 +51,11 @@ export type Msg =
   | { readonly _tag: 'Issued'; readonly key: string; readonly label: string; readonly credential: MemberCredential }
   | { readonly _tag: 'ReplaceFailed'; readonly key: string; readonly reason: string; readonly status: number }
   | { readonly _tag: 'Saved' }
+  | { readonly _tag: 'StartRemove'; readonly key: string }
+  | { readonly _tag: 'CancelRemove' }
+  | { readonly _tag: 'Remove' }
+  | { readonly _tag: 'Removed'; readonly key: string; readonly region: string }
+  | { readonly _tag: 'RemoveFailed'; readonly key: string; readonly reason: string; readonly status: number }
   | { readonly _tag: 'AskEdited'; readonly region: string; readonly field: 'label' | 'model' | 'count'; readonly value: string }
   | { readonly _tag: 'Ask'; readonly region: string }
   | { readonly _tag: 'Asked'; readonly region: string; readonly request: ServerRequest }
@@ -112,7 +118,8 @@ export const MemberServers = define<State, Msg, PageProps, PageOut>()('member-se
   props: pageProps,
   init: (p) => [
     {
-      servers: asking(p.ctx.regions), notMember: {}, requests: asking(p.ctx.regions), tests: {}, confirming: undefined, busy: {}, errors: {},
+      servers: asking(p.ctx.regions), notMember: {}, requests: asking(p.ctx.regions), tests: {}, confirming: undefined, removing: undefined,
+      busy: {}, errors: {},
       issued: undefined, asks: Object.fromEntries(p.ctx.regions.map((r) => [r.id, emptyAsk])),
     },
     p.ctx.regions.flatMap((r) => [list(p.ctx, r), requests(p.ctx, r)]),
@@ -122,6 +129,9 @@ export const MemberServers = define<State, Msg, PageProps, PageOut>()('member-se
     CancelReplace: true,
     Replace: true,
     Saved: true,
+    StartRemove: ({ target }) => ({ _tag: 'StartRemove', key: target.getAttribute('data-key') ?? '' }),
+    CancelRemove: true,
+    Remove: true,
     AskEdited: ({ target, value }) => {
       const region = target.getAttribute('data-region');
       const field = askFields.find((f) => f === target.getAttribute('name'));
@@ -175,6 +185,36 @@ export const MemberServers = define<State, Msg, PageProps, PageOut>()('member-se
     ],
     // The credential is gone from the page once the member has saved it.
     Saved: (s) => ({ ...s, issued: undefined }),
+    StartRemove: (s, m) => ({ ...s, removing: m.key, errors: without(s.errors, m.key) }),
+    CancelRemove: (s) => ({ ...s, removing: undefined }),
+    Remove: (s, _m, { props }) => {
+      const key = s.removing;
+      const found = key === undefined ? undefined : find(s, props.ctx, key);
+      if (key === undefined || found === undefined || s.busy[key] === true) {
+        return s;
+      }
+      return [
+        { ...s, busy: { ...s.busy, [key]: true } },
+        [
+          call(found.region, props.ctx.token, 'POST', `/v1/me/servers/${encodeURIComponent(found.server.server.id)}/retire`, {
+            body: {},
+            schema: MemberServer,
+            onSuccess: (): Msg => ({ _tag: 'Removed', key, region: found.region.id }),
+            onFailure: (reason, status): Msg => ({ _tag: 'RemoveFailed', key, reason, status }),
+            key: `remove:${key}`,
+          }),
+        ],
+      ];
+    },
+    // The region's servers as the pool now holds them, the removed one retired.
+    Removed: (s, m, { props }) => {
+      const r = regionNamed(props.ctx, m.region);
+      return [{ ...s, busy: without(s.busy, m.key), removing: undefined }, r === undefined ? [] : [list(props.ctx, r)]];
+    },
+    RemoveFailed: (s, m) => [
+      { ...s, busy: without(s.busy, m.key), removing: undefined, errors: { ...s.errors, [m.key]: m.reason } },
+      unauthorized(m.status),
+    ],
     AskEdited: (s, m) => {
       const ask = s.asks[m.region];
       return ask === undefined ? s : { ...s, asks: { ...s.asks, [m.region]: { ...ask, [m.field]: m.value, error: undefined } } };

@@ -1262,7 +1262,9 @@ type MemberServer struct {
 	Deployments []string `json:"deployments"`
 
 	// Waiting for fleet control to take it, which the pool keeps trying; taken,
-	// owned by the member; or refused, for the reason in problem.
+	// owned by the member; refused, for the reason in problem; or retired
+	// through the pool, by the operator or the member: it finishes its sessions,
+	// then leaves the fleet.
 	Registration string `json:"registration"`
 
 	// Why fleet control refused it; empty otherwise.
@@ -1298,7 +1300,7 @@ func (v *MemberServer) Validate() error {
 		checkPattern("MemberServer.label", v.Label, memberServerLabelPattern),
 		checkList("MemberServer.gpus", v.GPUs),
 		checkStrings("MemberServer.deployments", v.Deployments, memberServerDeploymentsPattern),
-		checkEnum("MemberServer.registration", v.Registration, "registering", "registered", "refused"),
+		checkEnum("MemberServer.registration", v.Registration, "registering", "registered", "refused", "retired"),
 		checkPattern("MemberServer.problem", v.Problem, memberServerProblemPattern),
 	)
 }

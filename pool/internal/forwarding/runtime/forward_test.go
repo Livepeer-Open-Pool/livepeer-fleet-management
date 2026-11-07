@@ -64,7 +64,10 @@ func setup(t *testing.T) (pool string, f *fleet, log *audit.Log, operator, walle
 	target, _ := url.Parse(control.URL + "/")
 	mux := http.NewServeMux()
 	runtime.Forward{Control: target, Token: "control-token", Gate: session.Gate{Tokens: tokens}, Audit: log,
-		Now: func() time.Time { return noon }, Log: slog.New(slog.DiscardHandler)}.Register(mux)
+		Now: func() time.Time { return noon }, Log: slog.New(slog.DiscardHandler),
+		// The pool's members' servers: every id that starts with "5b0e7d2a91c4-".
+		MembersServer: func(_ context.Context, id string) (bool, error) { return strings.HasPrefix(id, "5b0e7d2a91c4-"), nil },
+	}.Register(mux)
 	srv := httptest.NewServer(mux)
 	t.Cleanup(srv.Close)
 	operator, _ = tokens.Issue(session.Operator, "ops@open-pool.com")
@@ -144,5 +147,31 @@ func TestOnlyTheOperatorsFleetEndpointsAreForwarded(t *testing.T) {
 	if res, body := send(t, http.MethodGet, pool+"/fleet/v1/servers", operator, ""); res.StatusCode != http.StatusBadGateway ||
 		!strings.Contains(body, "fleet control did not answer") {
 		t.Fatalf("fleet control down: %d %s", res.StatusCode, body)
+	}
+}
+
+func TestAMembersServerIsRetiredThroughThePoolNotTheFleetPages(t *testing.T) {
+	pool, f, _, operator, _, stop := setup(t)
+	defer stop()
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/fleet/v1/servers/5b0e7d2a91c4-1/retire"},
+		{http.MethodDelete, "/fleet/v1/servers/5b0e7d2a91c4-1"},
+	} {
+		res, body := send(t, c.method, pool+c.path, operator, "")
+		if res.StatusCode != http.StatusConflict || !strings.Contains(body, "member's page") {
+			t.Errorf("%s %s: %d %s", c.method, c.path, res.StatusCode, body)
+		}
+	}
+	if len(f.asked) != 0 {
+		t.Fatalf("fleet control was asked: %+v", f.asked)
+	}
+	// The operator's own servers are retired and removed as before.
+	for _, c := range []struct{ method, path string }{
+		{http.MethodPost, "/fleet/v1/servers/gpu-1/retire"},
+		{http.MethodDelete, "/fleet/v1/servers/gpu-1"},
+	} {
+		if res, body := send(t, c.method, pool+c.path, operator, ""); res.StatusCode != http.StatusOK {
+			t.Errorf("%s %s: %d %s", c.method, c.path, res.StatusCode, body)
+		}
 	}
 }

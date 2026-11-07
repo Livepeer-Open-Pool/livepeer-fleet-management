@@ -85,7 +85,7 @@ and shows each region's answer under its name. Its pages:
 | `/` | Each region's health, and what waits for the operator there |
 | `/applications`, `/applications/<id>?region=<region>` | Applications, approved with the deployments each server runs or rejected with a reason |
 | `/server-requests`, `/server-requests/<id>?region=<region>` | Members' requests for another server, approved or declined the same way |
-| `/members`, `/members/<id>?region=<region>` | Members, and one member's servers, ban and lifted ban |
+| `/members`, `/members/<id>?region=<region>` | Members, and one member's servers, each retired through the pool, and their ban and lifted ban |
 | `/payouts`, `/payouts/<monday>?region=<region>` | Each region's weeks and payout wallet; a week's payout, its lines included or left out, approved, and its failed payments put back in line |
 | `/terms`, `/settings`, `/audit` | Terms in force and publishing them; commission and approval; the audit log |
 | `/fleet/servers`, `/fleet/deployments`, `/fleet/usage`, each with `?region=` | The fleet console's pages, for one region's fleet control, through that region's pool |
@@ -138,7 +138,7 @@ same regions: it asks every region, as the admin site does, with the same
 | --- | --- |
 | `/` | Where the member stands in each region: their membership and servers, or their latest application, or a link to apply |
 | `/apply?region=<region>` | The terms in force there, a display name and each server with its GPUs; the wallet signs the text the pool writes from them |
-| `/servers` | Each server as the fleet sees it: its tunnel, what it runs and in which rotation, its recent tests; a new credential, shown once with the command that starts the fleet agent; asking for another server |
+| `/servers` | Each server as the fleet sees it: its tunnel, what it runs and in which rotation, its recent tests; a new credential, shown once with the command that starts the fleet agent; removing a server; asking for another server |
 | `/earnings` | Each week: what the member's servers served, their share once the week closes, and where its payment stands |
 
 A member signs in with their wallet: the interface a wallet extension

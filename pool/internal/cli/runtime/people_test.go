@@ -161,3 +161,14 @@ func TestBansAndUnbansMembers(t *testing.T) {
 		t.Fatalf("asked %+v", *asked)
 	}
 }
+
+func TestRetiresAMembersServer(t *testing.T) {
+	srv, asked := answering(t, map[string]string{
+		"POST /v1/members/5b0e7d2a91c4/servers/5b0e7d2a91c4-2/retire": example(t, "member-server.retired"),
+	})
+	_, out, _ := run(t, srv, "operator-pool-token", "retire-server", "5b0e7d2a91c4", "5b0e7d2a91c4-2")
+	mustSay(t, out, "5b0e7d2a91c4-2 small retired")
+	if want := []request{{"POST", "/v1/members/5b0e7d2a91c4/servers/5b0e7d2a91c4-2/retire", ""}}; !reflect.DeepEqual(*asked, want) {
+		t.Fatalf("asked %+v", *asked)
+	}
+}

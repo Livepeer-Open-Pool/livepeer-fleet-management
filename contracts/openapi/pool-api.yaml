@@ -8,7 +8,7 @@ info:
     features that need them; see docs/PLANS.md. Under /fleet/ the pool also
     forwards the operator's calls to fleet control's Control API
     (control-api.yaml), for its servers, deployments, usage and signing key
-    only: /fleet/v1/servers is fleet control's /v1/servers, called with the
+    only, and never to retire or remove a member's server: /fleet/v1/servers is fleet control's /v1/servers, called with the
     pool's own operator token, for an operator session or the pool's API
     token. The sites the config's sites section lists may call the API from
     a browser.
@@ -757,6 +757,60 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/me/servers/{id}/retire:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: retireMyServer
+      summary: A member retires one of their servers
+      description: >
+        Fleet control retires it, so it finishes its sessions and then leaves
+        the fleet, and the pool records it retired; it then takes no
+        credential. Fleet control having no such server is no reason to keep
+        it.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The server, retired.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-server.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here, or the member is banned.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: The member has no server with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The server is retired already.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer, so nothing was retired.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/me/server-requests:
     get:
       operationId: myServerRequests
@@ -1126,6 +1180,58 @@ paths:
                 $ref: "../schemas/error.schema.json"
         "409":
           description: The member is banned already.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/members/{id}/servers/{server}/retire:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: server
+        in: path
+        required: true
+        schema:
+          type: string
+    post:
+      operationId: retireMemberServer
+      summary: The operator retires a member's server
+      description: >
+        As a member retires their own, and audited. The pool owns its
+        members' servers: the fleet pages it forwards refuse to retire or
+        remove one, so the pool always knows.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The server, retired.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-server.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: The member has no server with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The server is retired already.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer, so nothing was retired.
           content:
             application/json:
               schema:

@@ -42,6 +42,10 @@ type Fleet interface {
 	HoldOut(ctx context.Context, id, deployment, reason string) error
 	// Release releases the instance's hold, so its tests move it again.
 	Release(ctx context.Context, id, deployment string) error
+	// Retire retires the server: it finishes its sessions, then fleet
+	// control removes it. A types.NotFound when fleet control has no such
+	// server.
+	Retire(ctx context.Context, id string) error
 }
 
 // Applications takes applications to join the pool in this region, and

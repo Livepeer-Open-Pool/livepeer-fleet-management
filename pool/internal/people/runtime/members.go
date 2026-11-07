@@ -241,3 +241,29 @@ func (a API) unbanMember(w http.ResponseWriter, r *http.Request) {
 	a.Log.Info("member unbanned", "event", "member_unbanned_by", "member", m.ID, "applied", m.StandingApplied, "by", by)
 	reply(w, toMember(m))
 }
+
+// retireMyServer retires one of the signed-in member's servers.
+func (a API) retireMyServer(w http.ResponseWriter, r *http.Request) {
+	address, ok := a.wallet(w, r)
+	if !ok {
+		return
+	}
+	s, err := a.Members.RetireMine(r.Context(), address, r.PathValue("id"))
+	if a.failed(w, err) {
+		return
+	}
+	reply(w, toMemberServer(s))
+}
+
+// retireMemberServer retires a member's server for the operator.
+func (a API) retireMemberServer(w http.ResponseWriter, r *http.Request) {
+	by, ok := a.operator(w, r)
+	if !ok {
+		return
+	}
+	s, err := a.Members.RetireServer(r.Context(), by, r.PathValue("id"), r.PathValue("server"))
+	if a.failed(w, err) {
+		return
+	}
+	reply(w, toMemberServer(s))
+}

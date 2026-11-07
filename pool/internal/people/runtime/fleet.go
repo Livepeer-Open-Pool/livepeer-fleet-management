@@ -187,3 +187,10 @@ func (f Fleet) Release(ctx context.Context, id, deployment string) error {
 	return f.serverCall(ctx, http.MethodDelete, id, "/instances/"+url.PathEscape(deployment)+"/hold", "releasing an instance",
 		nil, &in)
 }
+
+// Retire retires the server: it finishes its sessions, then fleet control
+// removes it.
+func (f Fleet) Retire(ctx context.Context, id string) error {
+	var s contracts.Server
+	return f.serverCall(ctx, http.MethodPost, id, "/retire", "retiring", struct{}{}, &s)
+}
