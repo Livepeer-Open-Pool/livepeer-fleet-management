@@ -1,0 +1,297 @@
+/* The admin site's page styles: tokens first, both themes, then elements. The
+   fleet pages it shows are styled here too, as the fleet console styles them. */
+@layer tokens, base, admin;
+
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    --ink: light-dark(oklch(22% 0.02 260), oklch(93% 0.01 260));
+    --paper: light-dark(oklch(99% 0.005 260), oklch(18% 0.02 260));
+    --muted: light-dark(oklch(48% 0.02 260), oklch(70% 0.02 260));
+    --line: light-dark(oklch(88% 0.01 260), oklch(32% 0.02 260));
+    --accent: light-dark(oklch(48% 0.16 250), oklch(75% 0.12 250));
+    --warn: light-dark(oklch(50% 0.17 30), oklch(75% 0.14 30));
+    --good: light-dark(oklch(48% 0.13 150), oklch(75% 0.12 150));
+    --space: 1rem;
+    --radius: 0.5rem;
+  }
+}
+
+@layer base {
+  body {
+    margin: 0;
+    font: 1rem/1.5 system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  button {
+    font: inherit;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in oklch, var(--accent) 10%, transparent);
+    color: inherit;
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  :is(button, input, select, textarea, a):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  :is(input, select, textarea) {
+    font: inherit;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: transparent;
+    color: inherit;
+  }
+  textarea {
+    box-sizing: border-box;
+    inline-size: 100%;
+    font-family: ui-monospace, monospace;
+    resize: vertical;
+  }
+  input[readonly] {
+    color: var(--muted);
+  }
+  code {
+    font-family: ui-monospace, monospace;
+  }
+}
+
+@layer admin {
+  pool-admin {
+    display: block;
+  }
+  pool-admin header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space);
+    padding: var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  pool-admin h1 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+  pool-admin nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space);
+    margin-inline-end: auto;
+  }
+  pool-admin a {
+    color: var(--accent);
+  }
+  pool-admin nav a {
+    padding-block: 0.25rem;
+    border-block-end: 2px solid transparent;
+    color: inherit;
+    text-decoration: none;
+  }
+  pool-admin nav a[aria-current='page'] {
+    border-color: var(--accent);
+  }
+  pool-admin main {
+    display: grid;
+    gap: calc(var(--space) * 2);
+    max-inline-size: 72rem;
+    margin-inline: auto;
+    padding: var(--space);
+  }
+  pool-admin form:not(.action) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space);
+  }
+  pool-admin label {
+    display: grid;
+    gap: 0.25rem;
+  }
+  pool-admin table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+  pool-admin :is(th, td) {
+    padding: 0.5rem;
+    border-block-end: 1px solid var(--line);
+    text-align: start;
+    vertical-align: top;
+  }
+  pool-admin .instances {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  pool-admin .instances li,
+  pool-admin .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  pool-admin form.action {
+    display: inline;
+  }
+  pool-admin .rotation-in {
+    color: var(--good);
+  }
+  pool-admin :is(.rotation-out, .error, [role='alert']) {
+    color: var(--warn);
+  }
+  pool-admin :is(.muted, .rotation-probation) {
+    color: var(--muted);
+  }
+  pool-admin .badge {
+    font-size: 0.875em;
+    color: var(--muted);
+  }
+  pool-admin .issued {
+    padding: var(--space);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+  }
+  pool-admin .secret,
+  pool-admin .command {
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  pool-admin pre:has(> .command) {
+    white-space: pre-wrap;
+  }
+  pool-admin .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  pool-admin .editor {
+    display: grid;
+    gap: var(--space);
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  pool-admin .editor :is(h2, h3, p) {
+    margin: 0;
+  }
+  pool-admin .editor section {
+    display: grid;
+    gap: var(--space);
+  }
+  pool-admin .editor form {
+    display: grid;
+    gap: var(--space);
+  }
+  pool-admin fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space);
+    margin: 0;
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  pool-admin legend {
+    padding-inline: 0.25rem;
+    font-weight: 600;
+  }
+  pool-admin .wide {
+    grid-column: 1 / -1;
+  }
+  pool-admin .field {
+    display: grid;
+    gap: 0.25rem;
+  }
+  pool-admin .notice {
+    color: var(--good);
+  }
+  pool-admin .number {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  pool-admin caption {
+    padding-block: 0.5rem;
+    font-weight: 600;
+    text-align: start;
+  }
+  pool-admin :is(.hint, small) {
+    color: var(--muted);
+  }
+  pool-admin .price {
+    font-variant-numeric: tabular-nums;
+  }
+  pool-admin .danger {
+    border-color: var(--warn);
+    background: color-mix(in oklch, var(--warn) 10%, transparent);
+  }
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  pool-admin .regions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: calc(var(--space) * 1.5);
+  }
+  pool-admin .regions > section,
+  pool-admin article {
+    display: grid;
+    align-content: start;
+    gap: var(--space);
+  }
+  pool-admin .regions > section > h2 {
+    margin: 0;
+    font-size: 1.125rem;
+  }
+  pool-admin article {
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  pool-admin article :is(h3, p, ul) {
+    margin: 0;
+  }
+  pool-admin dialog {
+    display: grid;
+    gap: var(--space);
+    position: static;
+    padding: var(--space);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: inherit;
+  }
+  pool-admin dialog form {
+    display: grid;
+    gap: var(--space);
+  }
+  pool-admin .who {
+    color: var(--muted);
+  }
+  pool-admin dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem var(--space);
+    margin: 0;
+  }
+  pool-admin dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  pool-admin .terms-body {
+    white-space: pre-wrap;
+  }
+}
