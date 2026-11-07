@@ -137,3 +137,37 @@ test('lists the members, bans one with a reason, and lifts the ban', async ({ pa
   await expect(page.getByText('Active in US East.')).toBeVisible();
   await expect.poll(daveHeld, { timeout: 45_000 }).toEqual([false, false]);
 });
+
+test('leaves a member out of a payout, puts them back, and approves it', async ({ page }) => {
+  await signInAsOperator(page);
+  await page.getByRole('link', { name: 'Payouts', exact: true }).click();
+  const week = regionSection(page, 'EU West').getByRole('row', { name: new RegExp(lastMonday()) });
+  await expect(week).toContainText('waiting for your approval');
+  await expect(week).toContainText('0.0425 ETH');
+  await expect(regionSection(page, 'EU West')).toContainText('Payout wallet: not configured.');
+  await week.getByRole('link').click();
+  await expect(page).toHaveURL(`/payouts/${lastMonday()}?region=eu-west`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(`The week of ${lastMonday()} in EU West`);
+
+  const alice = () => page.getByRole('row', { name: /Alice/ });
+  await expect(alice()).toContainText('0.0425 ETH');
+  await alice().getByRole('checkbox', { name: 'Pay Alice' }).uncheck();
+  await expect(alice()).toContainText('left out');
+  await expect(page.getByText('Pays no one: 0 ETH.')).toBeVisible();
+  // What the page shows is what the pool holds.
+  await page.reload();
+  await expect(alice()).toContainText('left out');
+  await expect(alice().getByRole('checkbox', { name: 'Pay Alice' })).not.toBeChecked();
+  await alice().getByRole('checkbox', { name: 'Pay Alice' }).check();
+  await expect(alice()).toContainText('paid with the payout');
+  await expect(page.getByText('Pays 1 member: 0.0425 ETH.')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Approve this payout' }).click();
+  await expect(page.getByRole('dialog')).toContainText('1 payment, 0.0425 ETH in all, from EU West’s payout wallet.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Approve and pay' }).click();
+  await expect(page.getByText(/Approved \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC by ops@open-pool\.test\./)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Approve this payout' })).toHaveCount(0);
+  await expect(alice().getByRole('checkbox', { name: 'Pay Alice' })).toBeDisabled();
+  // EU West has no payout wallet, so the payment waits.
+  await expect(alice()).toContainText('to pay');
+});

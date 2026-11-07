@@ -10,6 +10,8 @@ declare global {
     "pool-member": InstanceType<typeof import("../src/members.js").PoolMember>;
     "pool-members": InstanceType<typeof import("../src/members.js").PoolMembers>;
     "pool-overview": InstanceType<typeof import("../src/overview.js").PoolOverview>;
+    "pool-payout": InstanceType<typeof import("../src/payouts.js").PoolPayout>;
+    "pool-payouts": InstanceType<typeof import("../src/payouts.js").PoolPayouts>;
     "pool-requests": InstanceType<typeof import("../src/requests.js").PoolRequests>;
     "pool-sign-in": InstanceType<typeof import("../src/sign-in.js").PoolSignIn>;
   }

@@ -17,6 +17,7 @@ import { PoolOverview } from './overview.ts';
 import { PoolApplications } from './applications.ts';
 import { PoolRequests } from './requests.ts';
 import { PoolMember, PoolMembers } from './members.ts';
+import { PoolPayout, PoolPayouts } from './payouts.ts';
 
 const Unauthorized = z.object({ _tag: z.literal('Unauthorized') });
 
@@ -169,6 +170,10 @@ function page(route: Route, ctx: Ctx, search: string, said: string): TemplateRes
       return html`<pool-members .ctx=${ctx} data-intent=${said}></pool-members>`;
     case 'member':
       return one(region, route.params.id, (r, id) => html`<pool-member .ctx=${ctx} .at=${{ region: r.id, id }} data-intent=${said}></pool-member>`);
+    case 'payouts':
+      return html`<pool-payouts .ctx=${ctx} data-intent=${said}></pool-payouts>`;
+    case 'payout':
+      return one(region, route.params.monday, (r, id) => html`<pool-payout .ctx=${ctx} .at=${{ region: r.id, id }} data-intent=${said}></pool-payout>`);
     case 'servers':
     case 'deployments':
     case 'usage':
@@ -215,5 +220,5 @@ function fleet(name: 'servers' | 'deployments' | 'usage', ctx: Ctx, region: Regi
 }
 
 // The pages' modules register their elements when imported.
-void [PoolOverview, PoolApplications, PoolRequests, PoolMembers, PoolMember];
+void [PoolOverview, PoolApplications, PoolRequests, PoolMembers, PoolMember, PoolPayouts, PoolPayout];
 void [FleetServers, FleetDeployments, FleetUsage];
