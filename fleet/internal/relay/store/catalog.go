@@ -118,42 +118,13 @@ func attachTests(cat *types.Catalog, tests []contracts.RelayTest) error {
 		if cat.Deployments[i].Test.Defined() {
 			return fmt.Errorf("two tests of deployment %s", rt.DeploymentID)
 		}
-		test, err := fromTest(rt.Test).Normalize()
+		test, err := apptest.FromContract(rt.Test).Normalize()
 		if err != nil {
 			return fmt.Errorf("deployment %s: %w", rt.DeploymentID, err)
 		}
 		cat.Deployments[i].Test = test
 	}
 	return nil
-}
-
-func fromTest(t contracts.DeploymentTest) apptest.Test {
-	out := apptest.Test{Method: t.Method, Path: t.Path, BodyKind: t.BodyKind, Body: t.Body, ExpectStatus: int(t.ExpectStatus),
-		ExpectContentType: t.ExpectContentType, ExpectContains: t.ExpectContains, ExpectMinBytes: t.ExpectMinBytes,
-		TimeoutMs:    int(t.TimeoutMs),
-		ExpectStream: apptest.StreamCheck{MinEvents: int(t.ExpectStream.MinEvents), LastContains: t.ExpectStream.LastContains}}
-	for _, h := range t.Headers {
-		out.Headers = append(out.Headers, apptest.Header{Name: h.Name, Value: h.Value})
-	}
-	for _, c := range t.ExpectJSON {
-		out.ExpectJSON = append(out.ExpectJSON, apptest.ValueCheck{Path: c.Path, Is: c.Is, Value: c.Value})
-	}
-	return out
-}
-
-func toTest(t apptest.Test) contracts.DeploymentTest {
-	out := contracts.DeploymentTest{Method: t.Method, Path: t.Path, Headers: make([]contracts.TestHeader, 0, len(t.Headers)),
-		BodyKind: t.BodyKind, Body: t.Body, ExpectStatus: int64(t.ExpectStatus), ExpectContentType: t.ExpectContentType,
-		ExpectContains: append([]string{}, t.ExpectContains...), ExpectJSON: make([]contracts.ValueCheck, 0, len(t.ExpectJSON)),
-		ExpectMinBytes: t.ExpectMinBytes, TimeoutMs: int64(t.TimeoutMs),
-		ExpectStream: contracts.StreamCheck{MinEvents: int64(t.ExpectStream.MinEvents), LastContains: t.ExpectStream.LastContains}}
-	for _, h := range t.Headers {
-		out.Headers = append(out.Headers, contracts.TestHeader{Name: h.Name, Value: h.Value})
-	}
-	for _, c := range t.ExpectJSON {
-		out.ExpectJSON = append(out.ExpectJSON, contracts.ValueCheck{Path: c.Path, Is: c.Is, Value: c.Value})
-	}
-	return out
 }
 
 // CatalogCache keeps the last catalog in the relay's state directory, so a
@@ -173,7 +144,7 @@ func (c *CatalogCache) Save(cat types.Catalog) error {
 		out.Deployments = append(out.Deployments, contracts.RelayDeployment{ID: d.ID, Capability: d.Capability, Mode: d.Mode,
 			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath})
 		if d.Test.Defined() {
-			out.Tests = append(out.Tests, contracts.RelayTest{DeploymentID: d.ID, Test: toTest(d.Test)})
+			out.Tests = append(out.Tests, contracts.RelayTest{DeploymentID: d.ID, Test: d.Test.Contract()})
 		}
 	}
 	for _, s := range cat.Servers {

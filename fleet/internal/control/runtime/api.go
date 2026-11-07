@@ -156,7 +156,7 @@ func (a *api) getTest(w http.ResponseWriter, r *http.Request) {
 	if a.failed(w, err, "deployment") {
 		return
 	}
-	reply(w, http.StatusOK, toTest(t))
+	reply(w, http.StatusOK, t.Contract())
 }
 
 func (a *api) putTest(w http.ResponseWriter, r *http.Request) {
@@ -164,11 +164,11 @@ func (a *api) putTest(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body) {
 		return
 	}
-	t, err := a.c.PutTest(r.Context(), r.PathValue("id"), fromTest(body))
+	t, err := a.c.PutTest(r.Context(), r.PathValue("id"), apptest.FromContract(body))
 	if a.failed(w, err, "deployment") {
 		return
 	}
-	reply(w, http.StatusOK, toTest(t))
+	reply(w, http.StatusOK, t.Contract())
 }
 
 func (a *api) deleteTest(w http.ResponseWriter, r *http.Request) {
