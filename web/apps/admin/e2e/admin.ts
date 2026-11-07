@@ -3,8 +3,8 @@
 // the operator signed in; a region's section of a page; the mail the
 // regions sent; and stopping and starting a region's pool.
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
+import { Wallet } from '@lfm/test-regions';
 import { DAVE_KEY, HARNESS } from './stack.ts';
-import { Wallet } from './wallet.ts';
 
 export { expect };
 

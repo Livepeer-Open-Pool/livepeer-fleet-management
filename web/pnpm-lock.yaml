@@ -35,12 +35,9 @@ importers:
       '@gyral/testing':
         specifier: 0.3.10
         version: 0.3.10(@gyral/core@0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2)))(vitest@4.1.12(@types/node@24.19.2)(vite@8.3.6(@types/node@24.19.2)))
-      '@noble/curves':
-        specifier: 2.4.0
-        version: 2.4.0
-      '@noble/hashes':
-        specifier: 2.4.0
-        version: 2.4.0
+      '@lfm/test-regions':
+        specifier: workspace:*
+        version: link:../../packages/test-regions
       '@playwright/test':
         specifier: 1.58.2
         version: 1.58.2
@@ -149,6 +146,25 @@ importers:
       vite:
         specifier: 8.3.6
         version: 8.3.6(@types/node@24.19.2)
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@types/node@24.19.2)(vite@8.3.6(@types/node@24.19.2))
+
+  packages/test-regions:
+    dependencies:
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
+      '@noble/hashes':
+        specifier: 2.4.0
+        version: 2.4.0
+    devDependencies:
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
       vitest:
         specifier: 4.1.12
         version: 4.1.12(@types/node@24.19.2)(vite@8.3.6(@types/node@24.19.2))
