@@ -119,9 +119,17 @@ func run(ctx context.Context, path string) error {
 	sessions.OnEvent = runtime.SessionEvents(fleet, log)
 	// Usage: metered from the node's session events, kept in the outbox in the
 	// state directory, and delivered to fleet control at least once.
+	// What a relay that stopped had open is booked from its meter's last
+	// checkpoint, ended then, before anything new is metered.
 	meter := &service.Meter{Fleet: fleet, RelayID: cfg.RelayID}
 	sessions.Meter = meter
-	go (&service.UsageDelivery{Meter: meter, Outbox: relaystore.NewOutbox(cfg.StateDir), Reporter: control, Log: log,
+	outbox, checkpoints := relaystore.NewOutbox(cfg.StateDir), relaystore.NewMeterCheckpoints(cfg.StateDir)
+	if booked, err := service.BookCheckpoint(meter, checkpoints, outbox); err != nil {
+		log.Error("could not book the usage the relay held when it stopped", "event", "usage_unrecovered", "error", err)
+	} else if booked > 0 {
+		log.Info("booked the usage the relay held when it stopped", "event", "usage_recovered", "records", booked)
+	}
+	go (&service.UsageDelivery{Meter: meter, Outbox: outbox, Reporter: control, Checkpoints: checkpoints, Log: log,
 		Now: time.Now}).Run(runCtx, time.Second)
 	registrar := service.NewRegistrar(cfg, node, fleet, sessions, relaystore.NewCredential(cfg.StateDir), log)
 	_ = registrar.Run(runCtx) // waits for a catalog; unregisters before returning

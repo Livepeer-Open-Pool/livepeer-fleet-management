@@ -42,16 +42,16 @@ from `dev/compose.yaml` on free ports. So far they cover:
   node;
 - a credential replaced in fleet control disconnecting its server at once;
 - a retired server finishing its session before it is refused;
-- a relay killed with a session open coming back to serve, and the node
-  killed with one open, after which the relay registers again and ends the
-  session's usage.
+- a relay killed with a session open coming back to serve and booking the
+  session's usage, and the node killed with one open, after which the relay
+  registers again and ends the session's usage.
 
 The faults row, fault by fault:
 
 - **Every usage record delivered twice:** the pool's ledger against fleet
   control's usage log, below.
-- **A relay killed mid-session:** "a relay killed mid-session comes back and
-  serves". The usage of the session it lost is lost (`lfm-qfl`).
+- **A relay killed mid-session:** "a relay killed mid-session comes back,
+  books the session it lost, and serves".
 - **A server dropped:** "a session whose server leaves is released on the
   node".
 - **The node restarted:** "a node killed mid-session ends the session's usage,

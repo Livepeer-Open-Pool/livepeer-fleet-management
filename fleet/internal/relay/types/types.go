@@ -159,3 +159,35 @@ type Catalog struct {
 	Deployments []Deployment
 	Servers     []Server
 }
+
+// MeterCheckpoint is what a relay's meter held at a moment, which it keeps so
+// that a relay that stops books it when it starts again: the sessions open
+// then, the records finished and not yet kept, and the requests counted in
+// minutes not yet booked.
+type MeterCheckpoint struct {
+	At       time.Time      `json:"at"`
+	Open     []OpenSession  `json:"open"`
+	Done     []UsageRecord  `json:"done"`
+	Requests []RequestCount `json:"requests"`
+}
+
+// OpenSession is a session reserved and not yet released, at what it was
+// agreed at.
+type OpenSession struct {
+	Session    string     `json:"session"`
+	Server     string     `json:"server"`
+	Owner      string     `json:"owner"`
+	Deployment Deployment `json:"deployment"`
+	Start      time.Time  `json:"start"`
+}
+
+// RequestCount is one instance's single-shot requests in one minute, at one
+// price.
+type RequestCount struct {
+	Server     string    `json:"server"`
+	Owner      string    `json:"owner"`
+	Deployment string    `json:"deployment"`
+	Minute     time.Time `json:"minute"`
+	Price      string    `json:"price"`
+	Requests   int64     `json:"requests"`
+}

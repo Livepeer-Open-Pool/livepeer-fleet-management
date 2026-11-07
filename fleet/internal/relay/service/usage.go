@@ -30,8 +30,11 @@ type UsageDelivery struct {
 	Meter    *Meter
 	Outbox   UsageOutbox
 	Reporter UsageReporter
-	Log      *slog.Logger
-	Now      func() time.Time
+	// Checkpoints, if set, keeps what the meter holds on each pass, so a
+	// relay that stops books it when it starts again (Meter.Recover).
+	Checkpoints MeterCheckpoints
+	Log         *slog.Logger
+	Now         func() time.Time
 
 	failing bool
 }
@@ -50,9 +53,23 @@ func (u *UsageDelivery) Run(ctx context.Context, every time.Duration) {
 	}
 }
 
-// Pass keeps what the meter finished, then delivers what the outbox holds.
+// MeterCheckpoints keeps the meter's last checkpoint.
+type MeterCheckpoints interface {
+	Save(types.MeterCheckpoint) error
+}
+
+// Pass keeps a checkpoint of the meter, then what the meter finished, then
+// delivers what the outbox holds. The checkpoint comes first, so that what
+// the meter hands the outbox is always in one or the other.
 func (u *UsageDelivery) Pass(ctx context.Context) {
-	if err := u.Outbox.Append(u.Meter.Take(u.Now())); err != nil {
+	now := u.Now()
+	if u.Checkpoints != nil {
+		if err := u.Checkpoints.Save(u.Meter.Checkpoint(now)); err != nil {
+			u.Log.Error("could not keep the meter's checkpoint; a relay that stops now loses its open sessions' usage",
+				"event", "meter_checkpoint_unkept", "error", err)
+		}
+	}
+	if err := u.Outbox.Append(u.Meter.Take(now)); err != nil {
 		// The records are lost: the meter handed them over. Say so loudly.
 		u.Log.Error("could not keep usage records", "event", "usage_unkept", "error", err)
 	}
@@ -84,4 +101,25 @@ func (u *UsageDelivery) Pass(ctx context.Context) {
 		}
 		u.Log.Info("usage delivered", "event", "usage_delivered", "records", len(pending))
 	}
+}
+
+// KeptCheckpoint is a meter checkpoint a relay kept, as it starts again.
+type KeptCheckpoint interface {
+	Load() (types.MeterCheckpoint, bool, error)
+	Clear() error
+}
+
+// BookCheckpoint books what a relay that stopped held at its last checkpoint:
+// the records go to the outbox, on disk, and only then is the checkpoint
+// forgotten. It answers how many records it booked.
+func BookCheckpoint(m *Meter, kept KeptCheckpoint, outbox UsageOutbox) (int, error) {
+	c, found, err := kept.Load()
+	if err != nil || !found {
+		return 0, err
+	}
+	records := m.Recover(c)
+	if err := outbox.Append(records); err != nil {
+		return 0, err
+	}
+	return len(records), kept.Clear()
 }

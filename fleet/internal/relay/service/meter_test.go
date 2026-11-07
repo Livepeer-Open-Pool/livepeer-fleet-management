@@ -73,3 +73,38 @@ func TestOnlyASessionReservedHereIsUsage(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// A relay that stops books, when it starts again, what its meter held at its
+// last checkpoint: a session open then ends then, at the price agreed for it;
+// a session released and requests counted are booked as they would have been.
+func TestARestartedRelayBooksWhatItsMeterHeldAtItsLastCheckpoint(t *testing.T) {
+	f := service.NewFleet(nil, nil)
+	f.Update(meteredCatalog("0.60"))
+	m := &service.Meter{Fleet: f, RelayID: "relay-1"}
+	m.Reserved("live", "open", "gpu-1", t10)
+	m.Reserved("live", "done", "gpu-1", t10)
+	m.Released("done", t10.Add(10*time.Minute))
+	m.Reserved("echo", "r1", "gpu-1", t10.Add(20*time.Minute))
+	m.Released("r1", t10.Add(20*time.Minute))
+	checkpoint := m.Checkpoint(t10.Add(20 * time.Minute))
+
+	// The relay dies; a new one, on the same state, books the checkpoint.
+	restarted := &service.Meter{Fleet: service.NewFleet(nil, nil), RelayID: "relay-1"}
+	got := map[string]types.UsageRecord{}
+	for _, r := range restarted.Recover(checkpoint) {
+		got[r.RecordID] = r
+	}
+	if open := got["relay-1:open"]; open.StartedAt != "2026-11-07T10:00:00Z" || open.EndedAt != "2026-11-07T10:20:00Z" ||
+		open.DurationMs != 20*60*1000 || open.PriceUSD != "0.60" || open.OwnerID != "member-42" || open.ValueUSD != "0.2" {
+		t.Errorf("the session open at the checkpoint ends then: %+v", open)
+	}
+	if done := got["relay-1:done"]; done.DurationMs != 10*60*1000 {
+		t.Errorf("the session released before it: %+v", done)
+	}
+	if requests := got["relay-1:gpu-1:echo:2026-11-07T10:20:00Z:0.001"]; requests.Requests != 1 || requests.EndedAt != "2026-11-07T10:21:00Z" {
+		t.Errorf("the requests counted: %+v", requests)
+	}
+	if len(got) != 3 {
+		t.Errorf("booked %d records: %+v", len(got), got)
+	}
+}
