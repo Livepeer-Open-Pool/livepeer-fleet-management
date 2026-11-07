@@ -252,6 +252,13 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   unmined after `replace_after` is replaced at its nonce, closing the
   fork's stuck transaction that blocked every payment. A pass runs every
   ten seconds, so a payout of a hundred lines takes about twenty minutes.
+- **2026-11-07. A member's earnings are read in the payouts domain**
+  (`lfm-xnk.9`). It already reads the ledger's batches and the people
+  through ports; it gains two more: the ledger's weeks, with each owner's
+  usage, and the member a signed-in wallet is, refused for a banned
+  member as on every member endpoint. A week shows when the member served
+  something there, or the pool owes or paid them; the open week shows its
+  usage so far and no payment yet.
 
 ## Surprises
 

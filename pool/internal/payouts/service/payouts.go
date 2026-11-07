@@ -46,6 +46,12 @@ type Payouts struct {
 	CountsFrom                                   time.Time // the ledger's first day; its week is the first payout
 	Now                                          func() time.Time
 	Log                                          *slog.Logger
+	// Weeks answers every week the ledger counts, with each owner's usage:
+	// the ledger's windows.
+	Weeks func(context.Context) ([]ledger.WindowSummary, error)
+	// MemberOf answers the member who signs in with an address, or a
+	// people.Forbidden when the wallet is not a member or is banned.
+	MemberOf func(ctx context.Context, address string) (people.Member, error)
 }
 
 const (
@@ -227,4 +233,59 @@ func (p *Payouts) Approve(ctx context.Context, by string, start time.Time) (type
 	}
 	p.Log.Info("payout approved", "event", "payout_approved", "week", start.Format(day), "paying_wei", approved.PayingWei(), "by", by)
 	return approved, nil
+}
+
+// Earnings answers the member who signs in with address their earnings,
+// newest week first: each week their servers served something, or the
+// pool owes or paid them. A wallet that is not a member, or a banned one,
+// is a people.Forbidden.
+func (p *Payouts) Earnings(ctx context.Context, address string) ([]types.Week, error) {
+	m, err := p.MemberOf(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	owner := ownerPrefix + m.ID
+	weeks, err := p.Weeks(ctx)
+	if err != nil {
+		return nil, err
+	}
+	lines, err := p.Store.OwnerLines(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	out := []types.Week{}
+	for i := len(weeks) - 1; i >= 0; i-- {
+		w := weeks[i]
+		week := types.Week{WindowStart: w.Window.Start, ClosedAt: w.ClosedAt, UsageUSD: "0", Line: types.NoPayment,
+			Payment: types.NoPayment}
+		for _, u := range w.Owners {
+			if u.OwnerID == owner {
+				week.UsageUSD = u.ValueUSD
+			}
+		}
+		if !w.ClosedAt.IsZero() {
+			batch, _, err := p.Ledger.Batch(ctx, w.Window)
+			if err != nil {
+				return nil, err
+			}
+			week.PaymentWei = "0"
+			for _, l := range batch.Lines {
+				if l.OwnerID == owner {
+					week.PaymentWei = l.PaymentWei
+				}
+			}
+		}
+		line, inPayout := lines[w.Window.Start]
+		if inPayout {
+			week.Line, week.Reason, week.Payment = line.State, line.Reason, line.Payment
+			if line.Payment == types.Paid {
+				week.TxHash = line.TxHash
+			}
+		}
+		if week.UsageUSD == "0" && !inPayout && (week.PaymentWei == "" || week.PaymentWei == "0") {
+			continue // a week they took no part in
+		}
+		out = append(out, week)
+	}
+	return out, nil
 }

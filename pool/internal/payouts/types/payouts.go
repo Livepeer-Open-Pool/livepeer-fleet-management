@@ -116,3 +116,15 @@ func (c Conflict) Error() string { return c.Reason }
 type NotFound struct{ Reason string }
 
 func (n NotFound) Error() string { return n.Reason }
+
+// Week is one week of a member's earnings.
+type Week struct {
+	WindowStart time.Time
+	ClosedAt    time.Time // zero while the week is open
+	UsageUSD    string    // what their servers served
+	PaymentWei  string    // what the week's batch pays them; empty while open
+	Line        string    // their payout line's state: NoPayment until the payout is made, then Included or Excluded
+	Reason      string
+	Payment     string // their payment's state
+	TxHash      string // the transaction that paid them
+}

@@ -91,11 +91,24 @@ func serve(t *testing.T) (string, string, string, *books, *service.Payouts) {
 	}
 	t.Cleanup(func() { _ = s.Close() })
 	b := &books{closed: map[time.Time]ledger.Batch{}}
+	members := roster{"aaaaaaaaaaaa": {ID: "aaaaaaaaaaaa", Address: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", DisplayName: "Alice",
+		Status: people.Active}}
 	payouts := &service.Payouts{Store: s, Ledger: b, Mail: nomail{}, OperatorEmail: "ops@open-pool.com", CountsFrom: monday,
+		MemberOf: func(_ context.Context, address string) (people.Member, error) {
+			for _, m := range members {
+				if m.Address == address {
+					return m, nil
+				}
+			}
+			return people.Member{}, people.Forbidden{Reason: "this wallet is not a member here"}
+		},
+		Weeks: func(context.Context) ([]ledger.WindowSummary, error) {
+			return []ledger.WindowSummary{{Window: ledger.WindowOf(monday), Owners: []ledger.OwnerUsage{
+				{OwnerID: "member:aaaaaaaaaaaa", ValueUSD: "1.5"}}}}, nil
+		},
 		Now: func() time.Time { return made }, Log: slog.New(slog.DiscardHandler),
 		NeedApproval: func(context.Context) (bool, error) { return true, nil },
-		Members: roster{"aaaaaaaaaaaa": {ID: "aaaaaaaaaaaa", Address: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", DisplayName: "Alice",
-			Status: people.Active}}}
+		Members:      members}
 	tokens, _ := session.NewTokens([]byte(strings.Repeat("s", 40)), time.Hour, func() time.Time { return made })
 	mux := http.NewServeMux()
 	runtime.API{Payouts: payouts, Gate: session.Gate{Tokens: tokens}, Log: slog.New(slog.DiscardHandler)}.Register(mux)
@@ -213,5 +226,25 @@ func TestTheOperatorReadsTheWalletAndRetriesFailedPayments(t *testing.T) {
 	if code := call(t, http.MethodPost, url+"/v1/payouts/2026-11-02/retry", operator, "", &p); code != http.StatusOK ||
 		p.Lines[0].Payment != "to_pay" {
 		t.Fatalf("retried: %d %+v", code, p)
+	}
+}
+
+func TestAMemberReadsTheirOwnEarnings(t *testing.T) {
+	url, operator, _, _, _ := serve(t)
+	tokens, _ := session.NewTokens([]byte(strings.Repeat("s", 40)), time.Hour, func() time.Time { return made })
+	alice, _ := tokens.Issue(session.Wallet, "0x8ba1f109551bD432803012645Ac136ddd64DBA72")
+	stranger, _ := tokens.Issue(session.Wallet, "0x0000000000000000000000000000000000000001")
+
+	var weeks contracts.MemberWeekList
+	if code := call(t, http.MethodGet, url+"/v1/me/earnings", alice, "", &weeks); code != http.StatusOK || len(weeks.Weeks) != 1 ||
+		weeks.Weeks[0].UsageUSD != "1.5" || weeks.Weeks[0].PaymentWei != "" || weeks.Weeks[0].Line != "none" ||
+		weeks.Weeks[0].WindowStart != "2026-11-02T00:00:00Z" {
+		t.Fatalf("%d %+v", code, weeks)
+	}
+	var refusal contracts.Error
+	for token, want := range map[string]int{stranger: http.StatusForbidden, operator: http.StatusUnauthorized, "": http.StatusUnauthorized} {
+		if code := call(t, http.MethodGet, url+"/v1/me/earnings", token, "", &refusal); code != want {
+			t.Errorf("%q: %d, want %d", token, code, want)
+		}
 	}
 }

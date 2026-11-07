@@ -261,3 +261,29 @@ func (s *Store) Owed(ctx context.Context) (string, error) {
 	}
 	return sum.String(), rows.Err()
 }
+
+// OwnerLines answers an owner's line in each week's payout, by the week's
+// Monday, with its payment.
+func (s *Store) OwnerLines(ctx context.Context, owner string) (map[time.Time]types.Line, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT l.window_start, l.state, l.reason, COALESCE(p.state, 'none'), COALESCE(p.tx_hash, '')
+		FROM payout_lines l LEFT JOIN payments p ON p.window_start = l.window_start AND p.owner_id = l.owner_id
+		WHERE l.owner_id = ?`, owner)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[time.Time]types.Line{}
+	for rows.Next() {
+		var start string
+		l := types.Line{OwnerID: owner}
+		if err := rows.Scan(&start, &l.State, &l.Reason, &l.Payment, &l.TxHash); err != nil {
+			return nil, err
+		}
+		week, err := time.Parse(day, start)
+		if err != nil {
+			return nil, err
+		}
+		out[week] = l
+	}
+	return out, rows.Err()
+}

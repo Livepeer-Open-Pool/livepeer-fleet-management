@@ -1414,6 +1414,101 @@ func (v *MemberServerStateList) Validate() error {
 	)
 }
 
+// MemberWeek is one week of a member's earnings: what their servers served,
+// what the week's batch pays them once it closes, and where that payment
+// stands.
+type MemberWeek struct {
+	// The Monday the week starts, 00:00 UTC.
+	WindowStart string `json:"window_start"`
+
+	// When the week closed into its batch, UTC; empty while it is open.
+	ClosedAt string `json:"closed_at"`
+
+	// What their servers served, at the operator's prices: so far, while the
+	// week is open.
+	UsageUSD string `json:"usage_usd"`
+
+	// What the week's batch pays them; empty while it is open.
+	PaymentWei string `json:"payment_wei"`
+
+	// Their line in the week's payout: none until the payout is made.
+	Line string `json:"line"`
+
+	// Why their line is excluded; empty otherwise.
+	Reason string `json:"reason"`
+
+	// Where the payment stands once the payout is approved.
+	Payment string `json:"payment"`
+
+	// The transaction that paid them, once paid.
+	TxHash string `json:"tx_hash"`
+}
+
+var memberWeekKeys = []string{"window_start", "closed_at", "usage_usd", "payment_wei", "line", "reason", "payment", "tx_hash"}
+
+var memberWeekClosedAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
+
+var memberWeekUsageUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+var memberWeekPaymentWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)?$")
+
+var memberWeekReasonPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
+
+var memberWeekTxHashPattern = regexp.MustCompile("^(0x[0-9a-f]{64})?$")
+
+// UnmarshalJSON decodes a MemberWeek strictly: every field must be present and valid.
+func (v *MemberWeek) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberWeek", memberWeekKeys); err != nil {
+		return err
+	}
+	type plain MemberWeek
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberWeek) Validate() error {
+	return firstError(
+		checkDateTime("MemberWeek.window_start", v.WindowStart),
+		checkPattern("MemberWeek.closed_at", v.ClosedAt, memberWeekClosedAtPattern),
+		checkPattern("MemberWeek.usage_usd", v.UsageUSD, memberWeekUsageUSDPattern),
+		checkPattern("MemberWeek.payment_wei", v.PaymentWei, memberWeekPaymentWeiPattern),
+		checkEnum("MemberWeek.line", v.Line, "none", "included", "excluded"),
+		checkPattern("MemberWeek.reason", v.Reason, memberWeekReasonPattern),
+		checkEnum("MemberWeek.payment", v.Payment, "none", "to_pay", "sending", "paid", "failed"),
+		checkPattern("MemberWeek.tx_hash", v.TxHash, memberWeekTxHashPattern),
+	)
+}
+
+// MemberWeekList is a member's earnings, newest week first: each week their
+// servers served something, or the pool owes or paid them.
+type MemberWeekList struct {
+	Weeks []MemberWeek `json:"weeks"`
+}
+
+var memberWeekListKeys = []string{"weeks"}
+
+// UnmarshalJSON decodes a MemberWeekList strictly: every field must be present and valid.
+func (v *MemberWeekList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberWeekList", memberWeekListKeys); err != nil {
+		return err
+	}
+	type plain MemberWeekList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberWeekList) Validate() error {
+	return firstError(
+		checkList("MemberWeekList.weeks", v.Weeks),
+	)
+}
+
 // NewApplication is an application: the draft, and the applicant's signature
 // over the message the pool gave for it.
 type NewApplication struct {
