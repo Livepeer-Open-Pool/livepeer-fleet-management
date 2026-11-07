@@ -187,6 +187,7 @@ request. Each message names the rule broken and how to fix it.
 | The member site in a browser | The built site, with a wallet in the browser holding a test key, reaches two regions built from the checkout: a member signs in with the wallet and sees where they stand; an applicant sees their application wait; a new applicant reads the region's terms and applies, signing the pool's text; a member sees their servers as the fleet does, takes a credential shown once with the agent's command, asks for another server, and reads their earnings; with one region stopped, the site shows the other and signs in through it. A script error, or a request the browser blocks, fails the test | `web/apps/member/e2e` (`make web-browser`) |
 | The public site in a browser | The prerendered site, served as files with its policy, reaches two regions built from the checkout: it shows each region's terms of payout, its deployments with prices and servers in rotation, the leaderboard added up across regions, and the terms; a page reads with scripts off; questions open one at a time; an unknown address answers 404; with a region stopped, it shows the other and names the one that is down | `web/apps/marketing/e2e` (`make web-browser`) |
 | Formatting and vet | `gofmt` and `go vet` across every module | `Makefile` |
+| Tidy modules | Each Go module's `go.mod` and `go.sum` are what `go mod tidy` writes for it alone, outside the workspace, as its image builds it | `Makefile` (`make tidy-check`) |
 
 To change a rule, change its code, its tests and this table in the same pull
 request.

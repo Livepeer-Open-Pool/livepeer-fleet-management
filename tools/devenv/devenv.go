@@ -15,14 +15,15 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Ranges of the ports handed out: Slots blocks of BlockSize ports each,
 // starting at FirstPort.
 const (
 	FirstPort = 20000
-	BlockSize = 10
-	Slots     = 400
+	BlockSize = 20
+	Slots     = 200
 )
 
 // Env is one worktree's settings, written to dev/.state/env.
@@ -41,6 +42,11 @@ type Env struct {
 	RegistryPort    int    // the registry the stack pushes the fake app to
 	APIToken        string // fleet control's operator API token
 	RelayToken      string // the token relays present to fleet control
+	PoolPort        int    // the pool's API
+	PoolAPIToken    string // the operator's token for the pool's API, which openpool uses
+	ReaderToken     string // the token the redemption reader presents to the pool
+	SessionSecret   string // signs the pool's sessions
+	CountsFrom      string // the first day the pool counts: the day the stack was set up
 }
 
 // Ports lists every port the worktree uses.
@@ -63,18 +69,15 @@ func Allocate(root string, free func(port int) bool) (Env, error) {
 	if err != nil {
 		return Env{}, err
 	}
-	apiToken, err := randomHex()
-	if err != nil {
-		return Env{}, err
-	}
-	relayToken, err := randomHex()
-	if err != nil {
-		return Env{}, err
+	env := Env{Project: "lfm-" + hex.EncodeToString(sum[:4]), BootstrapSecret: secret}
+	for _, f := range fields(&env) {
+		if err := f.generate(); err != nil {
+			return Env{}, err
+		}
 	}
 	start := int(binary.BigEndian.Uint32(sum[4:8]) % Slots)
 	for i := 0; i < Slots; i++ {
 		base := FirstPort + ((start+i)%Slots)*BlockSize
-		env := Env{Project: "lfm-" + hex.EncodeToString(sum[:4]), BootstrapSecret: secret, APIToken: apiToken, RelayToken: relayToken}
 		for _, f := range fields(&env) {
 			if f.port != nil {
 				*f.port = base + f.offset
@@ -137,6 +140,20 @@ type field struct {
 	port   *int
 	offset int
 	fresh  bool // a secret an older file may lack: generated when missing
+	today  bool // a date an older file may lack: today's, when missing
+}
+
+// generate fills a field an older file may lack: a fresh secret, or today's date.
+func (f field) generate() error {
+	switch {
+	case f.fresh:
+		secret, err := randomHex()
+		*f.text = secret
+		return err
+	case f.today:
+		*f.text = time.Now().UTC().Format(time.DateOnly)
+	}
+	return nil
 }
 
 // fields lists every key. Add a port at the end with the next offset, so a
@@ -157,6 +174,11 @@ func fields(e *Env) []field {
 		{key: "LFM_API_TOKEN", text: &e.APIToken, fresh: true},
 		{key: "LFM_RELAY_TOKEN", text: &e.RelayToken, fresh: true},
 		{key: "LFM_REGISTRY_PORT", port: &e.RegistryPort, offset: 9},
+		{key: "LFM_POOL_PORT", port: &e.PoolPort, offset: 10},
+		{key: "LFM_POOL_API_TOKEN", text: &e.PoolAPIToken, fresh: true},
+		{key: "LFM_READER_TOKEN", text: &e.ReaderToken, fresh: true},
+		{key: "LFM_SESSION_SECRET", text: &e.SessionSecret, fresh: true},
+		{key: "LFM_COUNTS_FROM", text: &e.CountsFrom, today: true},
 	}
 }
 
@@ -196,8 +218,8 @@ func parse(file string, data []byte) (env Env, gained bool, err error) {
 	for _, f := range fields(&env) {
 		value, ok := values[f.key]
 		switch {
-		case !ok && f.fresh:
-			if *f.text, err = randomHex(); err != nil {
+		case !ok && (f.fresh || f.today):
+			if err := f.generate(); err != nil {
 				return Env{}, false, err
 			}
 			gained = true

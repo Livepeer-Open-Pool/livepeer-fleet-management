@@ -23,7 +23,9 @@ agents, can run at once.
 | `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
 | `jaeger` | Traces: OTLP over HTTP in, query API out | the traces port; OTLP on its own |
 
-The pool and its redemption reader join the stack with `lfm-clp`.
+| `pool` | The pool service (`pool/cmd/pool`), region `local`: its ledger reads fleet control's usage log, from the day this worktree's stack was set up, and its API serves the operator and the sites. It mails nothing, so the admin site's sign-in code goes nowhere; `openpool` works with the pool's API token | the pool port |
+| `reader` | The redemption reader (`pool/cmd/pool-redemption-reader`), delivering what the node settled to the pool. The node is off-chain and settles nothing, so it delivers nothing | — |
+| `payments-db` | Runs once: the pinned node creates its payments database, with its own migrations, in the `payments` volume the reader reads | — |
 
 Four networks stand for where each part runs. `default` is the node's
 private network, which the relay shares; `wan` is the internet between the
@@ -68,20 +70,26 @@ So does the fleet console, at <http://127.0.0.1:5173>; sign in with
 FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT pnpm -C web/apps/fleet-console dev
 ```
 
-The pool does not run in the stack yet (`lfm-clp`). The admin site runs
-against pools you start, each with `http://127.0.0.1:5173` in its
-`sites.origins`; `POOL_REGIONS` lists them for its `/config.json`:
+`openpool` drives the stack's pool as the operator would:
 
 ```bash
-POOL_REGIONS='[{"id":"us-east","name":"US East","api":"http://127.0.0.1:8090"}]' pnpm -C web/apps/admin dev
+. dev/lib.sh   # LFM_POOL_PORT and LFM_POOL_API_TOKEN
+OPENPOOL_API_URL=http://127.0.0.1:$LFM_POOL_PORT OPENPOOL_TOKEN=$LFM_POOL_API_TOKEN go run ./pool/cmd/openpool windows
 ```
 
-The member site runs the same way, with `pnpm -C web/apps/member dev`; each
-pool must also list its host, `127.0.0.1:5173`, in `sign_in.domains`.
+The sites run against it as region `local`. The stack's pool lets the admin
+site call it from `127.0.0.1:5173`, the member site from `127.0.0.1:5174`
+(where wallets may sign in) and the public site from `127.0.0.1:4173`:
 
-The public site builds to files and serves them:
-`SITE_CONFIG='{"regions":[…],"member_site":"http://127.0.0.1:5174","origin":"http://127.0.0.1:4173"}' pnpm -C web/apps/marketing dev`,
-on <http://127.0.0.1:4173>, with each pool listing that origin in `sites.origins`.
+```bash
+regions='[{"id":"local","name":"Local","api":"http://127.0.0.1:'$LFM_POOL_PORT'"}]'
+POOL_REGIONS=$regions pnpm -C web/apps/admin dev
+POOL_REGIONS=$regions pnpm -C web/apps/member dev --port 5174
+SITE_CONFIG='{"regions":'$regions',"member_site":"http://127.0.0.1:5174","origin":"http://127.0.0.1:4173"}' pnpm -C web/apps/marketing dev
+```
+
+The stack's pool mails nothing, so the admin site cannot sign the operator
+in; use `openpool`, or a pool of your own with a `mail` section.
 
 Their browser tests start two such regions of their own:
 `pnpm -C web/apps/admin e2e`, `pnpm -C web/apps/member e2e` and
@@ -91,9 +99,10 @@ Their browser tests start two such regions of their own:
 ## How it is kept apart
 
 `tools/cmd/devenv` writes `dev/.state/env` the first time: the project name
-(`lfm-` and 8 hex digits from the worktree's path), a block of 10 free ports
-between 20000 and 24000, a fresh bootstrap secret, and fleet control's API
-token and relay token. Later runs reuse the file, because the stack itself
+(`lfm-` and 8 hex digits from the worktree's path), a block of 20 ports
+between 20000 and 24000 with the first 11 free, a fresh bootstrap secret,
+fleet control's API token and relay token, the pool's API token, reader token
+and session secret, and the day the pool counts from: the day it is written. Later runs reuse the file, because the stack itself
 holds those ports; delete it to choose again. A file written before a service
 existed gains that service's port from its own block, and any token it
 lacked. Beside the file it writes a self-signed certificate for `relay`, which
