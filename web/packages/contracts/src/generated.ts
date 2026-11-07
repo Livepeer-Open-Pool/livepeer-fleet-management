@@ -377,3 +377,32 @@ export const UsageReport = z.object({
   records: z.array(UsageRecord),
 });
 export type UsageReport = z.infer<typeof UsageReport>;
+
+/** What one server or deployment served in one hour or day. */
+export const UsageSummaryRow = z.object({
+  /** The server's or deployment's id. */
+  key: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** The start of the hour or the day, UTC. A record counts in the period its end falls in. */
+  starts_at: z.iso.datetime({ offset: true }),
+  /** What it served was worth, exact. */
+  value_usd: z.string().regex(new RegExp("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")),
+  sessions: z.int().min(0),
+  /** The sessions' time together. */
+  session_ms: z.int().min(0),
+  /** Single-shot requests. */
+  requests: z.int().min(0),
+});
+export type UsageSummaryRow = z.infer<typeof UsageSummaryRow>;
+
+/** The usage log summed by server or deployment, by hour or day, over a range of time. */
+export const UsageSummary = z.object({
+  group: z.enum(["server", "deployment"]),
+  period: z.enum(["hour", "day"]),
+  /** Records ending at or after this count. */
+  from: z.iso.datetime({ offset: true }),
+  /** Records ending before this count. */
+  to: z.iso.datetime({ offset: true }),
+  /** By period, then key; a period with no usage has no row. */
+  rows: z.array(UsageSummaryRow),
+});
+export type UsageSummary = z.infer<typeof UsageSummary>;

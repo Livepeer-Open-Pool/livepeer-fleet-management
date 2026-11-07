@@ -760,6 +760,62 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/usage/summary:
+    get:
+      operationId: summarizeUsage
+      summary: The usage log summed by server or deployment, by hour or day
+      description: >
+        A record counts in the hour or day its end falls in, UTC, as payout
+        windows count it. Values are exact. An hourly summary reaches at most
+        31 days, a daily one 366.
+      security:
+        - bearer: []
+      parameters:
+        - name: group
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [server, deployment]
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [hour, day]
+        - name: from
+          in: query
+          required: true
+          description: Records ending at or after this time count.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          required: true
+          description: Records ending before this time count.
+          schema:
+            type: string
+            format: date-time
+      responses:
+        "200":
+          description: The summary.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/usage-summary.schema.json"
+        "400":
+          description: A parameter is missing or out of range; the error says which.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:
