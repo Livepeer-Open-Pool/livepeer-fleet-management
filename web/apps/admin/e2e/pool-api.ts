@@ -89,3 +89,10 @@ export const deployment = (id: string, gpus = '1') => ({
   price_unit: 'request',
   events_path: '',
 });
+
+/** A member asks a region for another server; answers the request's id. */
+export async function requestServer(region: string, wallet: Wallet, server: DeclaredServer): Promise<string> {
+  const token = await signIn(region, wallet);
+  const request = await api<{ id: string }>(poolURL(region), 'POST', '/v1/me/servers', token, server);
+  return request.id;
+}

@@ -3,7 +3,7 @@
 // another server, and the operator then works with him; Alice's week, which
 // the harness seeded, is then paid. They run in order.
 import { card, codeAfter, dave, expect, mailbox, regionSection, signInAsOperator, test } from './admin.ts';
-import { apply, toFleet } from './pool-api.ts';
+import { apply, requestServer, toFleet } from './pool-api.ts';
 import { OPERATOR_EMAIL, lastMonday } from './stack.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -79,4 +79,29 @@ test('approves an application with what its server runs, and rejects one with a 
   await page.getByLabel('Show').selectOption('rejected');
   await expect(card(page, 'EU West', 'Dave')).toContainText('We have enough 3090s in this region for now.');
   await expect(card(page, 'EU West', 'Dave').getByRole('button')).toHaveCount(0);
+});
+
+test('approves a member’s request for another server from the link mailed, and declines one', async ({ page }) => {
+  const loft = await requestServer('us-east', dave, { label: 'loft-4090', gpus: [{ model: 'NVIDIA RTX 4090', count: 2 }] });
+  await requestServer('us-east', dave, { label: 'attic-3060', gpus: [{ model: 'NVIDIA RTX 3060', count: 1 }] });
+  const link = (await mailbox()).map((m) => /Review it: (\S+)/.exec(m.text)?.[1]).find((l) => l?.includes(`/server-requests/${loft}?`));
+  expect(link).toBe(`http://127.0.0.1:18481/server-requests/${loft}?region=us-east`);
+
+  await signInAsOperator(page, new URL(link!).pathname + new URL(link!).search);
+  await expect(page).toHaveTitle('Server request · Open Pool admin');
+  const request = card(page, 'US East', 'loft-4090');
+  await expect(request).toContainText('Dave asks to add it.');
+  await expect(request).toContainText('loft-4090: 2 × NVIDIA RTX 4090');
+  await request.getByRole('checkbox', { name: /image/ }).check();
+  await request.getByRole('button', { name: 'Approve loft-4090' }).click();
+  await expect(page.getByRole('status')).toContainText('Approved loft-4090 for Dave in US East.');
+  await expect(card(page, 'US East', 'loft-4090')).toContainText('approved');
+
+  await page.getByRole('link', { name: 'Server requests', exact: true }).click();
+  await card(page, 'US East', 'attic-3060').getByRole('button', { name: 'Decline' }).click();
+  await page.getByRole('dialog').getByLabel('Reason').fill('Only one more server each this month.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Decline request' }).click();
+  await expect(page.getByRole('status')).toContainText('Declined attic-3060 for Dave in US East.');
+  await expect(card(page, 'US East', 'attic-3060')).toHaveCount(0);
+  await expect(regionSection(page, 'EU West')).toContainText('No requests for servers wait for you.');
 });
