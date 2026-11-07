@@ -31,7 +31,7 @@ type command struct {
 
 // commands are the CLI's commands, in the order the usage lists them; each
 // file adds its own.
-var commands = slices.Concat(ledgerCommands)
+var commands = slices.Concat(ledgerCommands, peopleCommands, payoutCommands, operatorCommands)
 
 func usage() string {
 	var b strings.Builder
