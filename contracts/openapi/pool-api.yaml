@@ -5,7 +5,13 @@ info:
   description: >
     How the pool's own parts, its sites and the operator talk to the pool service. Every body is JSON
     described by a schema in contracts/schemas. Endpoints arrive with the
-    features that need them; see docs/PLANS.md.
+    features that need them; see docs/PLANS.md. Under /fleet/ the pool also
+    forwards the operator's calls to fleet control's Control API
+    (control-api.yaml), for its servers, deployments, usage and signing key
+    only: /fleet/v1/servers is fleet control's /v1/servers, called with the
+    pool's own operator token, for an operator session or the pool's API
+    token. The sites the config's sites section lists may call the API from
+    a browser.
 paths:
   /healthz:
     get:

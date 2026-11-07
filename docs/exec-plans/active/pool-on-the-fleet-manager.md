@@ -259,6 +259,16 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   member as on every member endpoint. A week shows when the member served
   something there, or the pool owes or paid them; the open week shows its
   usage so far and no payment yet.
+- **2026-11-07. The fleet console's pages are a package, and the pool
+  forwards their calls** (`lfm-xnk.10`). `@lfm/fleet-pages` holds the
+  servers, deployments and usage pages; the console and the admin site
+  each hand them a session. The admin site's session points at the pool's
+  `/fleet`, which forwards fleet control's servers, deployments, usage and
+  signing key, and nothing else, with the pool's operator token. A change
+  made that way is written to the audit log once fleet control has made
+  it, since no pool transaction holds it. The pool's API had no CORS until
+  now; a `sites` config section lists the origins that may call it from a
+  browser.
 
 ## Surprises
 

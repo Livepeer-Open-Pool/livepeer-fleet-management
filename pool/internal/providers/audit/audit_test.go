@@ -123,3 +123,20 @@ func TestTheLogIsReadNewestFirstAPageAtATime(t *testing.T) {
 		t.Fatalf("last: %v, %d", seqs(last), next)
 	}
 }
+
+func TestAnActionElsewhereIsRecordedOnItsOwn(t *testing.T) {
+	ctx := context.Background()
+	l := open(t, filepath.Join(t.TempDir(), "pool.sqlite"))
+	e := audit.Entry{At: noon, Actor: "ops@open-pool.com", Action: "fleet.call", Subject: "POST /v1/servers/gpu-1/retire"}
+	if err := l.Record(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Record(ctx, audit.Entry{At: noon, Action: "fleet.call"}); err == nil {
+		t.Fatal("recorded an entry with no actor")
+	}
+	entries, _, err := l.Page(ctx, 0, 10)
+	e.Seq = 1
+	if err != nil || !reflect.DeepEqual(entries, []audit.Entry{e}) {
+		t.Fatalf("%+v, %v", entries, err)
+	}
+}
