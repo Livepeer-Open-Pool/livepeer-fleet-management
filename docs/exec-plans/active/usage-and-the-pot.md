@@ -18,7 +18,7 @@ Approving and sending a batch is roadmap step 7.
 - [A pool member, start to finish](../../product-specs/member-journey.md):
   payday's worked example, 0.5 ETH × 85% × 20% = 0.085 ETH, and "paid it
   exactly once, even across a restart of the pool mid-send".
-- [Fleet console and CLI](fleet-console.md): fleet control's usage log, read
+- [Fleet console and CLI](../completed/fleet-console.md): fleet control's usage log, read
   by number with `GET /v1/usage`, each record naming its server's owner.
 - The node's payments database, at the pinned commit:
   - `winning_tickets` holds a ticket's `sig` (unique), `face_value` as

@@ -1,6 +1,6 @@
 # Fleet console and CLI
 
-Epic: `lfm-qrh`. Roadmap step 5.
+Epic: `lfm-qrh`. Roadmap step 5. Closed 2026-11-07.
 
 ## Purpose
 
@@ -122,4 +122,34 @@ journey's order; the CLI wraps the same calls.
 
 ## Outcome
 
-Written when `lfm-qrh` closes.
+Closed 2026-11-07, with roadmap step 5 done. Nine pull requests (#32 to #40)
+let an operator without a pool run a fleet from a browser or a terminal,
+through the Control API alone:
+
+- **Usage.** Relays meter what their servers serve, at the price agreed when
+  each session was reserved, and deliver it at least once from an outbox in
+  their state directory. Fleet control keeps one copy per record id in a
+  numbered log without gaps, which the pool will read by number, and sums it
+  by server or deployment, by hour or day, exactly. A contract test follows a
+  session through the node into the log, worth its time at its price.
+- **The fleet CLI** covers deployments and their tests, servers, holds,
+  retirement, credentials, the signing key and usage.
+- **The fleet console** is a shell that signs the operator in with an API
+  token and routes between three pages, each an element of its own: servers,
+  with their instances, holds, credentials and retirement; deployments, with
+  their prices, containers and tests; and usage, with totals and a CSV
+  export. Model tests cover each page's reducers; browser tests in `make
+  check` drive the built console against a real fleet control on another
+  origin, and fail when CORS or its Content-Security-Policy blocks it.
+
+Open threads, each a bead or noted here:
+
+- Operators sign in with the API token; accounts wait until more than one
+  person runs a fleet.
+- The console shows each instance's rotation and the reason for it, but not
+  its test results, which the API and the CLI give (`fleet server tests`),
+  nor a rollout's progress.
+- A command argument or environment value over several lines is edited with
+  the CLI; the console keeps it as it was.
+- The CSV export holds the summary's rows, not the records behind them; the
+  usage log itself is `GET /v1/usage`.
