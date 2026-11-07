@@ -61,7 +61,7 @@ func TestADeploymentIsStoredAndReplaced(t *testing.T) {
 func TestAServerIsAddedWithItsAssignmentsAndKnownByItsCredential(t *testing.T) {
 	s, _ := open(t)
 	_ = s.PutDeployment(ctx, chat("0.002"))
-	if err := s.AddServer(ctx, "gpu-1", []string{"chat"}, "hash-1", added); err != nil {
+	if err := s.AddServer(ctx, "gpu-1", "operator", []string{"chat"}, "hash-1", added); err != nil {
 		t.Fatal(err)
 	}
 	got, err := s.Server(ctx, "gpu-1")
@@ -71,10 +71,10 @@ func TestAServerIsAddedWithItsAssignmentsAndKnownByItsCredential(t *testing.T) {
 	if id, err := s.ServerByCredential(ctx, "hash-1"); err != nil || id != "gpu-1" {
 		t.Fatalf("got %q, %v", id, err)
 	}
-	if err := s.AddServer(ctx, "gpu-1", nil, "hash-2", added); !errors.Is(err, store.ErrExists) {
+	if err := s.AddServer(ctx, "gpu-1", "operator", nil, "hash-2", added); !errors.Is(err, store.ErrExists) {
 		t.Fatalf("a second gpu-1: want ErrExists, got %v", err)
 	}
-	if err := s.AddServer(ctx, "gpu-2", []string{"nope"}, "hash-3", added); !errors.Is(err, store.ErrUnknownDeployment) {
+	if err := s.AddServer(ctx, "gpu-2", "operator", []string{"nope"}, "hash-3", added); !errors.Is(err, store.ErrUnknownDeployment) {
 		t.Fatalf("an unknown deployment: want ErrUnknownDeployment, got %v", err)
 	}
 	if _, err := s.Server(ctx, "gpu-2"); !errors.Is(err, store.ErrNotFound) {
@@ -84,7 +84,7 @@ func TestAServerIsAddedWithItsAssignmentsAndKnownByItsCredential(t *testing.T) {
 
 func TestAReplacedCredentialStopsWorking(t *testing.T) {
 	s, _ := open(t)
-	_ = s.AddServer(ctx, "gpu-1", []string{}, "old", added)
+	_ = s.AddServer(ctx, "gpu-1", "operator", []string{}, "old", added)
 	if err := s.ReplaceCredential(ctx, "gpu-1", "new"); err != nil {
 		t.Fatal(err)
 	}
@@ -102,7 +102,7 @@ func TestAssignmentsAreReplacedAndHoldTheirDeployments(t *testing.T) {
 	live := chat("1")
 	live.ID = "live"
 	_ = s.PutDeployment(ctx, live)
-	_ = s.AddServer(ctx, "gpu-1", []string{"chat"}, "h", added)
+	_ = s.AddServer(ctx, "gpu-1", "operator", []string{"chat"}, "h", added)
 	if err := s.AssignDeployments(ctx, "gpu-1", []string{"live", "chat"}); err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestEveryChangeRaisesTheRevision(t *testing.T) {
 	last, _ := s.Revision(ctx)
 	changes := []func() error{
 		func() error { return s.PutDeployment(ctx, chat("0.002")) },
-		func() error { return s.AddServer(ctx, "gpu-1", []string{"chat"}, "h", added) },
+		func() error { return s.AddServer(ctx, "gpu-1", "operator", []string{"chat"}, "h", added) },
 		func() error { return s.AssignDeployments(ctx, "gpu-1", []string{}) },
 		func() error { return s.ReplaceCredential(ctx, "gpu-1", "h2") },
 		func() error { return s.RemoveServer(ctx, "gpu-1") },
@@ -146,7 +146,7 @@ func TestEveryChangeRaisesTheRevision(t *testing.T) {
 		}
 		last = now
 	}
-	if err := s.AddServer(ctx, "gpu-9", []string{"nope"}, "h9", added); err == nil {
+	if err := s.AddServer(ctx, "gpu-9", "operator", []string{"nope"}, "h9", added); err == nil {
 		t.Fatal("expected a refusal")
 	}
 	if now, _ := s.Revision(ctx); now != last {
@@ -172,8 +172,8 @@ func TestTheDatabaseOpensAgainWithWhatItHeld(t *testing.T) {
 func TestARelaysViewIsOneConsistentRead(t *testing.T) {
 	s, _ := open(t)
 	_ = s.PutDeployment(ctx, chat("0.002"))
-	_ = s.AddServer(ctx, "gpu-2", []string{"chat"}, "hash-2", added)
-	_ = s.AddServer(ctx, "gpu-1", []string{}, "hash-1", added)
+	_ = s.AddServer(ctx, "gpu-2", "operator", []string{"chat"}, "hash-2", added)
+	_ = s.AddServer(ctx, "gpu-1", "operator", []string{}, "hash-1", added)
 	view, err := s.RelayView(ctx)
 	if err != nil {
 		t.Fatal(err)

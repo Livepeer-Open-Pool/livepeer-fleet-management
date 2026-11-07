@@ -2,9 +2,10 @@
   "title": "RelayServer",
   "description": "A server as a relay knows it: by its credential's SHA-256, and what it serves.",
   "type": "object",
-  "required": ["id", "credential_sha256", "deployments", "in_rotation", "desired_state"],
+  "required": ["id", "owner_id", "credential_sha256", "deployments", "in_rotation", "desired_state"],
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "owner_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$", "description": "Who owns the server: operator, unless the pool gives a member's reference. Usage records carry it." },
     "credential_sha256": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "What the server's agent presents, hashed; the relay never sees the credential stored." },
     "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "Every deployment assigned to it, which the relay tests." },
     "in_rotation": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "Those of its deployments it takes new sessions for; the relay counts capacity and places sessions only there." },

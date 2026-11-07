@@ -1,0 +1,9 @@
+{
+  "title": "UsageReport",
+  "description": "Usage records a relay delivers to fleet control's usage log. Delivery is at least once: a record already in the log is not added again.",
+  "type": "object",
+  "required": ["records"],
+  "properties": {
+    "records": { "type": "array", "items": { "$ref": "usage-record.schema.json" } }
+  }
+}

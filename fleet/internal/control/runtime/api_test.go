@@ -146,7 +146,7 @@ func TestAServersCredentialIsShownOnceWhenItIsAdded(t *testing.T) {
 	a := controlAPI(t)
 	a.call("PUT", "/v1/deployments/chat", deployment("chat", "0.002"), nil)
 	var added contracts.ServerCredential
-	if status, body := a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":["chat"]}`, &added); status != 201 {
+	if status, body := a.call("POST", "/v1/servers", `{"id":"gpu-1","owner_id":"operator","deployments":["chat"]}`, &added); status != 201 {
 		t.Fatalf("add: %d %s", status, body)
 	}
 	if len(added.Server.Instances) != 1 || added.Server.Instances[0].Rotation != "probation" || len(added.Server.Deployments) != 1 {
@@ -161,10 +161,10 @@ func TestAServersCredentialIsShownOnceWhenItIsAdded(t *testing.T) {
 	if fresh.Credential == added.Credential {
 		t.Fatal("a new credential was not issued")
 	}
-	if status, _ := a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":[]}`, nil); status != 409 {
+	if status, _ := a.call("POST", "/v1/servers", `{"id":"gpu-1","owner_id":"operator","deployments":[]}`, nil); status != 409 {
 		t.Errorf("a second gpu-1: want 409, got %d", status)
 	}
-	if status, why := a.call("POST", "/v1/servers", `{"id":"gpu-2","deployments":["nope"]}`, nil); status != 400 || !strings.Contains(why, "nope") {
+	if status, why := a.call("POST", "/v1/servers", `{"id":"gpu-2","owner_id":"operator","deployments":["nope"]}`, nil); status != 400 || !strings.Contains(why, "nope") {
 		t.Errorf("an unknown deployment: %d %q", status, why)
 	}
 }
@@ -172,7 +172,7 @@ func TestAServersCredentialIsShownOnceWhenItIsAdded(t *testing.T) {
 func TestAServersAssignmentsChangeAndItCanBeRemoved(t *testing.T) {
 	a := controlAPI(t)
 	a.call("PUT", "/v1/deployments/chat", deployment("chat", "0.002"), nil)
-	a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":[]}`, nil)
+	a.call("POST", "/v1/servers", `{"id":"gpu-1","owner_id":"operator","deployments":[]}`, nil)
 	var server contracts.Server
 	if status, body := a.call("PUT", "/v1/servers/gpu-1/deployments", `{"deployments":["chat"]}`, &server); status != 200 || len(server.Deployments) != 1 {
 		t.Fatalf("assign: %d %s", status, body)
@@ -210,7 +210,7 @@ func TestARelayGetsEveryDeploymentAndServerWithItsCredentialsHash(t *testing.T) 
 	a := controlAPI(t)
 	a.call("PUT", "/v1/deployments/chat", deployment("chat", "0.002"), nil)
 	var added contracts.ServerCredential
-	a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":["chat"]}`, &added)
+	a.call("POST", "/v1/servers", `{"id":"gpu-1","owner_id":"operator","deployments":["chat"]}`, &added)
 	var cfg contracts.RelayConfig
 	if status, body := a.callAs(relayToken, "GET", "/v1/relay/config", "", &cfg); status != 200 {
 		t.Fatalf("%d %s", status, body)
@@ -225,7 +225,7 @@ func TestARelayGetsEveryDeploymentAndServerWithItsCredentialsHash(t *testing.T) 
 
 func TestARelayWaitingAfterItsRevisionHearsOfTheNextChange(t *testing.T) {
 	a := controlAPI(t)
-	a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":[]}`, nil)
+	a.call("POST", "/v1/servers", `{"id":"gpu-1","owner_id":"operator","deployments":[]}`, nil)
 	var now contracts.RelayConfig
 	a.callAs(relayToken, "GET", "/v1/relay/config", "", &now)
 	got := make(chan contracts.RelayConfig, 1)

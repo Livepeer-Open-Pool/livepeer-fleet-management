@@ -14,7 +14,7 @@ func TestAStatusNoRelayConfirmsLatelyIsForgotten(t *testing.T) {
 	c, s := control(t)
 	ctx := context.Background()
 	_ = s.PutDeployment(ctx, types.Deployment{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 1, PriceUSD: "1", PriceUnit: types.PerRequest})
-	_, _, _ = c.AddServer(ctx, "gpu-1", []string{"chat"})
+	_, _, _ = c.AddServer(ctx, "gpu-1", "operator", []string{"chat"})
 	start := c.Now()
 	_, _ = c.RecordStatus(ctx, "relay-1", 1, []types.ServerStatus{{ServerID: "gpu-1", Sessions: 2}})
 	c.Now = func() time.Time { return start.Add(service.StatusFresh) }
@@ -31,8 +31,8 @@ func TestARetiringServerNoRelayReportsIsRemovedOnceItCannotBeConnected(t *testin
 	c, s := control(t)
 	ctx := context.Background()
 	_ = s.PutDeployment(ctx, types.Deployment{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 1, PriceUSD: "1", PriceUnit: types.PerRequest})
-	_, _, _ = c.AddServer(ctx, "gpu-1", []string{"chat"})
-	_, _, _ = c.AddServer(ctx, "gpu-2", []string{"chat"})
+	_, _, _ = c.AddServer(ctx, "gpu-1", "operator", []string{"chat"})
+	_, _, _ = c.AddServer(ctx, "gpu-2", "operator", []string{"chat"})
 	start := c.Now()
 	if _, err := c.Retire(ctx, "gpu-1"); err != nil {
 		t.Fatal(err)
@@ -55,7 +55,7 @@ func TestRetiringTwiceKeepsTheFirstRetirement(t *testing.T) {
 	c, s := control(t)
 	ctx := context.Background()
 	_ = s.PutDeployment(ctx, types.Deployment{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 1, PriceUSD: "1", PriceUnit: types.PerRequest})
-	_, _, _ = c.AddServer(ctx, "gpu-1", []string{"chat"})
+	_, _, _ = c.AddServer(ctx, "gpu-1", "operator", []string{"chat"})
 	first, _ := c.Retire(ctx, "gpu-1")
 	c.Now = func() time.Time { return first.RetiringAt.Add(time.Minute) }
 	again, err := c.Retire(ctx, "gpu-1")

@@ -1,1 +1,1 @@
-{"id":"gpu-1","deployments":["chat-qwen"],"instances":[{"deployment_id":"chat-qwen","rotation":"in","hold":false,"reason":"passed its test","failures":0,"passes":4,"moving":false}],"retiring":false,"relay_id":"relay-1","sessions":2,"created_at":"2026-11-06T20:00:00Z"}
+{"id":"gpu-1","owner_id":"operator","deployments":["chat-qwen"],"instances":[{"deployment_id":"chat-qwen","rotation":"in","hold":false,"reason":"passed its test","failures":0,"passes":4,"moving":false}],"retiring":false,"relay_id":"relay-1","sessions":2,"created_at":"2026-11-06T20:00:00Z"}

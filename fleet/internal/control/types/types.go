@@ -76,6 +76,7 @@ func ParseSpec(key string) (Spec, error) {
 // only by its SHA-256.
 type Server struct {
 	ID          string
+	OwnerID     string     // operator, or the pool's reference for a member
 	Deployments []string   // in id order
 	Instances   []Instance // its assignments, in deployment id order
 	CreatedAt   time.Time
@@ -142,6 +143,7 @@ type TestResult struct {
 // RelayServer is a server as a relay knows it.
 type RelayServer struct {
 	ID               string
+	OwnerID          string
 	CredentialSHA256 string
 	Deployments      []string
 	InRotation       []string          // those of Deployments it takes new sessions for
@@ -153,6 +155,35 @@ type RelayServer struct {
 type DeploymentTest struct {
 	DeploymentID string
 	Test         apptest.Test
+}
+
+// Operator owns every server the pool did not give an owner.
+const Operator = "operator"
+
+// UsageRecord is what one session, or one instance's single-shot requests in
+// one minute, was worth, as a relay recorded it. Fleet control keeps it as it
+// came, and readers get it back the same.
+type UsageRecord struct {
+	RecordID     string `json:"record_id"`
+	Kind         string `json:"kind"`
+	RelayID      string `json:"relay_id"`
+	ServerID     string `json:"server_id"`
+	DeploymentID string `json:"deployment_id"`
+	OwnerID      string `json:"owner_id"`
+	SessionID    string `json:"session_id"`
+	StartedAt    string `json:"started_at"`
+	EndedAt      string `json:"ended_at"`
+	DurationMs   int64  `json:"duration_ms"`
+	Requests     int64  `json:"requests"`
+	PriceUSD     string `json:"price_usd"`
+	PriceUnit    string `json:"price_unit"`
+	ValueUSD     string `json:"value_usd"`
+}
+
+// UsageEntry is a usage record and its number in the log.
+type UsageEntry struct {
+	Seq    int64
+	Record UsageRecord
 }
 
 // RelayView is what relays serve, as of one revision.

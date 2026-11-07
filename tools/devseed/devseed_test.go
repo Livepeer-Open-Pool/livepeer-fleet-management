@@ -92,7 +92,7 @@ func TestSeedingCreatesTheStackAndHandsEachAgentItsCredential(t *testing.T) {
 		"PUT /v1/deployments/broken", "PUT /v1/deployments/echo/test", "PUT /v1/deployments/live/test",
 		"PUT /v1/deployments/live-far/test", "PUT /v1/deployments/broken/test",
 		"PUT /v1/deployments/applied", "PUT /v1/deployments/applied/test",
-		`added {"deployments":["applied"],"id":"gpu-3"}`,
+		`added {"deployments":["applied"],"id":"gpu-3","owner_id":"operator"}`,
 		"GET /v1/servers/gpu-1", "POST /v1/servers"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("the first seeding did not %s: %s", want, first)
@@ -135,7 +135,7 @@ func TestWithoutTheFakeAppsImageGPU3RunsNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := strings.Join(ctl.took(), "|")
-	if strings.Contains(calls, "/v1/deployments/applied") || !strings.Contains(calls, `added {"deployments":[],"id":"gpu-3"}`) {
+	if strings.Contains(calls, "/v1/deployments/applied") || !strings.Contains(calls, `added {"deployments":[],"id":"gpu-3","owner_id":"operator"}`) {
 		t.Fatalf("no image, nothing to run: %s", calls)
 	}
 }

@@ -52,7 +52,7 @@ func TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish(t *testing.T) 
 	_, c.Key, _ = ed25519.GenerateKey(rand.Reader)
 	ctx := context.Background()
 	_ = c.PutDeployment(ctx, echoDeployment("v1"))
-	_, _, _ = c.AddServer(ctx, "gpu-1", []string{"echo"})
+	_, _, _ = c.AddServer(ctx, "gpu-1", "operator", []string{"echo"})
 	_, _ = c.HoldInstance(ctx, "gpu-1", "echo", types.InRotation, "")
 	_, _ = c.ReleaseInstance(ctx, "gpu-1", "echo")
 	report := func(sessions int) {

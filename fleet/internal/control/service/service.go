@@ -9,6 +9,8 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
+	"fmt"
 	"sync"
 	"time"
 
@@ -16,6 +18,10 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
+
+// ErrInvalidDeployment is the error every deployment that does not hold
+// wraps.
+var ErrInvalidDeployment = errors.New("the deployment does not hold")
 
 // Control is fleet control's service. It is safe for concurrent use.
 type Control struct {
@@ -87,12 +93,12 @@ func newCredential() (credential, sha string, err error) {
 
 // AddServer adds a server, out of rotation, and issues its credential, which
 // is returned this once.
-func (c *Control) AddServer(ctx context.Context, id string, deployments []string) (types.Server, string, error) {
+func (c *Control) AddServer(ctx context.Context, id, owner string, deployments []string) (types.Server, string, error) {
 	credential, sha, err := newCredential()
 	if err != nil {
 		return types.Server{}, "", err
 	}
-	if err := c.notify(c.store.AddServer(ctx, id, deployments, sha, c.Now())); err != nil {
+	if err := c.notify(c.store.AddServer(ctx, id, owner, deployments, sha, c.Now())); err != nil {
 		return types.Server{}, "", err
 	}
 	server, err := c.Server(ctx, id)
@@ -126,7 +132,16 @@ func (c *Control) PutTest(ctx context.Context, deploymentID string, t apptest.Te
 
 // The rest passes to the store, so the runtime depends on the service alone.
 
+// PutDeployment creates a deployment or replaces it. Its mode and price unit
+// pair as usage values them: a single-shot deployment is priced per request,
+// a persistent one per hour.
 func (c *Control) PutDeployment(ctx context.Context, d types.Deployment) error {
+	switch {
+	case d.Mode == types.SingleShot && d.PriceUnit != types.PerRequest:
+		return fmt.Errorf("%w: a single-shot deployment is priced per request", ErrInvalidDeployment)
+	case d.Mode == types.Persistent && d.PriceUnit != types.PerHour:
+		return fmt.Errorf("%w: a persistent deployment is priced per hour", ErrInvalidDeployment)
+	}
 	return c.notify(c.store.PutDeployment(ctx, d))
 }
 func (c *Control) Deployment(ctx context.Context, id string) (types.Deployment, error) {
