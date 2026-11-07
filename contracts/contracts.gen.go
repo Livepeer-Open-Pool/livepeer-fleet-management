@@ -427,6 +427,34 @@ func (v *AuditPage) Validate() error {
 	)
 }
 
+// Ban is the operator bans a member, saying why; the member reads the reason.
+type Ban struct {
+	Reason string `json:"reason"`
+}
+
+var banKeys = []string{"reason"}
+
+var banReasonPattern = regexp.MustCompile("^[\\s\\S]{1,500}$")
+
+// UnmarshalJSON decodes a Ban strictly: every field must be present and valid.
+func (v *Ban) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Ban", banKeys); err != nil {
+		return err
+	}
+	type plain Ban
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Ban) Validate() error {
+	return firstError(
+		checkPattern("Ban.reason", v.Reason, banReasonPattern),
+	)
+}
+
 // BatchLine is one owner's part of a batch: its usage and its payment.
 type BatchLine struct {
 	OwnerID string `json:"owner_id"`
@@ -1171,23 +1199,35 @@ type Member struct {
 
 	DisplayName string `json:"display_name"`
 
-	// Active, or banned by the operator.
+	// Active, or banned by the operator: a banned member's servers are held out
+	// of rotation, their credentials replaced, and their session reaches only
+	// their membership.
 	Status string `json:"status"`
+
+	// Why the operator banned them, for the member to read; empty otherwise.
+	Reason string `json:"reason"`
+
+	// Whether fleet control has applied the member's standing: for a ban, every
+	// instance held out and every credential replaced; for an unban, the ban's
+	// holds released. The pool keeps trying until it has.
+	StandingApplied bool `json:"standing_applied"`
 
 	// When their application was approved.
 	CreatedAt string `json:"created_at"`
 
-	// Their servers, in the order they declared them.
+	// Their servers, in the order they were added.
 	Servers []MemberServer `json:"servers"`
 }
 
-var memberKeys = []string{"id", "address", "display_name", "status", "created_at", "servers"}
+var memberKeys = []string{"id", "address", "display_name", "status", "reason", "standing_applied", "created_at", "servers"}
 
 var memberIDPattern = regexp.MustCompile("^[0-9a-f]{12}$")
 
 var memberAddressPattern = regexp.MustCompile("^0x[0-9a-fA-F]{40}$")
 
 var memberDisplayNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+var memberReasonPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
 
 // UnmarshalJSON decodes a Member strictly: every field must be present and valid.
 func (v *Member) UnmarshalJSON(data []byte) error {
@@ -1208,6 +1248,7 @@ func (v *Member) Validate() error {
 		checkPattern("Member.address", v.Address, memberAddressPattern),
 		checkPattern("Member.display_name", v.DisplayName, memberDisplayNamePattern),
 		checkEnum("Member.status", v.Status, "active", "banned"),
+		checkPattern("Member.reason", v.Reason, memberReasonPattern),
 		checkDateTime("Member.created_at", v.CreatedAt),
 		checkList("Member.servers", v.Servers),
 	)
@@ -1247,6 +1288,32 @@ func (v *MemberCredential) Validate() error {
 	return firstError(
 		checkPattern("MemberCredential.server_id", v.ServerID, memberCredentialServerIDPattern),
 		checkPattern("MemberCredential.credential", v.Credential, memberCredentialCredentialPattern),
+	)
+}
+
+// MemberList is the pool's members in this region, newest first.
+type MemberList struct {
+	Members []Member `json:"members"`
+}
+
+var memberListKeys = []string{"members"}
+
+// UnmarshalJSON decodes a MemberList strictly: every field must be present and valid.
+func (v *MemberList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberList", memberListKeys); err != nil {
+		return err
+	}
+	type plain MemberList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberList) Validate() error {
+	return firstError(
+		checkList("MemberList.members", v.Members),
 	)
 }
 

@@ -1,0 +1,9 @@
+{
+  "title": "MemberList",
+  "description": "The pool's members in this region, newest first.",
+  "type": "object",
+  "required": ["members"],
+  "properties": {
+    "members": { "type": "array", "items": { "$ref": "member.schema.json" } }
+  }
+}

@@ -550,6 +550,7 @@ paths:
     get:
       operationId: myMembership
       summary: A signed-in wallet reads its membership, with its servers
+      description: A banned member reads it too, with the reason; it is all their session reaches.
       security:
         - bearer: []
       responses:
@@ -595,7 +596,7 @@ paths:
               schema:
                 $ref: "../schemas/error.schema.json"
         "403":
-          description: The wallet is not a member here.
+          description: The wallet is not a member here, or the member is banned.
           content:
             application/json:
               schema:
@@ -640,7 +641,7 @@ paths:
               schema:
                 $ref: "../schemas/error.schema.json"
         "403":
-          description: The wallet is not a member here.
+          description: The wallet is not a member here, or the member is banned.
           content:
             application/json:
               schema:
@@ -679,7 +680,7 @@ paths:
               schema:
                 $ref: "../schemas/error.schema.json"
         "403":
-          description: The wallet is not a member here.
+          description: The wallet is not a member here, or the member is banned.
           content:
             application/json:
               schema:
@@ -727,7 +728,7 @@ paths:
               schema:
                 $ref: "../schemas/error.schema.json"
         "403":
-          description: The wallet is not a member here.
+          description: The wallet is not a member here, or the member is banned.
           content:
             application/json:
               schema:
@@ -771,7 +772,7 @@ paths:
               schema:
                 $ref: "../schemas/error.schema.json"
         "403":
-          description: The wallet is not a member here.
+          description: The wallet is not a member here, or the member is banned.
           content:
             application/json:
               schema:
@@ -1011,6 +1012,156 @@ paths:
                 $ref: "../schemas/error.schema.json"
         "401":
           description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/members:
+    get:
+      operationId: listMembers
+      summary: The operator lists the members, newest first
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The members, each with their servers.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-list.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/members/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    get:
+      operationId: getMember
+      summary: The operator reads one member
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The member.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No member has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/members/{id}/ban:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    post:
+      operationId: banMember
+      summary: The operator bans a member, saying why
+      description: >
+        Every instance of the member's servers is held out of rotation and
+        every credential replaced in fleet control, so their servers
+        disconnect at once; their session then reaches only their
+        membership, and their servers still waiting to be registered wait.
+        If fleet control does not answer, the ban stands in the pool and is
+        applied on a later pass, every 30 seconds.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/ban.schema.json"
+      responses:
+        "200":
+          description: The member, banned.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member.schema.json"
+        "400":
+          description: The reason is blank.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No member has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The member is banned already.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/members/{id}/unban:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    post:
+      operationId: unbanMember
+      summary: The operator lifts a member's ban
+      description: >
+        The holds the ban made are released, so each instance comes back
+        into rotation once it passes its tests again; holds the operator
+        made are kept. The member takes new credentials for their servers.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The member, active.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No member has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The member is not banned.
           content:
             application/json:
               schema:
