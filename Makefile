@@ -2,7 +2,7 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser docs up down prime ready
+.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser journey docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -12,7 +12,7 @@ GO_FILES = $(shell find $(GO_DIRS) -name '*.go' -not -path '*/testdata/*')
 help: ## List the targets
 	@grep -E '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-check: fmt-check vet tidy-check lint test contract generate-check web-check web-browser docs ## Run everything CI runs
+check: fmt-check vet tidy-check lint test contract generate-check web-check web-browser journey docs ## Run everything CI runs
 
 fmt: ## Format all Go code
 	@gofmt -w $(GO_FILES)
@@ -61,6 +61,9 @@ web-browser: web-deps ## Browser tests: the built sites against the fleet contro
 	@pnpm -C web/apps/admin --silent e2e
 	@pnpm -C web/apps/member --silent e2e
 	@pnpm -C web/apps/marketing --silent e2e
+
+journey: web-deps ## The member journey through the member and admin sites, paid on a dev chain (needs Go, Chromium and Docker)
+	@pnpm -C web/journey --silent e2e
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .

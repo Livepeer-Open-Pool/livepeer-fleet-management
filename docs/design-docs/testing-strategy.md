@@ -77,6 +77,12 @@ request the browser blocks. Usage enters as a relay delivers it, through the
 relay endpoint; the path from a request through the node to the usage log is
 the contract test's.
 
+The member journey runs in `web/journey` with `make journey`: both of the
+pool's sites in one test, against two regions built from the checkout and
+anvil in Docker, from Alice's application to her payment, which the test
+reads on chain. Each site's own tests seed what they start from; the journey
+starts from nothing but deployments and terms.
+
 ## Rules
 
 - **Test lists first.** A bead's work starts from a written list of behaviors.
