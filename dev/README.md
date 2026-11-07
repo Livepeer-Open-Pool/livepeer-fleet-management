@@ -54,6 +54,13 @@ make down                    # stop and delete the data
 
 Answers are JSON, for agents to parse.
 
+The fleet CLI drives the stack's fleet control as an operator would:
+
+```bash
+. dev/lib.sh   # LFM_CONTROL_PORT and LFM_API_TOKEN
+FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT FLEET_TOKEN=$LFM_API_TOKEN go run ./fleet/cmd/fleet servers
+```
+
 ## How it is kept apart
 
 `tools/cmd/devenv` writes `dev/.state/env` the first time: the project name

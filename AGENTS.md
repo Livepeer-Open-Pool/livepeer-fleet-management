@@ -41,7 +41,7 @@ This file is a map. Read it, then open only what your task needs.
 | `docs/` | The system of record: design, specs, plans, references |
 | `skills/` | Pinned agent skills; `.claude/skills` and `.agents/skills` link here |
 | `contracts/` | The shapes Go and web share; change them as `docs/design-docs/contracts.md` says |
-| `fleet/` | Go module: the relay (a skeleton) now; fleet control, fleet agent, CLI *(planned)* |
+| `fleet/` | Go module: fleet control, the relay, the fleet agent and the `fleet` CLI |
 | `pool/` | Go module: pool service, redemption reader (layout only so far) |
 | `web/` | pnpm workspace: `@lfm/contracts` now; the four sites *(planned)* |
 | `tools/` | Custom lints, structure tests, docs checks (`ARCHITECTURE.md#enforcement`) |
