@@ -14,6 +14,7 @@ import (
 var decoders = map[string]func([]byte) (any, error){
 	"deployment":         decode[Deployment],
 	"deployment-list":    decode[DeploymentList],
+	"deployment-test":    decode[DeploymentTest],
 	"error":              decode[Error],
 	"new-server":         decode[NewServer],
 	"server":             decode[Server],
@@ -24,9 +25,13 @@ var decoders = map[string]func([]byte) (any, error){
 	"relay-config":       decode[RelayConfig],
 	"relay-deployment":   decode[RelayDeployment],
 	"relay-server":       decode[RelayServer],
+	"relay-test":         decode[RelayTest],
+	"stream-check":       decode[StreamCheck],
+	"test-header":        decode[TestHeader],
 	"usage-feed-entry":   decode[UsageFeedEntry],
 	"usage-feed-page":    decode[UsageFeedPage],
 	"usage-record":       decode[UsageRecord],
+	"value-check":        decode[ValueCheck],
 }
 
 func decode[T any](data []byte) (any, error) {

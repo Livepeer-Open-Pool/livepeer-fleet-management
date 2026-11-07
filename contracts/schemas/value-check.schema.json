@@ -1,0 +1,11 @@
+{
+  "title": "ValueCheck",
+  "description": "Something a deployment test asks of one value in a JSON answer.",
+  "type": "object",
+  "required": ["path", "is", "value"],
+  "properties": {
+    "path": { "type": "string", "pattern": "^[^\\x00-\\x1F\\x7F]+$", "description": "Leads to the value: names joined by dots, positions in brackets, as in data[0].embedding." },
+    "is": { "type": "string", "enum": ["present", "not_empty", "equal"], "description": "There and not null; also not \"\", [] or {}; or equal to value." },
+    "value": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "For equal: the text, number or true/false the value is, written as text. Empty otherwise." }
+  }
+}

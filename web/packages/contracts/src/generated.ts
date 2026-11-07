@@ -30,6 +30,61 @@ export const DeploymentList = z.object({
 });
 export type DeploymentList = z.infer<typeof DeploymentList>;
 
+/** One header of a deployment test's request. */
+export const TestHeader = z.object({
+  /** The header's name, such as Authorization. */
+  name: z.string().regex(new RegExp("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")),
+  /** The header's value, on one line. */
+  value: z.string().regex(new RegExp("^[^\\x00-\\x08\\x0A-\\x1F\\x7F]*$")),
+});
+export type TestHeader = z.infer<typeof TestHeader>;
+
+/** Something a deployment test asks of one value in a JSON answer. */
+export const ValueCheck = z.object({
+  /** Leads to the value: names joined by dots, positions in brackets, as in data[0].embedding. */
+  path: z.string().regex(new RegExp("^[^\\x00-\\x1F\\x7F]+$")),
+  /** There and not null; also not "", [] or {}; or equal to value. */
+  is: z.enum(["present", "not_empty", "equal"]),
+  /** For equal: the text, number or true/false the value is, written as text. Empty otherwise. */
+  value: z.string().regex(new RegExp("^[\\s\\S]*$")),
+});
+export type ValueCheck = z.infer<typeof ValueCheck>;
+
+/** What a deployment test asks of an answer that is a stream of server-sent events. */
+export const StreamCheck = z.object({
+  /** The fewest events the stream has; 0 asks for no stream. */
+  min_events: z.int().min(0).max(1000000),
+  /** Text the stream's last event contains, such as [DONE]; empty asks nothing of it. */
+  last_contains: z.string().regex(new RegExp("^[\\s\\S]*$")),
+});
+export type StreamCheck = z.infer<typeof StreamCheck>;
+
+/** A request every server of a deployment is sent, and what a good answer to it looks like. A server whose answers fail its deployment's test is taken out of rotation. */
+export const DeploymentTest = z.object({
+  method: z.enum(["GET", "POST", "PUT", "PATCH", "DELETE"]),
+  /** The request's path on the app, with its query if it has one. */
+  path: z.string().regex(new RegExp("^/[\\x21-\\x7E]*$")),
+  headers: z.array(TestHeader),
+  /** No body; body as application/json; or body as it is, its type set by headers. */
+  body_kind: z.enum(["none", "json", "text"]),
+  /** The request's body, at most 256 kB; empty when body_kind is none. */
+  body: z.string().regex(new RegExp("^[\\s\\S]*$")),
+  /** The status a good answer has. */
+  expect_status: z.int().min(100).max(599),
+  /** What a good answer's media type starts with, such as audio/ or application/json; empty asks nothing of it. */
+  expect_content_type: z.string().regex(new RegExp("^[A-Za-z0-9!#$&^_.+-]*(/[A-Za-z0-9!#$&^_.+-]*)?$")),
+  /** Text a good answer's body contains; at most 20. */
+  expect_contains: z.array(z.string().regex(new RegExp("^[\\s\\S]+$"))),
+  /** Checks on values in a good answer, which is JSON; at most 20. */
+  expect_json: z.array(ValueCheck),
+  /** The least a good answer's body is long. */
+  expect_min_bytes: z.int().min(0).max(1000000000000),
+  expect_stream: StreamCheck,
+  /** How long a good answer may take, in milliseconds. */
+  timeout_ms: z.int().min(1).max(300000),
+});
+export type DeploymentTest = z.infer<typeof DeploymentTest>;
+
 /** Why a request failed, in a sentence a person can act on. */
 export const Error = z.object({
   /** What went wrong and what to do about it. */
@@ -78,6 +133,13 @@ export const RelayDeployment = z.object({
 });
 export type RelayDeployment = z.infer<typeof RelayDeployment>;
 
+/** A deployment's test, as a relay sends it to the deployment's servers. */
+export const RelayTest = z.object({
+  deployment_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  test: DeploymentTest,
+});
+export type RelayTest = z.infer<typeof RelayTest>;
+
 /** A server as a relay knows it: by its credential's SHA-256, and what it serves. */
 export const RelayServer = z.object({
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
@@ -87,11 +149,13 @@ export const RelayServer = z.object({
 });
 export type RelayServer = z.infer<typeof RelayServer>;
 
-/** What a relay serves: the operator's deployments and the servers allowed to serve them, as of a revision of fleet control's state. */
+/** What a relay serves: the operator's deployments, their tests and the servers allowed to serve them, as of a revision of fleet control's state. */
 export const RelayConfig = z.object({
   /** Raised by every change; ask after it to wait for the next. */
   revision: z.int().min(0),
   deployments: z.array(RelayDeployment),
+  /** The deployments' tests; at most one per deployment. */
+  tests: z.array(RelayTest),
   servers: z.array(RelayServer),
 });
 export type RelayConfig = z.infer<typeof RelayConfig>;

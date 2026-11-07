@@ -5,9 +5,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
@@ -15,8 +17,15 @@ import (
 var hash = strings.Repeat("d", 64)
 
 const relayConfig = `{"revision":7,
- "deployments":[{"id":"chat","capability":"chat","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":""}],
+ "deployments":[{"id":"chat","capability":"chat","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":""},
+                {"id":"embed","capability":"embed","mode":"single-shot","capacity":8,"price_usd":"0.001","price_unit":"request","events_path":""}],
+ "tests":[{"deployment_id":"chat","test":` + modelsTest + `}],
  "servers":[{"id":"gpu-1","credential_sha256":"%s","deployments":["chat"]}]}`
+
+// modelsTest is a test as fleet control keeps it.
+const modelsTest = `{"method":"GET","path":"/v1/models","headers":[],"body_kind":"none","body":"","expect_status":200,
+ "expect_content_type":"application/json","expect_contains":[],"expect_json":[{"path":"data[0].id","is":"not_empty","value":""}],
+ "expect_min_bytes":0,"expect_stream":{"min_events":0,"last_contains":""},"timeout_ms":5000}`
 
 func TestTheCatalogComesFromFleetControlWithTheRelayToken(t *testing.T) {
 	var got string
@@ -36,9 +45,13 @@ func TestTheCatalogComesFromFleetControlWithTheRelayToken(t *testing.T) {
 	if got != "GET /v1/relay/config?after=6 Bearer relay-token" {
 		t.Errorf("asked %q", got)
 	}
-	if cat.Revision != 7 || len(cat.Deployments) != 1 || cat.Deployments[0].PriceUSD != "0.002" ||
+	if cat.Revision != 7 || len(cat.Deployments) != 2 || cat.Deployments[0].PriceUSD != "0.002" ||
 		len(cat.Servers) != 1 || cat.Servers[0].CredentialSHA256 != hash {
 		t.Fatalf("got %+v", cat)
+	}
+	chat, embed := cat.Deployments[0], cat.Deployments[1]
+	if !chat.Test.Defined() || chat.Test.Path != "/v1/models" || chat.Test.ExpectJSON[0].Path != "data[0].id" || embed.Test.Defined() {
+		t.Fatalf("chat has its test and embed none: %+v, %+v", chat.Test, embed.Test)
 	}
 	if _, err := c.Catalog(context.Background(), -1); err != nil || !strings.HasSuffix(got, "? Bearer relay-token") {
 		t.Fatalf("with no revision held, the relay asks without after: %q, %v", got, err)
@@ -53,6 +66,25 @@ func TestACatalogThatBreaksItsContractIsRefused(t *testing.T) {
 	c, _ := store.NewControl(control.URL, "relay-token", control.Client())
 	if _, err := c.Catalog(context.Background(), -1); err == nil || !strings.Contains(err.Error(), "credential_sha256") {
 		t.Fatalf("want an error naming the field, got %v", err)
+	}
+}
+
+func TestACatalogWhoseTestsBreakTheRelaysRulesIsRefused(t *testing.T) {
+	brokenJSON := strings.Replace(strings.Replace(modelsTest, `"body_kind":"none"`, `"body_kind":"json"`, 1), `"body":""`, `"body":"{"`, 1)
+	for name, c := range map[string]struct{ from, to, reason string }{
+		"a test of no deployment":   {`"deployment_id":"chat"`, `"deployment_id":"nope"`, "a test of deployment nope, which the catalog does not have"},
+		"two tests of one":          {`"tests":[{"deployment_id":"chat","test":` + modelsTest + `}]`, `"tests":[{"deployment_id":"chat","test":` + modelsTest + `},{"deployment_id":"chat","test":` + modelsTest + `}]`, "two tests of deployment chat"},
+		"a test that does not hold": {modelsTest, brokenJSON, "deployment chat: the test does not hold: its body is not valid JSON"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			body := strings.Replace(strings.Replace(relayConfig, "%s", hash, 1), c.from, c.to, 1)
+			control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, body) }))
+			defer control.Close()
+			cl, _ := store.NewControl(control.URL, "relay-token", control.Client())
+			if _, err := cl.Catalog(context.Background(), -1); err == nil || !strings.Contains(err.Error(), c.reason) {
+				t.Fatalf("want an error saying %q, got %v", c.reason, err)
+			}
+		})
 	}
 }
 
@@ -73,14 +105,23 @@ func TestTheLastCatalogIsKeptForWhenFleetControlIsDown(t *testing.T) {
 	if _, ok, err := cache.Load(); ok || err != nil {
 		t.Fatalf("an empty cache: %v, %v", ok, err)
 	}
+	test, err := apptest.Test{Method: "POST", Path: "/v1/chat/completions", BodyKind: apptest.BodyJSON, Body: `{"stream":true}`,
+		Headers: []apptest.Header{{Name: "X-Model", Value: "qwen"}}, ExpectStatus: 200,
+		ExpectJSON:   []apptest.ValueCheck{{Path: "id", Is: apptest.Present}},
+		ExpectStream: apptest.StreamCheck{MinEvents: 2, LastContains: "[DONE]"}, TimeoutMs: 30000}.Normalize()
+	if err != nil {
+		t.Fatal(err)
+	}
 	want := types.Catalog{Revision: 3,
-		Deployments: []types.Deployment{{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 4, PriceUSD: "0.002", PriceUnit: types.PerRequest}},
-		Servers:     []types.Server{{ID: "gpu-1", CredentialSHA256: hash, Deployments: []string{"chat"}}}}
+		Deployments: []types.Deployment{
+			{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 4, PriceUSD: "0.002", PriceUnit: types.PerRequest, Test: test},
+			{ID: "embed", Capability: "embed", Mode: types.SingleShot, Capacity: 8, PriceUSD: "0.001", PriceUnit: types.PerRequest}},
+		Servers: []types.Server{{ID: "gpu-1", CredentialSHA256: hash, Deployments: []string{"chat"}}}}
 	if err := cache.Save(want); err != nil {
 		t.Fatal(err)
 	}
 	got, ok, err := cache.Load()
-	if err != nil || !ok || got.Revision != 3 || got.Deployments[0] != want.Deployments[0] || got.Servers[0].ID != "gpu-1" {
+	if err != nil || !ok || got.Revision != 3 || !reflect.DeepEqual(got.Deployments, want.Deployments) || got.Servers[0].ID != "gpu-1" {
 		t.Fatalf("got %+v, %v, %v", got, ok, err)
 	}
 }

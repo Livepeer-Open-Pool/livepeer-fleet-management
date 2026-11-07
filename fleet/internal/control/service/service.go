@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
@@ -104,6 +105,17 @@ func (c *Control) ReplaceCredential(ctx context.Context, id string) (types.Serve
 	return server, credential, err
 }
 
+// PutTest gives a deployment its test, in the form it is kept in, which it
+// returns. A test that does not hold is refused with an error wrapping
+// apptest.ErrInvalid.
+func (c *Control) PutTest(ctx context.Context, deploymentID string, t apptest.Test) (apptest.Test, error) {
+	t, err := t.Normalize()
+	if err != nil {
+		return t, err
+	}
+	return t, c.notify(c.store.PutTest(ctx, deploymentID, t))
+}
+
 // The rest passes to the store, so the runtime depends on the service alone.
 
 func (c *Control) PutDeployment(ctx context.Context, d types.Deployment) error {
@@ -130,4 +142,10 @@ func (c *Control) AssignDeployments(ctx context.Context, id string, deployments 
 }
 func (c *Control) RemoveServer(ctx context.Context, id string) error {
 	return c.notify(c.store.RemoveServer(ctx, id))
+}
+func (c *Control) Test(ctx context.Context, deploymentID string) (apptest.Test, error) {
+	return c.store.Test(ctx, deploymentID)
+}
+func (c *Control) DeleteTest(ctx context.Context, deploymentID string) error {
+	return c.notify(c.store.DeleteTest(ctx, deploymentID))
 }

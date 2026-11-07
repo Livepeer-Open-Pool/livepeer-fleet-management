@@ -2,7 +2,11 @@
 // offers, and the servers that serve them.
 package types
 
-import "time"
+import (
+	"time"
+
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+)
 
 // Modes, price units and rotation, as the Control API names them.
 const (
@@ -39,9 +43,16 @@ type RelayServer struct {
 	Deployments      []string
 }
 
+// DeploymentTest is a deployment's test.
+type DeploymentTest struct {
+	DeploymentID string
+	Test         apptest.Test
+}
+
 // RelayView is what relays serve, as of one revision.
 type RelayView struct {
 	Revision    int64
 	Deployments []Deployment
+	Tests       []DeploymentTest // in deployment id order
 	Servers     []RelayServer
 }

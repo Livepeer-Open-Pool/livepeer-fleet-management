@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
@@ -89,6 +90,9 @@ func parseCatalog(data []byte) (types.Catalog, error) {
 		}
 		cat.Deployments = append(cat.Deployments, dep)
 	}
+	if err := attachTests(&cat, cfg.Tests); err != nil {
+		return types.Catalog{}, fmt.Errorf("fleet control's catalog: %w", err)
+	}
 	for _, s := range cfg.Servers {
 		srv := types.Server{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments}
 		if err := srv.Validate(); err != nil {
@@ -97,6 +101,59 @@ func parseCatalog(data []byte) (types.Catalog, error) {
 		cat.Servers = append(cat.Servers, srv)
 	}
 	return cat, nil
+}
+
+// attachTests gives each deployment its test, held to the relay's rules: one
+// test at most, of a deployment the catalog has.
+func attachTests(cat *types.Catalog, tests []contracts.RelayTest) error {
+	index := make(map[string]int, len(cat.Deployments))
+	for i, d := range cat.Deployments {
+		index[d.ID] = i
+	}
+	for _, rt := range tests {
+		i, ok := index[rt.DeploymentID]
+		if !ok {
+			return fmt.Errorf("a test of deployment %s, which the catalog does not have", rt.DeploymentID)
+		}
+		if cat.Deployments[i].Test.Defined() {
+			return fmt.Errorf("two tests of deployment %s", rt.DeploymentID)
+		}
+		test, err := fromTest(rt.Test).Normalize()
+		if err != nil {
+			return fmt.Errorf("deployment %s: %w", rt.DeploymentID, err)
+		}
+		cat.Deployments[i].Test = test
+	}
+	return nil
+}
+
+func fromTest(t contracts.DeploymentTest) apptest.Test {
+	out := apptest.Test{Method: t.Method, Path: t.Path, BodyKind: t.BodyKind, Body: t.Body, ExpectStatus: int(t.ExpectStatus),
+		ExpectContentType: t.ExpectContentType, ExpectContains: t.ExpectContains, ExpectMinBytes: t.ExpectMinBytes,
+		TimeoutMs:    int(t.TimeoutMs),
+		ExpectStream: apptest.StreamCheck{MinEvents: int(t.ExpectStream.MinEvents), LastContains: t.ExpectStream.LastContains}}
+	for _, h := range t.Headers {
+		out.Headers = append(out.Headers, apptest.Header{Name: h.Name, Value: h.Value})
+	}
+	for _, c := range t.ExpectJSON {
+		out.ExpectJSON = append(out.ExpectJSON, apptest.ValueCheck{Path: c.Path, Is: c.Is, Value: c.Value})
+	}
+	return out
+}
+
+func toTest(t apptest.Test) contracts.DeploymentTest {
+	out := contracts.DeploymentTest{Method: t.Method, Path: t.Path, Headers: make([]contracts.TestHeader, 0, len(t.Headers)),
+		BodyKind: t.BodyKind, Body: t.Body, ExpectStatus: int64(t.ExpectStatus), ExpectContentType: t.ExpectContentType,
+		ExpectContains: append([]string{}, t.ExpectContains...), ExpectJSON: make([]contracts.ValueCheck, 0, len(t.ExpectJSON)),
+		ExpectMinBytes: t.ExpectMinBytes, TimeoutMs: int64(t.TimeoutMs),
+		ExpectStream: contracts.StreamCheck{MinEvents: int64(t.ExpectStream.MinEvents), LastContains: t.ExpectStream.LastContains}}
+	for _, h := range t.Headers {
+		out.Headers = append(out.Headers, contracts.TestHeader{Name: h.Name, Value: h.Value})
+	}
+	for _, c := range t.ExpectJSON {
+		out.ExpectJSON = append(out.ExpectJSON, contracts.ValueCheck{Path: c.Path, Is: c.Is, Value: c.Value})
+	}
+	return out
 }
 
 // CatalogCache keeps the last catalog in the relay's state directory, so a
@@ -110,10 +167,14 @@ func NewCatalogCache(dir string) *CatalogCache {
 
 // Save keeps cat, replacing the last one in a single rename.
 func (c *CatalogCache) Save(cat types.Catalog) error {
-	out := contracts.RelayConfig{Revision: cat.Revision, Deployments: []contracts.RelayDeployment{}, Servers: []contracts.RelayServer{}}
+	out := contracts.RelayConfig{Revision: cat.Revision, Deployments: []contracts.RelayDeployment{},
+		Tests: []contracts.RelayTest{}, Servers: []contracts.RelayServer{}}
 	for _, d := range cat.Deployments {
 		out.Deployments = append(out.Deployments, contracts.RelayDeployment{ID: d.ID, Capability: d.Capability, Mode: d.Mode,
 			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath})
+		if d.Test.Defined() {
+			out.Tests = append(out.Tests, contracts.RelayTest{DeploymentID: d.ID, Test: toTest(d.Test)})
+		}
 	}
 	for _, s := range cat.Servers {
 		deployments := s.Deployments
