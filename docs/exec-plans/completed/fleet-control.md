@@ -1,6 +1,6 @@
 # Fleet control
 
-Epic: `lfm-6sx`. Roadmap step 4.
+Epic: `lfm-6sx`. Roadmap step 4. Closed 2026-11-07.
 
 ## Purpose
 
@@ -82,18 +82,6 @@ revoking a credential disconnects the server at once.
   (`tools/devseed`), as an operator would, and writes each server's credential
   for its agent. `make up` and the contract test start everything but the
   agents, seed, then start the agents.
-
-## Surprises
-
-- **2026-11-06.** The relay had refused a server with no deployments; fleet
-  control adds servers before assigning them, so that rule went.
-- **2026-11-06.** The generator wrote `CredentialSha256`; it now knows the
-  `SHA256` initialism.
-
-## Outcome
-
-Written when `lfm-6sx` closes.
-
 - **2026-11-06. A deployment's test is a resource of its own**
   (`lfm-6sx.4`), at `/v1/deployments/{id}/test`, because every field of a
   contract is required and a deployment may have no test. Relays get the
@@ -185,3 +173,61 @@ Written when `lfm-6sx` closes.
   rotation, or after 15 minutes. Relays now report sessions per instance.
   The fork's version deadlines and its "outdated" suspension do not carry
   over: an instance runs only what fleet control signed for it.
+
+## Surprises
+
+- **2026-11-06.** The relay had refused a server with no deployments; fleet
+  control adds servers before assigning them, so that rule went.
+- **2026-11-06.** The generator wrote `CredentialSha256`; it now knows the
+  `SHA256` initialism.
+- **2026-11-06.** `docker compose up --remove-orphans` removes the containers
+  of a service a file drops, but not its network; the agent removes those
+  itself. And `down` cannot remove a network the agent's own container is
+  still on, so the agent leaves an app's network before the app goes.
+- **2026-11-07.** A relay tests a server as soon as it connects, before its
+  agent has pulled and started its apps, so the first test of a new instance
+  fails; instances out of rotation are tested every 30 seconds for that.
+- **2026-11-07.** On rootless Docker the socket is `$DOCKER_HOST`, not
+  `/var/run/docker.sock`; the stack and the contract test mount whichever the
+  machine uses.
+
+## Outcome
+
+Closed 2026-11-07, with roadmap step 4 done. Twelve pull requests (#20, #22 to
+#30) made fleet control the system of record that drives the relays and the
+agents, ported from the fork where the fork had it:
+
+- **The Control API** keeps deployments with their prices and container specs,
+  servers and their credentials (shown once, kept as SHA-256), assignments,
+  each deployment's test, each instance's rotation and holds, and retiring
+  servers, on SQLite. Relays follow it by long poll, so a revoked credential
+  closes its tunnel at once.
+- **Tests and rotation.** Relays send each deployment's test straight to the
+  apps on their servers and report the results; fleet control applies the
+  fork's rules (a pass ends probation, three failures take an instance out,
+  three passes bring it back), and relays count capacity and place sessions
+  only on instances in rotation.
+- **Signed desired state.** Fleet control signs each server's Compose file
+  with its Ed25519 key; relays carry it to the agent, which checks the
+  signature, the server, the time and its allowlist, keeps it, and runs it
+  with Docker Compose, routing to the apps it started.
+- **Rollouts and retirement.** A deployment's new spec reaches its instances a
+  quarter at a time, each drained first; a retired server finishes its
+  sessions and is then removed.
+
+The contract test proves each against the pinned node: 18 subtests, with a
+third server whose agent runs the fake app from its signed state, through a
+local registry.
+
+Open threads, each a bead or noted here:
+
+- Tests that upload files (`lfm-6sx.8`) wait: they need test files stored in
+  fleet control and carried to relays.
+- The stack's first two servers still serve the apps their config names; the
+  agent's `apps` goes once nothing needs it.
+- An agent outside a container cannot reach its apps by name yet, and apps
+  the agent starts are not pointed at its fallback listener for the node's
+  hostname yet (from the live-video plan).
+- Rotation rules and the test interval are the fork's defaults, not settings.
+- One contract-test flake: a killed relay once did not start again
+  (`lfm-kfz`).
