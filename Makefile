@@ -33,7 +33,7 @@ lint: ## Architecture lints: layers, logging, file size
 test: ## Unit, schema and structure tests; no Docker needed
 	@go test -count=1 $(GO_PKGS)
 
-contract: ## Run fleet components and the redemption reader against the pinned livepeer/node image, and the agent's Docker driver against Docker (needs Docker)
+contract: ## Run fleet components and the redemption reader against the pinned livepeer/node image, the pool's ledger against fleet control, and the agent's Docker driver against Docker (needs Docker)
 	@go test -tags contract -count=1 -timeout 15m ./fleet/contracttest/ ./fleet/internal/agent/store/ ./pool/contracttest/
 
 generate: ## Regenerate Go types and Zod schemas from contracts/schemas

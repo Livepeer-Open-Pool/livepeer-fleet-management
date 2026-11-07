@@ -41,6 +41,7 @@ Approving and sending a batch is roadmap step 7.
 | Redemptions reach the pool's ledger | `lfm-7n7.3` | `lfm-7n7.1`, `lfm-7n7.2` |
 | Windows close into batches | `lfm-7n7.4` | `lfm-7n7.2`, `lfm-7n7.3` |
 | The operator reads windows and batches | `lfm-7n7.5` | `lfm-7n7.4` |
+| The pool is tested against a running fleet control | `lfm-7n7.6` | `lfm-7n7.2` |
 
 The reader and the ledger are independent, so they come first and can go in
 either order. Closing a window needs both of its inputs.
@@ -128,6 +129,14 @@ when that one has closed, so a late arrival is paid late rather than lost.
   print them in ether; `--json` prints the answers. The operator has a token
   of its own for the pool, as it has for fleet control; the CLI reads it as
   the fleet CLI reads its own, from `OPENPOOL_TOKEN` or a file.
+
+- **2026-11-07. The ledger is tested against a fleet control built from the
+  checkout** (`lfm-7n7.6`), found while building `lfm-7n7.2`, whose client
+  was tested only against contract examples. The test runs the ledger in the
+  test process with the pool's own client, so it can stop the pool exactly
+  between pages: a feed that fails after the first page stands for the
+  stopped pool. The relay's delivery is a plain `POST /v1/relay/usage`, since
+  `pool/` never imports `fleet/`.
 
 ## Surprises
 
