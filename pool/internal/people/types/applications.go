@@ -177,8 +177,13 @@ type Member struct {
 	Address     string
 	DisplayName string
 	Status      string
-	CreatedAt   time.Time
-	Servers     []MemberServer // in the order the application declared them
+	Reason      string // why the operator banned them; empty while active
+	// StandingApplied says whether fleet control has applied the member's
+	// status: for a ban, every instance held out and every credential
+	// replaced; for an unban, the ban's holds released.
+	StandingApplied bool
+	CreatedAt       time.Time
+	Servers         []MemberServer // in the order they were added
 }
 
 // MemberServer is a member's server: what they declared, the deployments
@@ -243,3 +248,11 @@ type ServerRequest struct {
 type Forbidden struct{ Reason string }
 
 func (f Forbidden) Error() string { return f.Reason }
+
+// Instance is one of a server's deployments in fleet control, and whether
+// it is held, and why.
+type Instance struct {
+	Deployment string
+	Held       bool
+	Reason     string
+}

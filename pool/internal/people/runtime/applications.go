@@ -185,8 +185,8 @@ func toApplicationList(apps []types.Application) contracts.ApplicationList {
 }
 
 func toMember(m types.Member) contracts.Member {
-	out := contracts.Member{ID: m.ID, Address: m.Address, DisplayName: m.DisplayName, Status: m.Status,
-		CreatedAt: stamp(m.CreatedAt), Servers: make([]contracts.MemberServer, len(m.Servers))}
+	out := contracts.Member{ID: m.ID, Address: m.Address, DisplayName: m.DisplayName, Status: m.Status, Reason: m.Reason,
+		StandingApplied: m.StandingApplied, CreatedAt: stamp(m.CreatedAt), Servers: make([]contracts.MemberServer, len(m.Servers))}
 	for i, s := range m.Servers {
 		out.Servers[i] = toMemberServer(s)
 	}

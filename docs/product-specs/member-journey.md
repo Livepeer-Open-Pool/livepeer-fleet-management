@@ -17,8 +17,8 @@ Pool's `us-east` region.
 3. **Install.** Alice's server page shows its credential once, with the command
    that starts the fleet agent. She runs it.
 4. **Online.** The agent dials the region's relay, receives its desired state,
-   and starts the app. Fleet control tests the instance, and the pool's trust
-   policy moves it from probation into rotation once it passes.
+   and starts the app. Fleet control tests the instance and, once it passes,
+   moves it from probation into rotation.
 5. **Earning.** Customers use it. Each session's value at the operator's price
    becomes a usage record credited to Alice; her earnings page shows them.
 6. **Payday.** The 7-day window closes. The node redeemed 0.5 ETH in it, and

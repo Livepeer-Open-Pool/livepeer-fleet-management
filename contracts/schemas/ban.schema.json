@@ -1,0 +1,9 @@
+{
+  "title": "Ban",
+  "description": "The operator bans a member, saying why; the member reads the reason.",
+  "type": "object",
+  "required": ["reason"],
+  "properties": {
+    "reason": { "type": "string", "pattern": "^[\\s\\S]{1,500}$" }
+  }
+}

@@ -34,6 +34,13 @@ type Fleet interface {
 	// which fleet control keeps only as its hash; the old one stops working
 	// and a server connected with it is disconnected.
 	ReplaceCredential(ctx context.Context, id string) (string, error)
+	// Instances answers the server's instances, and who holds each: a
+	// types.NotFound when fleet control has no such server.
+	Instances(ctx context.Context, id string) ([]types.Instance, error)
+	// HoldOut holds the instance out of rotation, saying why.
+	HoldOut(ctx context.Context, id, deployment, reason string) error
+	// Release releases the instance's hold, so its tests move it again.
+	Release(ctx context.Context, id, deployment string) error
 }
 
 // Applications takes applications to join the pool in this region, and
@@ -68,9 +75,12 @@ func (a *Applications) canApply(ctx context.Context, address string) ([]types.Te
 	if len(terms) == 0 || terms[0].Scope != types.Global {
 		return nil, types.Conflict{Reason: "the pool has not published its terms yet, so it takes no applications"}
 	}
-	if _, ok, err := a.Store.MemberByAddress(ctx, address); err != nil || ok {
-		if err != nil {
+	if member, ok, err := a.Store.MemberByAddress(ctx, address); err != nil || ok {
+		switch {
+		case err != nil:
 			return nil, err
+		case member.Status == types.Banned:
+			return nil, types.Forbidden{Reason: "this wallet is banned from the pool"}
 		}
 		return nil, types.Conflict{Reason: "this wallet is a member here already"}
 	}

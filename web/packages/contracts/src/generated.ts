@@ -112,6 +112,12 @@ export const AuditPage = z.object({
 });
 export type AuditPage = z.infer<typeof AuditPage>;
 
+/** The operator bans a member, saying why; the member reads the reason. */
+export const Ban = z.object({
+  reason: z.string().regex(new RegExp("^[\\s\\S]{1,500}$")),
+});
+export type Ban = z.infer<typeof Ban>;
+
 /** One owner's part of a batch: its usage and its payment. */
 export const BatchLine = z.object({
   owner_id: z.string().regex(new RegExp("^[A-Za-z0-9._:-]{1,128}$")),
@@ -322,11 +328,15 @@ export const Member = z.object({
   id: z.string().regex(new RegExp("^[0-9a-f]{12}$")),
   address: z.string().regex(new RegExp("^0x[0-9a-fA-F]{40}$")),
   display_name: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]{1,40}$")),
-  /** Active, or banned by the operator. */
+  /** Active, or banned by the operator: a banned member's servers are held out of rotation, their credentials replaced, and their session reaches only their membership. */
   status: z.enum(["active", "banned"]),
+  /** Why the operator banned them, for the member to read; empty otherwise. */
+  reason: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
+  /** Whether fleet control has applied the member's standing: for a ban, every instance held out and every credential replaced; for an unban, the ban's holds released. The pool keeps trying until it has. */
+  standing_applied: z.boolean(),
   /** When their application was approved. */
   created_at: z.iso.datetime({ offset: true }),
-  /** Their servers, in the order they declared them. */
+  /** Their servers, in the order they were added. */
   servers: z.array(MemberServer),
 });
 export type Member = z.infer<typeof Member>;
@@ -338,6 +348,12 @@ export const MemberCredential = z.object({
   credential: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
 });
 export type MemberCredential = z.infer<typeof MemberCredential>;
+
+/** The pool's members in this region, newest first. */
+export const MemberList = z.object({
+  members: z.array(Member),
+});
+export type MemberList = z.infer<typeof MemberList>;
 
 /** One of a member's servers as the pool holds it, and as fleet control sees it now: whether a relay holds its tunnel, its sessions, and each instance's rotation. */
 export const MemberServerState = z.object({

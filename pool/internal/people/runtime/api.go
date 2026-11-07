@@ -50,6 +50,10 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/server-requests", a.listServerRequests)
 	mux.HandleFunc("POST /v1/server-requests/{id}/approve", a.approveServerRequest)
 	mux.HandleFunc("POST /v1/server-requests/{id}/decline", a.declineServerRequest)
+	mux.HandleFunc("GET /v1/members", a.listMembers)
+	mux.HandleFunc("GET /v1/members/{id}", a.getMember)
+	mux.HandleFunc("POST /v1/members/{id}/ban", a.banMember)
+	mux.HandleFunc("POST /v1/members/{id}/unban", a.unbanMember)
 }
 
 func (a API) termsInForce(w http.ResponseWriter, r *http.Request) {

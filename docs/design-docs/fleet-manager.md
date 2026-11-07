@@ -33,7 +33,7 @@ boundary is where bugs start.
 | Fleet agent | The process on a server: opens the tunnel, applies the desired state with Docker Compose, reports. |
 | Deployment | A capability served by a pinned container and model revision, with its envelope, mode, test and price. |
 | Instance | One deployment running on one server. The go-livepeer pool called this a runner. |
-| Rotation | Whether an instance takes new sessions. Fleet control enforces it; the pool's trust policy or a non-pool operator decides it. |
+| Rotation | Whether an instance takes new sessions. Fleet control decides it from test results by its rules, and enforces it; an operator, or the pool's bans, hold an instance where they choose. |
 | Relay | A Fleet Manager shard: holds servers' tunnels, registers their deployments with the node, routes sessions, meters usage. To the node, a relay is a runner. |
 | Fleet control | The Fleet Manager's durable state and API, one per region. |
 | Usage record | What one session, or one instance's single-shot requests in one minute, was worth at the agreed price. |
@@ -86,7 +86,7 @@ flowchart LR
   end
   subgraph sgPool["Pool, for pool operators"]
     people["Members, applications, terms"]
-    policy["Trust policy"]
+    policy["Bans"]
     rr["Redemption reader"]
     ledger["Ledger and payouts"]
   end
@@ -108,7 +108,7 @@ flowchart LR
   console --> api
   cli --> api
   people -->|"servers for members"| api
-  policy -->|"rotation, tests"| api
+  policy -->|"holds, new credentials"| api
   log -->|"usage feed"| ledger
   rr -->|"read-only"| ndb
   rr -->|"pot"| ledger
@@ -126,7 +126,7 @@ flowchart LR
 | Usage log | Fleet control | Every usage record, append-only and numbered, read by the pool with a cursor. |
 | Fleet agent | GPU server | Opens the tunnel, applies the signed desired state, reports. Under fallback A, routes the node's hostname through the tunnel. |
 | Fleet console and CLI | Operator tools | The operator's view of servers, deployments, prices, rotation, tests and usage, through the Control API. |
-| Trust policy | Pool | Probation, promotion, suspension, holds and bans, expressed to the Fleet Manager as rotation. |
+| Trust policy | Fleet control and pool | Probation, promotion and suspension are fleet control's rules, the same for every server. The pool adds what concerns a member rather than an instance: a ban holds every instance of the member's servers out of rotation and replaces their credentials, and lifting it releases those holds. |
 | Redemption reader | Pool, on the node's host | Reads settled tickets without writing; refuses unknown schema versions; gives the ledger the pot. |
 
 ## Who owns which data
@@ -142,7 +142,7 @@ rebuilt from it.
 | Usage | Fleet control's usage log, fed from relay outboxes | Pool ledger, member pages. |
 | Settled tickets | The node's `payments.sqlite` | Pool ledger (the pot). |
 | Members, applications, terms | Pool database | None. |
-| Trust state | Pool database | Fleet control's rotation flag. |
+| Bans | Pool database | Fleet control's holds and credentials. |
 | Batches and payments | Pool database | The transfers on chain. |
 
 A usage record's id is the relay's id with the session id, or the instance with
@@ -183,7 +183,6 @@ sequenceDiagram
   participant G as Fleet agent
   participant R as Relay
   participant C as Fleet control
-  participant P as Pool
   participant N as livepeer/node
   G->>R: open tunnel with the server's credential (outbound)
   R->>C: check the credential, fetch the server's desired state
@@ -195,21 +194,19 @@ sequenceDiagram
   R->>G: the deployment's test, over the tunnel, straight to the app
   G-->>R: answer
   R->>C: test result
-  opt Pool operator
-    C-)P: test result, on the feed
-    P->>C: put the instance in rotation
-  end
+  C->>C: a pass ends probation
   C->>R: instance in rotation
   R->>N: heartbeat: capacity raised, at the operator's price
   N-->>R: app id and o2r channel, the first time
 ```
 
-Without a pool, the operator's own rules in fleet control decide rotation:
-the go-livepeer pool's, ported. A new instance is on probation and takes no
-sessions; a passing test puts it in rotation; three failures in a row take it
-out, and three passes in a row bring it back. An operator overrides them by
-holding an instance on probation, in rotation or out of it; the pool's trust
-policy will set rotation the same way.
+Fleet control's rules decide rotation for every server, a pool member's or
+the operator's own: the go-livepeer pool's, ported. A new instance is on
+probation and takes no sessions; a passing test puts it in rotation; three
+failures in a row take it out, and three passes in a row bring it back. An
+operator overrides them by holding an instance on probation, in rotation or
+out of it. The pool's bans use the same holds: a banned member's instances
+are held out of rotation, with the ban's reason, until the ban is lifted.
 
 Retiring a server holds its instances out of rotation. Each relay reports
 every few seconds the servers connected to it and their sessions; once the
