@@ -270,6 +270,25 @@
     max-inline-size: 100%;
     overflow-x: auto;
   }
+  pool-member .who {
+    overflow-wrap: anywhere;
+  }
+  pool-member form.ask {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+    align-items: end;
+  }
+  pool-member form.ask :is(h3, [role='alert']) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  pool-member .terms {
+    display: grid;
+    gap: 0.5rem;
+  }
+  pool-member .terms :is(h2, h3, p) {
+    margin: 0;
+  }
   pool-member .facts {
     display: grid;
     gap: 0.25rem;
