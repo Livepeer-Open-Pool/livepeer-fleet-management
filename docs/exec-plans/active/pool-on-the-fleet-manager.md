@@ -62,6 +62,7 @@ devnet run that pays a member on a real chain is step 8.
 | The admin site | `lfm-xnk.11` | `.2` to `.8`, `.10` |
 | The member site | `lfm-xnk.12` | `.3`, `.4`, `.9` |
 | The public site | `lfm-xnk.13` | `.2`, `.9` |
+| `openpool`: the operator's commands for terms and applications | `lfm-xnk.14` | `.2`, `.3` |
 
 Each of the API pull requests adds its endpoints to `contracts/`, with
 examples, and to the `openpool` CLI where the operator needs them. The sites
@@ -149,6 +150,44 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
 - **2026-11-07. Terms are not audited yet** (`lfm-xnk.2`): the log records
   who published each version, and `lfm-xnk.6` brings the audit log, for
   terms and every other operator action.
+- **2026-11-07. An application is signed over its servers, and the
+  database holds one per address** (`lfm-xnk.3`). The signed text names
+  the region, the wallet's address, every server with its GPUs, and each
+  terms version in force by its hash. The pool builds the text again from
+  what is submitted and checks the signature, so a changed server or new
+  terms no longer match. A unique index holds one waiting application per
+  address, and another one member per address. Both fix defects listed
+  under Surprises.
+- **2026-11-07. GPU models are what the applicant types** (`lfm-xnk.3`).
+  The fork kept a list of accepted models, which the operator edited and
+  applicants picked from, and which decided the apps a machine could run.
+  Fleet control's deployments say nothing about GPU models, so here the
+  list would only gate applications, which the operator reads anyway. A
+  list can come back with the settings (`lfm-xnk.6`) if typed names prove
+  too untidy.
+- **2026-11-07. Approval registers the servers after its transaction,
+  and keeps trying** (`lfm-xnk.3`). Approval first checks the deployments
+  it assigns with fleet control, and is refused (503) if fleet control
+  does not answer. It then makes the member and their servers in one
+  transaction, and only then registers each server, owned by
+  `member:<id>`. So fleet control never holds a server for a member the
+  pool does not have. A server's id is the member's id and its number,
+  such as `5b0e7d2a91c4-1`, so a member's servers sit together on the
+  fleet pages. A server fleet control did not take stays registering, and
+  a pass every 30 seconds tries again. A server fleet control has already,
+  as the member's, counts as registered. One it refuses stays refused,
+  with fleet control's reason.
+- **2026-11-07. The credential fleet control issues at registration is
+  dropped unread** (`lfm-xnk.3`). The member takes theirs on their server
+  page (`lfm-xnk.4`), which issues a new one, shown once.
+- **2026-11-07. The operator's mail links to
+  `/applications/<id>?region=<region>` on the admin site** (`lfm-xnk.3`),
+  named in the pool's new `people` config section with the region's id
+  and name. The fork's links led to pages that did not exist, so
+  `lfm-xnk.11` now has a test that follows each link the pool mails.
+- **2026-11-07. The CLI's commands for terms and applications are a bead
+  of their own** (`lfm-xnk.14`), so `lfm-xnk.3` stays the API. Until then
+  the operator decides applications with `curl` and the API token.
 
 ## Surprises
 
