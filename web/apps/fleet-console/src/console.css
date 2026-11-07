@@ -1,0 +1,146 @@
+/* The console's page styles: tokens first, both themes, then elements. */
+@layer tokens, base, console;
+
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    --ink: light-dark(oklch(22% 0.02 260), oklch(93% 0.01 260));
+    --paper: light-dark(oklch(99% 0.005 260), oklch(18% 0.02 260));
+    --muted: light-dark(oklch(48% 0.02 260), oklch(70% 0.02 260));
+    --line: light-dark(oklch(88% 0.01 260), oklch(32% 0.02 260));
+    --accent: light-dark(oklch(48% 0.16 250), oklch(75% 0.12 250));
+    --warn: light-dark(oklch(50% 0.17 30), oklch(75% 0.14 30));
+    --good: light-dark(oklch(48% 0.13 150), oklch(75% 0.12 150));
+    --space: 1rem;
+    --radius: 0.5rem;
+  }
+}
+
+@layer base {
+  body {
+    margin: 0;
+    font: 1rem/1.5 system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  button {
+    font: inherit;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in oklch, var(--accent) 10%, transparent);
+    color: inherit;
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  :is(button, input, a):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  input {
+    font: inherit;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: transparent;
+    color: inherit;
+  }
+  code {
+    font-family: ui-monospace, monospace;
+  }
+}
+
+@layer console {
+  fleet-console {
+    display: block;
+  }
+  fleet-console header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space);
+    padding: var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  fleet-console h1 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+  fleet-console main {
+    display: grid;
+    gap: calc(var(--space) * 2);
+    max-inline-size: 72rem;
+    margin-inline: auto;
+    padding: var(--space);
+  }
+  fleet-console form:not(.action) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space);
+  }
+  fleet-console label {
+    display: grid;
+    gap: 0.25rem;
+  }
+  fleet-console table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+  fleet-console :is(th, td) {
+    padding: 0.5rem;
+    border-block-end: 1px solid var(--line);
+    text-align: start;
+    vertical-align: top;
+  }
+  fleet-console .instances {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  fleet-console .instances li,
+  fleet-console .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  fleet-console form.action {
+    display: inline;
+  }
+  fleet-console .rotation-in {
+    color: var(--good);
+  }
+  fleet-console :is(.rotation-out, .error, [role='alert']) {
+    color: var(--warn);
+  }
+  fleet-console :is(.muted, .rotation-probation) {
+    color: var(--muted);
+  }
+  fleet-console .badge {
+    font-size: 0.875em;
+    color: var(--muted);
+  }
+  fleet-console .issued {
+    padding: var(--space);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+  }
+  fleet-console .secret {
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

@@ -45,9 +45,10 @@ generate-check: ## Fail if generated contract code is out of date
 web-deps: ## Install the web workspace's dependencies from its lockfile
 	@pnpm -C web install --frozen-lockfile --silent
 
-web-check: web-deps ## Typecheck and test the web workspace
+web-check: web-deps ## Typecheck, test and build the web workspace
 	@pnpm -C web --silent -r typecheck
 	@pnpm -C web --silent -r test
+	@pnpm -C web --silent -r build
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .
