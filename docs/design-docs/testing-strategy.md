@@ -22,17 +22,23 @@ upgrade.
 
 The contract tests with the node live in `fleet/contracttest` and run with
 `make contract`. Each run starts its own Compose project from
-`dev/compose.yaml` on free ports. They cover registration, o2r events, the
-headers on proxied requests, a relay killed and restarted, and a request
-reaching an app only through an agent's tunnel, with capacity following the
-agent, the runner stop callback releasing a session whose server left, the
-tunnel over QUIC with its fallback to TCP, and a live session's app
-publishing media to the node over its public address, directly and through
-the tunnel, and apps told of their sessions' events, an instance entering rotation once
-its test passes and one whose test fails never entering it, an instance held
-out of rotation taking its capacity off the node, and a credential replaced in fleet control
-disconnecting its server, so far; the rest of the
-row arrives with the work that needs it.
+`dev/compose.yaml` on free ports. So far they cover:
+
+- registration, o2r events and the headers on proxied requests;
+- a request reaching an app only through an agent's tunnel, with capacity
+  following the agent;
+- the tunnel over QUIC, and its fallback to TCP;
+- a relay killed and restarted;
+- the runner stop callback releasing a session whose server left;
+- a live session's app publishing media to the node over its public address,
+  directly and through the tunnel, and apps told of their sessions' events;
+- an instance entering rotation once its test passes, one whose test fails
+  never entering it, and one held out of rotation taking its capacity off the
+  node;
+- a credential replaced in fleet control disconnecting its server at once;
+- a retired server finishing its session before it is refused.
+
+The rest of the row arrives with the work that needs it.
 
 ## Rules
 
