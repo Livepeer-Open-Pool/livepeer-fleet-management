@@ -23,7 +23,7 @@ import (
 // Errors the store answers with.
 var (
 	ErrClosed    = errors.New("the window has already closed")
-	ErrNotClosed = errors.New("the window has not closed")
+	ErrNotClosed = types.ErrNotClosed
 )
 
 //go:embed migrations/*.sql
