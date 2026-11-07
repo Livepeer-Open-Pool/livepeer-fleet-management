@@ -57,8 +57,9 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 
 | Path | What it is | Status |
 | --- | --- | --- |
-| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, servers and credentials through the Control API, on SQLite; relays follow it; agents do not use it yet |
+| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, their tests, servers and credentials through the Control API, on SQLite; relays follow it; agents do not use it yet, and no one runs the tests yet |
 | `fleet/internal/control` | Fleet control's domain: its values, config, SQLite store and migrations, service, and the Control API's handlers | exists |
+| `fleet/internal/apptest` | A deployment's test: the request, the checks on its answer, and its contract shape. Fleet control and relays both import it | exists |
 | `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, usage outbox | registrar, tunnel endpoint, session router, runner endpoint and session log; no usage outbox yet |
 | `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |
 | `fleet/internal/relay` | The relay's domain: deployments and servers, config, the registrar, the table of connected servers and bound sessions, the runner and tunnel endpoints | exists |

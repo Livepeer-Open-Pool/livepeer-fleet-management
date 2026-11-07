@@ -124,6 +124,100 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/deployments/{id}/test:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    get:
+      operationId: getDeploymentTest
+      summary: Read a deployment's test
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The test, in the form it is kept in.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/deployment-test.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No deployment has this id, or it has no test.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    put:
+      operationId: putDeploymentTest
+      summary: Give a deployment its test, replacing any it had
+      description: >
+        Relays send the test to every server of the deployment and hold the
+        answer against it. Fleet control keeps the test in one form: header
+        names in canonical case, the expected media type in lower case, no
+        value on a check that takes none, and a stream asked for whenever its
+        last event is. The test goes when its deployment does.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/deployment-test.schema.json"
+      responses:
+        "200":
+          description: The test, in the form it is kept in.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/deployment-test.schema.json"
+        "400":
+          description: The body is not a test, or the test does not hold, such as a json body that is not JSON; the error says why.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No deployment has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    delete:
+      operationId: deleteDeploymentTest
+      summary: Remove a deployment's test
+      security:
+        - bearer: []
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No deployment has this id, or it has no test.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/servers:
     get:
       operationId: listServers

@@ -19,7 +19,7 @@ repository's language; nothing is ported without the tests that pin it.
 | `pool/internal/core`: machines, assignments, credentials, catalog | `fleet/`: servers, deployments, assignments, credentials | machine → server, app → deployment, runner → instance |
 | `pool/internal/compose`: compose files and signing, the allowlist | `fleet/`: desired state | — |
 | `pool/internal/agent` | `fleet/`: the fleet agent | — |
-| `pool/internal/core`: rollouts, test specs; `pool/internal/orchestrator`: the prober | `fleet/`: deployments' rollouts and tests | probe → test |
+| `pool/internal/core`: rollouts, test specs; `pool/internal/orchestrator`: the prober | `fleet/`: deployments' rollouts and tests. The test spec and its checks are ported, with their tests, to `fleet/internal/apptest` | probe → test |
 | `pool/internal/core`: promotion and suspension | `pool/`: trust policy, expressed as rotation | runner state → rotation |
 | `ai/runner/tunnelconn` | `fleet/internal/providers/tunnel`: the TCP 443 tunnel transport (ported, with its tests) | subprotocol `livepeer-runner-tunnel/1` → `lfm-tunnel/1` |
 | `ai/runner/tunnelclient` | Not ported as code: it registered with the forked orchestrator, which servers never do here. Its reconnect loop is the model for the fleet agent's | — |
