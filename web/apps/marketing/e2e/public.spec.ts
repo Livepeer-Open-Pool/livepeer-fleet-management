@@ -1,7 +1,7 @@
 // The public site, against two regions: Alice is a member in both, with last
 // week paid 0.0425 ETH in each, and EU West has terms of its own.
 import { expect, regionSection, test } from './public.ts';
-import { MEMBER_SITE, lastMonday } from './stack.ts';
+import { MEMBER_SITE, SITE_ORIGIN, lastMonday } from './stack.ts';
 
 test('says what the pool is, and shows each region’s terms of payout live', async ({ page }) => {
   const response = await page.goto('/');
@@ -84,4 +84,14 @@ test('answers an address that is no page with 404 and a way back', async ({ page
   await expect(page.getByRole('heading', { level: 1, name: 'There is no page at this address' })).toBeVisible();
   await page.getByRole('link', { name: 'Go to the home page' }).click();
   await expect(page).toHaveURL('/');
+});
+
+test('tells search engines every page, by its canonical address', async ({ page, request }) => {
+  const sitemap = await request.get('/sitemap.xml');
+  expect(sitemap.status()).toBe(200);
+  expect(sitemap.headers()['content-type']).toContain('application/xml');
+  expect(await sitemap.text()).toContain(`<loc>${SITE_ORIGIN}/leaderboard/</loc>`);
+  expect(await (await request.get('/robots.txt')).text()).toContain(`Sitemap: ${SITE_ORIGIN}/sitemap.xml`);
+  await page.goto('/terms/');
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${SITE_ORIGIN}/terms/`);
 });

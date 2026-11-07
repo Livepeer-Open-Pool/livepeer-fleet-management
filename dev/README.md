@@ -80,7 +80,7 @@ The member site runs the same way, with `pnpm -C web/apps/member dev`; each
 pool must also list its host, `127.0.0.1:5173`, in `sign_in.domains`.
 
 The public site builds to files and serves them:
-`SITE_CONFIG='{"regions":[…],"member_site":"http://127.0.0.1:5174"}' pnpm -C web/apps/marketing dev`,
+`SITE_CONFIG='{"regions":[…],"member_site":"http://127.0.0.1:5174","origin":"http://127.0.0.1:4173"}' pnpm -C web/apps/marketing dev`,
 on <http://127.0.0.1:4173>, with each pool listing that origin in `sites.origins`.
 
 Their browser tests start two such regions of their own:
