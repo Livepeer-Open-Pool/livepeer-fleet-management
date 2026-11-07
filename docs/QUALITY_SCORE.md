@@ -23,5 +23,5 @@ pull request that changes it.
 | Fleet agent and tunnel | B | QUIC and the TCP 443 fallback, the relay's tunnel endpoints and the agent are unit-tested and contract-tested through the node, with the app on a network only the agent reaches. Stateless resets are proven in unit tests but did not reach young tunnels reliably under Docker, so the contract test relies on QUIC's 15 s idle timeout; no metrics or traces; the agent's apps come from its config until fleet control | 2026-11-06 |
 | Fleet console and CLI | — | Roadmap step 5 | 2026-11-06 |
 | Pool: people, trust policy | — | Roadmap step 7 | 2026-11-06 |
-| Pool: ledger and payouts | — | Roadmap step 6 | 2026-11-06 |
+| Pool: ledger and payouts | D | The redemption reader reads settled tickets read-only, refuses migrations it was not tested against, and is contract-tested against the pinned node's database; it only logs what it reads, and there is no ledger yet (`lfm-7n7`) | 2026-11-07 |
 | Pool sites | — | Roadmap step 7 | 2026-11-06 |

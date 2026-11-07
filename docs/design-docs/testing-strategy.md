@@ -45,6 +45,15 @@ from `dev/compose.yaml` on free ports. So far they cover:
 
 The rest of the row arrives with the work that needs it.
 
+The contract test with the node's database is in
+`pool/internal/redemption/store` and runs with `make contract`: the pinned
+node image creates a payments database with its own migrations, through
+`livepeer orchestrator redemptions`, and the redemption reader accepts exactly
+those migrations and reads a ticket settled in it. Unit tests build the same
+database from verbatim copies of the node's migration files, checked against
+the checksums the node records. Tickets in every redemption phase are not
+tested yet: only settled ones and ones not yet settled.
+
 ## Rules
 
 - **Test lists first.** A bead's work starts from a written list of behaviors.

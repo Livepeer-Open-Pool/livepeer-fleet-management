@@ -75,9 +75,19 @@ when that one has closed, so a late arrival is paid late rather than lost.
   member a payout address: a batch line names the `owner_id` fleet control
   recorded on the member's servers.
 
+- **2026-11-07. The reader rereads a minute back** (`lfm-7n7.1`): the node
+  stamps a ticket settled before its transaction commits, so a ticket stamped
+  earlier can appear after one stamped later. Each poll reads from a minute
+  before the latest settled time it has seen and skips signatures it has
+  already returned. After a restart it reads every settled ticket again; the
+  pool keeps one per signature.
+
 ## Surprises
 
-None yet.
+- **2026-11-07.** The node writes settled times as RFC 3339 text with
+  trailing zeros trimmed, so their text order is not time order within a
+  second (`10:00:00Z` sorts after `10:00:00.5Z`). The reader's query starts a
+  second early and compares parsed times.
 
 ## Outcome
 
