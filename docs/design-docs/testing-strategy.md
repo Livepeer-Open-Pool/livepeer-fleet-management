@@ -54,6 +54,16 @@ database from verbatim copies of the node's migration files, checked against
 the checksums the node records. Tickets in every redemption phase are not
 tested yet: only settled ones and ones not yet settled.
 
+The fleet console's browser tests live in `web/apps/fleet-console/e2e` and
+run with `make web-browser`. Playwright drives Chromium through the built
+console, served by `vite preview` with the policy a host sends, against a
+fleet control built from the checkout and started with an empty database, on
+another origin. So the console reaches fleet control only if CORS and its
+Content-Security-Policy allow it, and a test fails on a script error or on any
+request the browser blocks. Usage enters as a relay delivers it, through the
+relay endpoint; the path from a request through the node to the usage log is
+the contract test's.
+
 ## Rules
 
 - **Test lists first.** A bead's work starts from a written list of behaviors.

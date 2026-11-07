@@ -79,6 +79,14 @@ describe('pages', () => {
     ]);
   });
 
+  it('shows usage at /usage', () => {
+    const usage = step(spec, configured(), at('/usage'));
+    expect(usage.state.route?.name).toBe('usage');
+    expect(inputsFor(usage.commands, router)).toEqual([
+      expect.objectContaining({ head: expect.objectContaining({ title: 'Usage · Fleet console' }) }),
+    ]);
+  });
+
   it('names no page at an address it does not know', () => {
     const lost = step(spec, configured(), at('/nowhere'));
     expect(lost.state.route).toBeUndefined();
