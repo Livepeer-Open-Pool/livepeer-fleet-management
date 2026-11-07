@@ -40,6 +40,7 @@ type API struct {
 	OperatorSHA256 string        // the operator's API token, hashed
 	RelaySHA256    string        // the relays' token, hashed
 	RelayWait      time.Duration // how long a relay's request waits for a change
+	ConsoleOrigins []string      // where the fleet console is served from, for CORS; none by default
 	Log            *slog.Logger
 }
 
@@ -79,7 +80,7 @@ func (x API) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.Handle("/v1/relay/", only(x.RelaySHA256, "the relays' token", relays))
 	mux.Handle("/v1/", only(x.OperatorSHA256, "the operator's API token", v1))
-	return mux
+	return consoleCORS(x.ConsoleOrigins, mux)
 }
 
 // only lets through requests whose bearer token has this SHA-256.

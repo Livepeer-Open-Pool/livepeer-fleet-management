@@ -58,3 +58,17 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		t.Fatalf("an empty token: got %v", err)
 	}
 }
+
+func TestTheConsolesOriginsAreOriginsOnly(t *testing.T) {
+	with := strings.Replace(valid, `"listen"`, `"console_origins": ["https://console.example.com", "http://127.0.0.1:5173"], "listen"`, 1)
+	cfg, err := config.Parse([]byte(with), read)
+	if err != nil || len(cfg.ConsoleOrigins) != 2 {
+		t.Fatalf("got %+v, %v", cfg.ConsoleOrigins, err)
+	}
+	for _, bad := range []string{"https://console.example.com/", "console.example.com", "ftp://console.example.com", "https://console.example.com/app"} {
+		input := strings.Replace(valid, `"listen"`, `"console_origins": ["`+bad+`"], "listen"`, 1)
+		if _, err := config.Parse([]byte(input), read); err == nil || !strings.Contains(err.Error(), "console_origins") {
+			t.Errorf("%q: want an error naming console_origins, got %v", bad, err)
+		}
+	}
+}
