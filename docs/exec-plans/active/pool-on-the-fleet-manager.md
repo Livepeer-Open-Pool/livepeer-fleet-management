@@ -342,6 +342,18 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   wallet, as the operator runs it; Alice applies and is approved through its
   API, and the test checks her balance and the wallet's nonce on chain.
 
+- **2026-11-07. The pool owns its members' servers** (`lfm-lc8`). Fleet
+  control's operator could retire or remove a member's server, and the pool
+  kept it registered. Of the two ways to converge, the pool retiring them
+  itself or the pool marking a server it cannot find as removed, the first
+  was recommended and the operator said to proceed. The operator retires a
+  member's server from the admin site or `openpool retire-server`, audited,
+  and a member removes their own from the member site; fleet control
+  retires it, and the pool records it `retired`, after which it takes no
+  credential and no ban touches it. The fleet pages the pool forwards
+  refuse to retire or remove a member's server, naming the member's page.
+  Fleet control's own API and console still can, unknown to the pool.
+
 ## Surprises
 
 - **2026-11-07.** A survey of the fork's pool, made for this plan, found
