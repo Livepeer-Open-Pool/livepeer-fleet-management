@@ -2,11 +2,14 @@
   "title": "Server",
   "description": "A GPU server in the operator's fleet. It holds a credential, shown once, and opens a tunnel to a relay.",
   "type": "object",
-  "required": ["id", "deployments", "instances", "created_at"],
+  "required": ["id", "deployments", "instances", "retiring", "relay_id", "sessions", "created_at"],
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "Names the server." },
     "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "The deployments assigned to it, in id order." },
     "instances": { "type": "array", "items": { "$ref": "instance.schema.json" }, "description": "Each assignment and its rotation, in deployment id order." },
+    "retiring": { "type": "boolean", "description": "Whether it is being retired: out of rotation, it finishes its sessions and is then removed." },
+    "relay_id": { "type": "string", "pattern": "^([a-z0-9][a-z0-9_-]{0,62})?$", "description": "The relay that holds its tunnel; empty when no relay has reported it lately." },
+    "sessions": { "type": "integer", "minimum": 0, "description": "Sessions bound to it, as its relay last reported." },
     "created_at": { "type": "string", "format": "date-time", "description": "When the server was added." }
   }
 }

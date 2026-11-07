@@ -686,6 +686,75 @@ func (v *RelayConfig) Validate() error {
 	)
 }
 
+// ServerStatus is a server connected to a relay, as the relay reports it.
+type ServerStatus struct {
+	ServerID string `json:"server_id"`
+
+	// Sessions the relay has bound to it.
+	Sessions int64 `json:"sessions"`
+}
+
+var serverStatusKeys = []string{"server_id", "sessions"}
+
+var serverStatusServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a ServerStatus strictly: every field must be present and valid.
+func (v *ServerStatus) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ServerStatus", serverStatusKeys); err != nil {
+		return err
+	}
+	type plain ServerStatus
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ServerStatus) Validate() error {
+	return firstError(
+		checkPattern("ServerStatus.server_id", v.ServerID, serverStatusServerIDPattern),
+		checkRange("ServerStatus.sessions", v.Sessions, 0, 1000000),
+	)
+}
+
+// RelayStatus is what a relay reports every few seconds: the servers
+// connected to it, as of the revision of fleet control's state it holds. A
+// server it no longer lists has left it.
+type RelayStatus struct {
+	RelayID string `json:"relay_id"`
+
+	// The revision of the catalog the relay serves; -1 before its first.
+	Revision int64 `json:"revision"`
+
+	Servers []ServerStatus `json:"servers"`
+}
+
+var relayStatusKeys = []string{"relay_id", "revision", "servers"}
+
+var relayStatusRelayIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a RelayStatus strictly: every field must be present and valid.
+func (v *RelayStatus) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RelayStatus", relayStatusKeys); err != nil {
+		return err
+	}
+	type plain RelayStatus
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RelayStatus) Validate() error {
+	return firstError(
+		checkPattern("RelayStatus.relay_id", v.RelayID, relayStatusRelayIDPattern),
+		checkMin("RelayStatus.revision", v.Revision, -1),
+		checkList("RelayStatus.servers", v.Servers),
+	)
+}
+
 // Server is a GPU server in the operator's fleet. It holds a credential,
 // shown once, and opens a tunnel to a relay.
 type Server struct {
@@ -698,15 +767,28 @@ type Server struct {
 	// Each assignment and its rotation, in deployment id order.
 	Instances []Instance `json:"instances"`
 
+	// Whether it is being retired: out of rotation, it finishes its sessions and
+	// is then removed.
+	Retiring bool `json:"retiring"`
+
+	// The relay that holds its tunnel; empty when no relay has reported it
+	// lately.
+	RelayID string `json:"relay_id"`
+
+	// Sessions bound to it, as its relay last reported.
+	Sessions int64 `json:"sessions"`
+
 	// When the server was added.
 	CreatedAt string `json:"created_at"`
 }
 
-var serverKeys = []string{"id", "deployments", "instances", "created_at"}
+var serverKeys = []string{"id", "deployments", "instances", "retiring", "relay_id", "sessions", "created_at"}
 
 var serverIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
 var serverDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var serverRelayIDPattern = regexp.MustCompile("^([a-z0-9][a-z0-9_-]{0,62})?$")
 
 // UnmarshalJSON decodes a Server strictly: every field must be present and valid.
 func (v *Server) UnmarshalJSON(data []byte) error {
@@ -726,6 +808,8 @@ func (v *Server) Validate() error {
 		checkPattern("Server.id", v.ID, serverIDPattern),
 		checkStrings("Server.deployments", v.Deployments, serverDeploymentsPattern),
 		checkList("Server.instances", v.Instances),
+		checkPattern("Server.relay_id", v.RelayID, serverRelayIDPattern),
+		checkMin("Server.sessions", v.Sessions, 0),
 		checkDateTime("Server.created_at", v.CreatedAt),
 	)
 }

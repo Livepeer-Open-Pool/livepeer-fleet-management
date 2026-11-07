@@ -273,10 +273,12 @@ func (s *Store) ServerByCredential(ctx context.Context, credentialSHA256 string)
 }
 
 // servers reads the servers a WHERE clause on "s" picks, with their
-// instances.
+// instances and their last status.
 func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types.Server, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.created_at, a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes
-		FROM servers s LEFT JOIN assignments a ON a.server_id = s.id `+where+`
+	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.created_at, s.retiring_revision, s.retiring_at,
+		  coalesce(st.relay_id, ''), coalesce(st.sessions, 0), coalesce(st.revision, 0), coalesce(st.seen_at, ''),
+		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes
+		FROM servers s LEFT JOIN assignments a ON a.server_id = s.id LEFT JOIN server_status st ON st.server_id = s.id `+where+`
 		ORDER BY s.id, a.deployment_id`, args...)
 	if err != nil {
 		return nil, err
@@ -284,28 +286,46 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 	defer rows.Close()
 	out := []types.Server{}
 	for rows.Next() {
-		var id, created string
+		var srv types.Server
+		var created, retiringAt, seenAt string
 		var deployment, rotation, reason sql.NullString
 		var hold sql.NullBool
 		var failures, passes sql.NullInt64
-		if err := rows.Scan(&id, &created, &deployment, &rotation, &hold, &reason, &failures, &passes); err != nil {
+		if err := rows.Scan(&srv.ID, &created, &srv.RetiringRevision, &retiringAt,
+			&srv.Status.RelayID, &srv.Status.Sessions, &srv.Status.Revision, &seenAt,
+			&deployment, &rotation, &hold, &reason, &failures, &passes); err != nil {
 			return nil, err
 		}
-		if len(out) == 0 || out[len(out)-1].ID != id {
-			at, err := time.Parse(time.RFC3339Nano, created)
-			if err != nil {
+		if len(out) == 0 || out[len(out)-1].ID != srv.ID {
+			if srv.CreatedAt, err = time.Parse(time.RFC3339Nano, created); err != nil {
 				return nil, err
 			}
-			out = append(out, types.Server{ID: id, Deployments: []string{}, Instances: []types.Instance{}, CreatedAt: at})
+			srv.Retiring = srv.RetiringRevision > 0
+			if srv.RetiringAt, err = parseOptional(retiringAt); err != nil {
+				return nil, err
+			}
+			if srv.Status.SeenAt, err = parseOptional(seenAt); err != nil {
+				return nil, err
+			}
+			srv.Deployments, srv.Instances = []string{}, []types.Instance{}
+			out = append(out, srv)
 		}
 		if deployment.Valid {
-			srv := &out[len(out)-1]
-			srv.Deployments = append(srv.Deployments, deployment.String)
-			srv.Instances = append(srv.Instances, types.Instance{DeploymentID: deployment.String, Rotation: rotation.String,
+			last := &out[len(out)-1]
+			last.Deployments = append(last.Deployments, deployment.String)
+			last.Instances = append(last.Instances, types.Instance{DeploymentID: deployment.String, Rotation: rotation.String,
 				Hold: hold.Bool, Reason: reason.String, Failures: int(failures.Int64), Passes: int(passes.Int64)})
 		}
 	}
 	return out, rows.Err()
+}
+
+// parseOptional reads a time kept as text, empty when there is none.
+func parseOptional(text string) (time.Time, error) {
+	if text == "" {
+		return time.Time{}, nil
+	}
+	return time.Parse(time.RFC3339Nano, text)
 }
 
 func serverExists(tx *sql.Tx, id string) error {

@@ -35,6 +35,26 @@ type Server struct {
 	Deployments []string   // in id order
 	Instances   []Instance // its assignments, in deployment id order
 	CreatedAt   time.Time
+	// Retiring is set from the revision RetiringRevision, at RetiringAt, until
+	// the server is removed.
+	Retiring         bool
+	RetiringRevision int64
+	RetiringAt       time.Time
+	Status           Status // as its relay last reported it; zero if none has
+}
+
+// Status is a server as the relay holding its tunnel last reported it.
+type Status struct {
+	RelayID  string
+	Sessions int
+	Revision int64     // the revision the relay served
+	SeenAt   time.Time // by fleet control's clock; zero when no relay reported it
+}
+
+// ServerStatus is one server in a relay's report.
+type ServerStatus struct {
+	ServerID string
+	Sessions int
 }
 
 // Instance is a server's assignment to a deployment, and whether it takes

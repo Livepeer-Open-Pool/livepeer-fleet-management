@@ -22,6 +22,7 @@ func fromDeployment(d contracts.Deployment) types.Deployment {
 
 func toServer(s types.Server) contracts.Server {
 	out := contracts.Server{ID: s.ID, Deployments: s.Deployments, Instances: make([]contracts.Instance, 0, len(s.Instances)),
+		Retiring: s.Retiring, RelayID: s.Status.RelayID, Sessions: int64(s.Status.Sessions),
 		CreatedAt: s.CreatedAt.UTC().Format(time.RFC3339Nano)}
 	for _, in := range s.Instances {
 		out.Instances = append(out.Instances, toInstance(in))

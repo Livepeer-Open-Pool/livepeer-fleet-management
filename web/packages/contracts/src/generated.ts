@@ -187,6 +187,23 @@ export const RelayConfig = z.object({
 });
 export type RelayConfig = z.infer<typeof RelayConfig>;
 
+/** A server connected to a relay, as the relay reports it. */
+export const ServerStatus = z.object({
+  server_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** Sessions the relay has bound to it. */
+  sessions: z.int().min(0).max(1000000),
+});
+export type ServerStatus = z.infer<typeof ServerStatus>;
+
+/** What a relay reports every few seconds: the servers connected to it, as of the revision of fleet control's state it holds. A server it no longer lists has left it. */
+export const RelayStatus = z.object({
+  relay_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** The revision of the catalog the relay serves; -1 before its first. */
+  revision: z.int().min(-1),
+  servers: z.array(ServerStatus),
+});
+export type RelayStatus = z.infer<typeof RelayStatus>;
+
 /** A GPU server in the operator's fleet. It holds a credential, shown once, and opens a tunnel to a relay. */
 export const Server = z.object({
   /** Names the server. */
@@ -195,6 +212,12 @@ export const Server = z.object({
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
   /** Each assignment and its rotation, in deployment id order. */
   instances: z.array(Instance),
+  /** Whether it is being retired: out of rotation, it finishes its sessions and is then removed. */
+  retiring: z.boolean(),
+  /** The relay that holds its tunnel; empty when no relay has reported it lately. */
+  relay_id: z.string().regex(new RegExp("^([a-z0-9][a-z0-9_-]{0,62})?$")),
+  /** Sessions bound to it, as its relay last reported. */
+  sessions: z.int().min(0),
   /** When the server was added. */
   created_at: z.iso.datetime({ offset: true }),
 });
