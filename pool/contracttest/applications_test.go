@@ -268,3 +268,44 @@ func sha(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
 }
+
+func TestABanTakesTheMembersServersOutOfServiceInFleetControl(t *testing.T) {
+	ctx := context.Background()
+	control := fleetControl(t)
+	chat := chatDeployment(t, control)
+	_, apps, members := poolPeople(t, control)
+	alice, app := applyAsNewWallet(t, apps)
+	m, err := apps.Approve(ctx, "ops@open-pool.com", app.ID, [][]string{{chat.ID}, {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	big := m.Servers[0].ID
+	credential, err := members.IssueCredential(ctx, alice, big)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	banned, err := members.Ban(ctx, "ops@open-pool.com", m.ID, "Returned garbage.")
+	if err != nil || !banned.StandingApplied {
+		t.Fatalf("%+v, %v", banned, err)
+	}
+	var s contracts.Server
+	if code := operator(t, http.MethodGet, control+"/v1/servers/"+big, nil, &s); code != http.StatusOK || !s.Instances[0].Hold ||
+		s.Instances[0].Rotation != "out" || s.Instances[0].Reason != "member banned: Returned garbage." {
+		t.Fatalf("%d %+v", code, s)
+	}
+	// Relays no longer hold the credential she had, so her server is disconnected.
+	if got := credentialHash(t, control, big); got == sha(credential) {
+		t.Fatal("relays still hold her credential")
+	}
+
+	if _, err := members.Unban(ctx, "ops@open-pool.com", m.ID); err != nil {
+		t.Fatal(err)
+	}
+	if code := operator(t, http.MethodGet, control+"/v1/servers/"+big, nil, &s); code != http.StatusOK || s.Instances[0].Hold {
+		t.Fatalf("still held: %d %+v", code, s)
+	}
+	if _, err := members.IssueCredential(ctx, alice, big); err != nil {
+		t.Fatalf("a credential after the unban: %v", err)
+	}
+}

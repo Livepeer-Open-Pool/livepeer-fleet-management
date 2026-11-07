@@ -35,7 +35,7 @@ func application(id, address string, at time.Time) types.Application {
 }
 
 func member(id string, a types.Application) types.Member {
-	m := types.Member{ID: id, Address: a.Address, DisplayName: a.DisplayName, Status: types.Active}
+	m := types.Member{ID: id, Address: a.Address, DisplayName: a.DisplayName, Status: types.Active, StandingApplied: true}
 	for i, s := range a.Servers {
 		m.Servers = append(m.Servers, types.MemberServer{ID: types.ServerID(id, i+1), MemberID: id, Label: s.Label, GPUs: s.GPUs,
 			Deployments: []string{}, Registration: types.Registering})

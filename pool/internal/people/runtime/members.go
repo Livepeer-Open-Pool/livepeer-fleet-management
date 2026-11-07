@@ -27,7 +27,7 @@ func (a API) myServers(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	m, err := a.Members.Member(r.Context(), address)
+	m, err := a.Members.Active(r.Context(), address)
 	if a.failed(w, err) {
 		return
 	}
@@ -184,4 +184,60 @@ func toRequestList(reqs []types.ServerRequest) contracts.ServerRequestList {
 		out.Requests[i] = toRequest(r)
 	}
 	return out
+}
+
+func (a API) listMembers(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.operator(w, r); !ok {
+		return
+	}
+	members, err := a.Members.Members(r.Context())
+	if a.failed(w, err) {
+		return
+	}
+	out := contracts.MemberList{Members: make([]contracts.Member, len(members))}
+	for i, m := range members {
+		out.Members[i] = toMember(m)
+	}
+	reply(w, out)
+}
+
+func (a API) getMember(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.operator(w, r); !ok {
+		return
+	}
+	m, err := a.Members.Get(r.Context(), r.PathValue("id"))
+	if a.failed(w, err) {
+		return
+	}
+	reply(w, toMember(m))
+}
+
+func (a API) banMember(w http.ResponseWriter, r *http.Request) {
+	by, ok := a.operator(w, r)
+	if !ok {
+		return
+	}
+	var body contracts.Ban
+	if !parse(w, r, &body, bodyLimit) {
+		return
+	}
+	m, err := a.Members.Ban(r.Context(), by, r.PathValue("id"), body.Reason)
+	if a.failed(w, err) {
+		return
+	}
+	a.Log.Info("member banned", "event", "member_banned_by", "member", m.ID, "applied", m.StandingApplied, "by", by)
+	reply(w, toMember(m))
+}
+
+func (a API) unbanMember(w http.ResponseWriter, r *http.Request) {
+	by, ok := a.operator(w, r)
+	if !ok {
+		return
+	}
+	m, err := a.Members.Unban(r.Context(), by, r.PathValue("id"))
+	if a.failed(w, err) {
+		return
+	}
+	a.Log.Info("member unbanned", "event", "member_unbanned_by", "member", m.ID, "applied", m.StandingApplied, "by", by)
+	reply(w, toMember(m))
 }

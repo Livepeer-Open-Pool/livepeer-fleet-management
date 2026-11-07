@@ -14,7 +14,11 @@
 // servers, which the operator approves as an application's. The operator
 // changes the commission and whether batches need approval, which config
 // gives only first values for, and reads the audit log of every operator
-// action, each written in the transaction that made its change.
+// action, each written in the transaction that made its change. The
+// operator bans members: every instance of their servers is held out of
+// rotation and every credential replaced, and lifting the ban releases the
+// holds; either is applied on a later pass when fleet control does not
+// answer.
 //
 //	pool -config pool.json
 package main
@@ -137,16 +141,17 @@ func run(ctx context.Context, path string) error {
 		Store: people, Mail: mailer, Fleet: fleet, Region: region.Region, RegionName: region.RegionName,
 		AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
 	}
+	members := &peopleservice.Members{
+		Store: people, Mail: mailer, Fleet: fleet, Region: region.Region, RegionName: region.RegionName,
+		AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
+	}
 	peopleruntime.API{
 		Terms:        &peopleservice.Terms{Store: people, Now: time.Now},
 		Applications: applications,
-		Members: &peopleservice.Members{
-			Store: people, Mail: mailer, Fleet: fleet, Region: region.Region, RegionName: region.RegionName,
-			AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
-		},
-		Fleet: fleet,
-		Gate:  gate,
-		Log:   log,
+		Members:      members,
+		Fleet:        fleet,
+		Gate:         gate,
+		Log:          log,
 	}.Register(mux)
 	settingsruntime.API{Settings: settings, Audit: auditLog, Gate: gate, Log: log}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
@@ -163,7 +168,7 @@ func run(ctx context.Context, path string) error {
 	go func() { ran <- runtime.Run(ctx, ledger, control, rules, time.Now, ticker.C, log) }()
 	registerEvery := time.NewTicker(30 * time.Second)
 	defer registerEvery.Stop()
-	go peopleruntime.Repeat(ctx, registerEvery.C, applications.RegisterWaiting)
+	go peopleruntime.Repeat(ctx, registerEvery.C, applications.RegisterWaiting, members.ApplyStandings)
 
 	select {
 	case err := <-served:

@@ -88,7 +88,8 @@ type fleet struct {
 type fleetServer struct {
 	owner       string
 	deployments []string
-	credentials int // issued since it was added, the first by adding it
+	credentials int               // issued since it was added, the first by adding it
+	holds       map[string]string // each held instance's reason, by deployment; every hold here is out of rotation
 }
 
 var errDown = errors.New("fleet control did not answer")
@@ -113,7 +114,45 @@ func (f *fleet) AddServer(_ context.Context, id, owner string, deployments []str
 	case f.servers[id].owner != "":
 		return types.ErrServerExists
 	}
-	f.servers[id] = fleetServer{owner: owner, deployments: deployments, credentials: 1}
+	f.servers[id] = fleetServer{owner: owner, deployments: deployments, credentials: 1, holds: map[string]string{}}
+	return nil
+}
+
+func (f *fleet) Instances(_ context.Context, id string) ([]types.Instance, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.servers[id]
+	switch {
+	case f.down || f.addsDown:
+		return nil, errDown
+	case !ok:
+		return nil, types.NotFound{Reason: "fleet control has no server " + id}
+	}
+	out := []types.Instance{}
+	for _, d := range s.deployments {
+		reason, held := s.holds[d]
+		out = append(out, types.Instance{Deployment: d, Held: held, Reason: reason})
+	}
+	return out, nil
+}
+
+func (f *fleet) HoldOut(_ context.Context, id, deployment, reason string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down || f.addsDown {
+		return errDown
+	}
+	f.servers[id].holds[deployment] = reason
+	return nil
+}
+
+func (f *fleet) Release(_ context.Context, id, deployment string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.down || f.addsDown {
+		return errDown
+	}
+	delete(f.servers[id].holds, deployment)
 	return nil
 }
 
@@ -462,8 +501,8 @@ func TestAServerFleetControlHasAlreadyIsTheMembersOrRefused(t *testing.T) {
 	// id is the operator's own server.
 	f.fleet.set(func(f *fleet) {
 		f.addsDown = false
-		f.servers[m.Servers[0].ID] = fleetServer{owner: types.Owner(m.ID), deployments: []string{"chat"}}
-		f.servers[m.Servers[1].ID] = fleetServer{owner: "operator"}
+		f.servers[m.Servers[0].ID] = fleetServer{owner: types.Owner(m.ID), deployments: []string{"chat"}, holds: map[string]string{}}
+		f.servers[m.Servers[1].ID] = fleetServer{owner: "operator", holds: map[string]string{}}
 	})
 	f.apps.RegisterWaiting(f.ctx)
 	got, _ := f.store.Member(f.ctx, m.ID)

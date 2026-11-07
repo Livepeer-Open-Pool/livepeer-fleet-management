@@ -96,6 +96,28 @@ func (c *control) handler(t *testing.T) http.Handler {
 		c.issued++
 		answer(w, http.StatusOK, contracts.ServerCredential{Server: s, Credential: fmt.Sprintf("%064x", c.issued)})
 	})
+	hold := func(w http.ResponseWriter, r *http.Request, change func(*contracts.Instance)) {
+		s, ok := c.servers[r.PathValue("id")]
+		for i := range s.Instances {
+			if ok && s.Instances[i].DeploymentID == r.PathValue("deployment") {
+				change(&s.Instances[i])
+				answer(w, http.StatusOK, s.Instances[i])
+				return
+			}
+		}
+		answer(w, http.StatusNotFound, contracts.Error{Error: "no such instance"})
+	}
+	mux.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/hold", func(w http.ResponseWriter, r *http.Request) {
+		var body contracts.InstanceHold
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			answer(w, http.StatusBadRequest, contracts.Error{Error: err.Error()})
+			return
+		}
+		hold(w, r, func(in *contracts.Instance) { in.Hold, in.Rotation, in.Reason = true, body.Rotation, body.Reason })
+	})
+	mux.HandleFunc("DELETE /v1/servers/{id}/instances/{deployment}/hold", func(w http.ResponseWriter, r *http.Request) {
+		hold(w, r, func(in *contracts.Instance) { in.Hold, in.Reason = false, "released by the operator" })
+	})
 	mux.HandleFunc("GET /v1/servers/{id}/test-results", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := c.servers[r.PathValue("id")]; !ok {
 			answer(w, http.StatusNotFound, contracts.Error{Error: "no server has the id " + r.PathValue("id")})
@@ -228,5 +250,38 @@ func TestTheFleetClientReadsAServerAndReplacesItsCredential(t *testing.T) {
 	c.set(func(c *control) { c.down = true })
 	if _, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1"); err == nil || errors.As(err, &missing) {
 		t.Fatalf("down: %v", err)
+	}
+}
+
+func TestTheFleetClientHoldsAnInstanceOutAndReleasesIt(t *testing.T) {
+	ctx := context.Background()
+	c, fleet := startControl(t)
+	if err := fleet.AddServer(ctx, "5b0e7d2a91c4-1", "member:5b0e7d2a91c4", []string{"chat"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fleet.HoldOut(ctx, "5b0e7d2a91c4-1", "chat", "member banned: Returned garbage."); err != nil {
+		t.Fatal(err)
+	}
+	c.set(func(c *control) {
+		if in := c.servers["5b0e7d2a91c4-1"].Instances[0]; !in.Hold || in.Rotation != "out" || in.Reason != "member banned: Returned garbage." {
+			t.Errorf("held: %+v", in)
+		}
+	})
+	got, err := fleet.Instances(ctx, "5b0e7d2a91c4-1")
+	if err != nil || !reflect.DeepEqual(got, []types.Instance{{Deployment: "chat", Held: true, Reason: "member banned: Returned garbage."}}) {
+		t.Fatalf("%+v, %v", got, err)
+	}
+	if err := fleet.Release(ctx, "5b0e7d2a91c4-1", "chat"); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := fleet.Instances(ctx, "5b0e7d2a91c4-1"); got[0].Held {
+		t.Fatalf("still held: %+v", got)
+	}
+	var missing types.NotFound
+	if err := fleet.HoldOut(ctx, "nobody-1", "chat", "x"); !errors.As(err, &missing) {
+		t.Fatalf("an unknown server: %v", err)
+	}
+	if _, err := fleet.Instances(ctx, "nobody-1"); !errors.As(err, &missing) {
+		t.Fatalf("an unknown server's instances: %v", err)
 	}
 }

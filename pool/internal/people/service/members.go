@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -41,10 +42,20 @@ func (m *Members) Member(ctx context.Context, address string) (types.Member, err
 	return member, err
 }
 
+// Active answers the member who signs in with address: a types.Forbidden
+// when the wallet is not one, or the member is banned.
+func (m *Members) Active(ctx context.Context, address string) (types.Member, error) {
+	member, err := m.Member(ctx, address)
+	if err == nil && member.Status == types.Banned {
+		err = types.Forbidden{Reason: "this membership is banned: " + member.Reason}
+	}
+	return member, err
+}
+
 // Own answers the member's server with this id, or a types.NotFound when
 // it is not theirs.
 func (m *Members) Own(ctx context.Context, address, id string) (types.MemberServer, error) {
-	member, err := m.Member(ctx, address)
+	member, err := m.Active(ctx, address)
 	if err != nil {
 		return types.MemberServer{}, err
 	}
@@ -80,7 +91,7 @@ func (m *Members) IssueCredential(ctx context.Context, address, id string) (stri
 // operator. The server reaches fleet control only once the operator
 // approves it.
 func (m *Members) RequestServer(ctx context.Context, address string, spec types.ServerSpec) (types.ServerRequest, error) {
-	member, err := m.Member(ctx, address)
+	member, err := m.Active(ctx, address)
 	if err != nil {
 		return types.ServerRequest{}, err
 	}
@@ -113,7 +124,7 @@ func (m *Members) RequestServer(ctx context.Context, address string, spec types.
 
 // MyRequests answers the member's requests for servers, newest first.
 func (m *Members) MyRequests(ctx context.Context, address string) ([]types.ServerRequest, error) {
-	member, err := m.Member(ctx, address)
+	member, err := m.Active(ctx, address)
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +154,12 @@ func (m *Members) ApproveRequest(ctx context.Context, by, id string, deployments
 	}
 	if r.Status != types.Pending {
 		return types.MemberServer{}, types.Conflict{Reason: fmt.Sprintf("request %s was %s already", id, r.Status)}
+	}
+	if member, err := m.Store.Member(ctx, r.MemberID); err != nil || member.Status == types.Banned {
+		if err != nil {
+			return types.MemberServer{}, err
+		}
+		return types.MemberServer{}, types.Conflict{Reason: fmt.Sprintf("member %s is banned; lift the ban to approve their request", r.MemberID)}
 	}
 	known, err := knownDeployments(ctx, m.Fleet, m.Log)
 	if err != nil {
@@ -179,4 +196,112 @@ func (m *Members) DeclineRequest(ctx context.Context, by, id, reason string) (ty
 		m.Log.Info("server request declined", "event", "server_request_declined", "request", id)
 	}
 	return r, err
+}
+
+// banHold is the reason a ban holds a member's instances out, as fleet
+// control shows it: on one line, as fleet control takes it.
+const banHold = "member banned: "
+
+func holdReason(reason string) string {
+	line := strings.Join(strings.Fields(reason), " ")
+	if r := []rune(banHold + line); len(r) > types.MaxReason {
+		return string(r[:types.MaxReason])
+	}
+	return banHold + line
+}
+
+// Members answers every member, newest first, for the operator.
+func (m *Members) Members(ctx context.Context) ([]types.Member, error) { return m.Store.Members(ctx) }
+
+// Get answers one member, for the operator.
+func (m *Members) Get(ctx context.Context, id string) (types.Member, error) {
+	return m.Store.Member(ctx, id)
+}
+
+// Ban bans a member for by, the operator, writing it to the audit log with
+// it, and takes their servers out of service in fleet control: every
+// instance held out of rotation and every credential replaced, so their
+// servers disconnect at once. The ban stands in the pool whether or not
+// fleet control answers; ApplyStandings applies it later if it did not.
+func (m *Members) Ban(ctx context.Context, by, id, reason string) (types.Member, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > types.MaxReason {
+		return types.Member{}, types.Refusal{Reason: fmt.Sprintf("a ban needs a reason, of at most %d characters, which the member reads", types.MaxReason)}
+	}
+	return m.setStanding(ctx, by, id, types.Banned, reason, "member.ban")
+}
+
+// Unban lifts a member's ban for by, the operator, writing it to the audit
+// log with it, and releases the holds the ban made; holds the operator made
+// stay. The member takes new credentials for their servers.
+func (m *Members) Unban(ctx context.Context, by, id string) (types.Member, error) {
+	return m.setStanding(ctx, by, id, types.Active, "", "member.unban")
+}
+
+func (m *Members) setStanding(ctx context.Context, by, id, status, reason, action string) (types.Member, error) {
+	at := m.Now()
+	member, err := m.Store.SetStanding(ctx, id, status, reason, at, func(tx *sql.Tx) error {
+		return audit.Write(ctx, tx, audit.Entry{At: at, Actor: by, Action: action, Subject: id, Detail: reason})
+	})
+	if err != nil {
+		return types.Member{}, err
+	}
+	m.Log.Info("member's standing changed", "event", "member_"+status, "member", id)
+	m.apply(ctx, member)
+	return m.Store.Member(ctx, id)
+}
+
+// ApplyStandings applies in fleet control each ban, or its lifting, that it
+// did not answer for when it was made.
+func (m *Members) ApplyStandings(ctx context.Context) {
+	todo, err := m.Store.StandingsToApply(ctx)
+	if err != nil {
+		m.Log.Error("could not read the standings to apply", "event", "people_store_failed", "error", err.Error())
+		return
+	}
+	for _, member := range todo {
+		m.apply(ctx, member)
+	}
+}
+
+// apply makes fleet control hold what the member's standing says, for each
+// of their servers it has: for a ban, every instance held out and every
+// credential replaced; for an active member, the ban's holds released. It
+// is safe to repeat, so a pass that fails part way is simply run again.
+func (m *Members) apply(ctx context.Context, member types.Member) {
+	hold := holdReason(member.Reason)
+	for _, s := range member.Servers {
+		if s.Registration != types.Registered {
+			continue
+		}
+		instances, err := m.Fleet.Instances(ctx, s.ID)
+		var missing types.NotFound
+		if errors.As(err, &missing) {
+			continue
+		}
+		for _, in := range instances {
+			switch {
+			case err != nil:
+			case member.Status == types.Banned && !(in.Held && in.Reason == hold):
+				err = m.Fleet.HoldOut(ctx, s.ID, in.Deployment, hold)
+			case member.Status == types.Active && in.Held && strings.HasPrefix(in.Reason, banHold):
+				err = m.Fleet.Release(ctx, s.ID, in.Deployment)
+			}
+		}
+		if err == nil && member.Status == types.Banned {
+			_, err = m.Fleet.ReplaceCredential(ctx, s.ID)
+		}
+		if err != nil {
+			m.Log.Warn("fleet control did not apply a member's standing; trying again later", "event", "member_standing_waiting",
+				"member", member.ID, "status", member.Status, "server", s.ID, "error", err.Error())
+			return
+		}
+	}
+	if err := m.Store.StandingApplied(ctx, member.ID, member.Status); err != nil {
+		m.Log.Error("could not record a member's standing as applied", "event", "people_store_failed", "member", member.ID,
+			"error", err.Error())
+		return
+	}
+	m.Log.Info("member's standing applied in fleet control", "event", "member_standing_applied", "member", member.ID,
+		"status", member.Status)
 }

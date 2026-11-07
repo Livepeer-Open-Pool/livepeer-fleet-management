@@ -116,11 +116,11 @@ func (f Fleet) ServerOwner(ctx context.Context, id string) (string, error) {
 	return s.OwnerID, err
 }
 
-// serverCall sends a request about the server with this id and decodes
-// fleet control's 200 answer into out: a types.NotFound when it has no such
-// server.
-func (f Fleet) serverCall(ctx context.Context, method, id, path, what string, out any) error {
-	status, data, err := f.do(ctx, method, "/v1/servers/"+url.PathEscape(id)+path, nil)
+// serverCall sends a request, with body unless it is nil, about the server
+// with this id and decodes fleet control's 200 answer into out: a
+// types.NotFound when it has no such server, or no such instance.
+func (f Fleet) serverCall(ctx context.Context, method, id, path, what string, body, out any) error {
+	status, data, err := f.do(ctx, method, "/v1/servers/"+url.PathEscape(id)+path, body)
 	if err != nil {
 		return err
 	}
@@ -140,14 +140,14 @@ func (f Fleet) serverCall(ctx context.Context, method, id, path, what string, ou
 // Server answers the server with this id as fleet control sees it now.
 func (f Fleet) Server(ctx context.Context, id string) (contracts.Server, error) {
 	var s contracts.Server
-	err := f.serverCall(ctx, http.MethodGet, id, "", "the state", &s)
+	err := f.serverCall(ctx, http.MethodGet, id, "", "the state", nil, &s)
 	return s, err
 }
 
 // TestResults answers the server's latest test results, newest first.
 func (f Fleet) TestResults(ctx context.Context, id string) (contracts.TestResultList, error) {
 	var list contracts.TestResultList
-	err := f.serverCall(ctx, http.MethodGet, id, "/test-results", "the test results", &list)
+	err := f.serverCall(ctx, http.MethodGet, id, "/test-results", "the test results", nil, &list)
 	return list, err
 }
 
@@ -156,6 +156,34 @@ func (f Fleet) TestResults(ctx context.Context, id string) (contracts.TestResult
 // disconnected.
 func (f Fleet) ReplaceCredential(ctx context.Context, id string) (string, error) {
 	var c contracts.ServerCredential
-	err := f.serverCall(ctx, http.MethodPost, id, "/credential", "a new credential", &c)
+	err := f.serverCall(ctx, http.MethodPost, id, "/credential", "a new credential", nil, &c)
 	return c.Credential, err
+}
+
+// Instances answers the server's instances, and whether each is held, and
+// why.
+func (f Fleet) Instances(ctx context.Context, id string) ([]types.Instance, error) {
+	s, err := f.Server(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]types.Instance, len(s.Instances))
+	for i, in := range s.Instances {
+		out[i] = types.Instance{Deployment: in.DeploymentID, Held: in.Hold, Reason: in.Reason}
+	}
+	return out, nil
+}
+
+// HoldOut holds the instance out of rotation, giving reason as why.
+func (f Fleet) HoldOut(ctx context.Context, id, deployment, reason string) error {
+	var in contracts.Instance
+	return f.serverCall(ctx, http.MethodPut, id, "/instances/"+url.PathEscape(deployment)+"/hold", "holding an instance",
+		contracts.InstanceHold{Rotation: "out", Reason: reason}, &in)
+}
+
+// Release releases the instance's hold, so that its tests move it again.
+func (f Fleet) Release(ctx context.Context, id, deployment string) error {
+	var in contracts.Instance
+	return f.serverCall(ctx, http.MethodDelete, id, "/instances/"+url.PathEscape(deployment)+"/hold", "releasing an instance",
+		nil, &in)
 }

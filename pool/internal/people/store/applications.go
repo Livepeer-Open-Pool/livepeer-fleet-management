@@ -269,8 +269,8 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 func (s *Store) Member(ctx context.Context, id string) (types.Member, error) {
 	m := types.Member{ID: id}
 	var created string
-	err := s.db.QueryRowContext(ctx, `SELECT address, display_name, status, created_at FROM members WHERE id = ?`, id).
-		Scan(&m.Address, &m.DisplayName, &m.Status, &created)
+	err := s.db.QueryRowContext(ctx, `SELECT address, display_name, status, reason, standing_applied, created_at FROM members
+		WHERE id = ?`, id).Scan(&m.Address, &m.DisplayName, &m.Status, &m.Reason, &m.StandingApplied, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, types.NotFound{Reason: fmt.Sprintf("no member has the id %s", id)}
 	}
@@ -300,9 +300,101 @@ func (s *Store) MemberByAddress(ctx context.Context, address string) (types.Memb
 }
 
 // ServersRegistering answers the members' servers fleet control has not
-// taken yet, nor refused.
+// taken yet, nor refused, but for those of members who are banned: those
+// wait until the ban is lifted.
 func (s *Store) ServersRegistering(ctx context.Context) ([]types.MemberServer, error) {
-	return s.servers(ctx, `registration = ?`, types.Registering)
+	return s.servers(ctx, `registration = ? AND member_id IN (SELECT id FROM members WHERE status = ?)`, types.Registering,
+		types.Active)
+}
+
+// SetStanding bans a member, for reason, or lifts their ban, when status is
+// types.Active, and marks the change not yet applied in fleet control. A
+// member banned already, or not banned, is a types.Conflict. also, unless
+// nil, runs in the same transaction.
+func (s *Store) SetStanding(ctx context.Context, id, status, reason string, at time.Time, also func(*sql.Tx) error) (types.Member, error) {
+	was := types.Active
+	if status == types.Active {
+		was = types.Banned
+	}
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		res, err := tx.ExecContext(ctx, `UPDATE members SET status = ?, reason = ?, standing_applied = 0 WHERE id = ? AND status = ?`,
+			status, reason, id, was)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil || n == 0 {
+			if err != nil {
+				return err
+			}
+			var is string
+			err := tx.QueryRowContext(ctx, `SELECT status FROM members WHERE id = ?`, id).Scan(&is)
+			if errors.Is(err, sql.ErrNoRows) {
+				return types.NotFound{Reason: fmt.Sprintf("no member has the id %s", id)}
+			}
+			if err != nil {
+				return err
+			}
+			if is == types.Banned {
+				return types.Conflict{Reason: fmt.Sprintf("member %s is banned already", id)}
+			}
+			return types.Conflict{Reason: fmt.Sprintf("member %s is not banned", id)}
+		}
+		if also == nil {
+			return nil
+		}
+		return also(tx)
+	})
+	if err != nil {
+		return types.Member{}, err
+	}
+	return s.Member(ctx, id)
+}
+
+// members answers the members whose rows match where, newest first.
+func (s *Store) members(ctx context.Context, where string, args ...any) ([]types.Member, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT id FROM members WHERE `+where+` ORDER BY created_at DESC, id DESC`, args...)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	out := []types.Member{}
+	for _, id := range ids {
+		m, err := s.Member(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// Members answers every member, newest first.
+func (s *Store) Members(ctx context.Context) ([]types.Member, error) { return s.members(ctx, `1 = 1`) }
+
+// StandingsToApply answers the members whose standing fleet control has not
+// applied yet.
+func (s *Store) StandingsToApply(ctx context.Context) ([]types.Member, error) {
+	return s.members(ctx, `standing_applied = 0`)
+}
+
+// StandingApplied records that fleet control has applied the member's
+// standing as status. When the member's status has changed since, it
+// records nothing: the new standing still waits.
+func (s *Store) StandingApplied(ctx context.Context, id, status string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE members SET standing_applied = 1 WHERE id = ? AND status = ?`, id, status)
+	return err
 }
 
 // SetRegistration records what fleet control did with a member's server.
