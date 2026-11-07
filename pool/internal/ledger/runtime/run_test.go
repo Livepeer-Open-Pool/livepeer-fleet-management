@@ -94,7 +94,9 @@ func TestCatchesUpNowAndAtEveryTick(t *testing.T) {
 	ticks := make(chan time.Time)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- runtime.Run(ctx, s, f, time.Time{}, ticks, logging.New(l, "pool")) }()
+	go func() {
+		done <- runtime.Run(ctx, s, f, runtime.Settings{SettleDelay: 10 * time.Minute, Commission: "0.15"}, func() time.Time { return time.Time{} }, ticks, logging.New(l, "pool"))
+	}()
 
 	if got := l.wait(t, 1)[0]; got["event"] != "usage_booked" || got["records"] != 2.0 || got["after"] != 2.0 {
 		t.Fatalf("got %v", got)
@@ -116,5 +118,44 @@ func TestCatchesUpNowAndAtEveryTick(t *testing.T) {
 	}
 	if got := l.wait(t, 3); len(got) != 3 {
 		t.Fatalf("logged a tick with nothing new: %v", got)
+	}
+}
+
+func TestClosesEachWindowThatIsDueAndSaysWhatItPays(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	monday := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
+	f := &feed{entries: []types.Usage{usage(1, "a")}}
+	var mu sync.Mutex
+	now := monday.Add(time.Hour)
+	clock := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now
+	}
+	l := &logs{}
+	ticks := make(chan time.Time)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	settings := runtime.Settings{CountsFrom: monday, SettleDelay: 10 * time.Minute, Commission: "0.15"}
+	go func() { done <- runtime.Run(ctx, s, f, settings, clock, ticks, logging.New(l, "pool")) }()
+	if got := l.wait(t, 1)[0]; got["event"] != "usage_booked" {
+		t.Fatalf("got %v", got)
+	}
+	mu.Lock()
+	now = monday.AddDate(0, 0, 7).Add(10 * time.Minute)
+	mu.Unlock()
+	ticks <- time.Now()
+	got := l.wait(t, 2)[1]
+	if got["event"] != "window_closed" || got["window"] != "2026-11-02" || got["usage_usd"] != "0.001" || got["pot_wei"] != "0" ||
+		got["lines"] != 1.0 || got["carried_out_wei"] != "0" {
+		t.Fatalf("got %v", got)
+	}
+	cancel()
+	if err := <-done; err != nil {
+		t.Fatal(err)
 	}
 }

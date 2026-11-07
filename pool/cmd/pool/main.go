@@ -2,7 +2,9 @@
 // it reads fleet control's usage log by number, through the Control API, and
 // serves the pool's API, where the redemption reader delivers what the node
 // settled. Each record and each redemption is booked once, in its payout
-// window, from the first day the pool counts.
+// window, from the first day the pool counts, and each window closes into
+// the batch the settlement rule gives once its end and the settle delay
+// have passed.
 //
 //	pool -config pool.json
 package main
@@ -59,7 +61,8 @@ func run(ctx context.Context, path string) error {
 	ticker := time.NewTicker(cfg.PollEvery)
 	defer ticker.Stop()
 	ran := make(chan error, 1)
-	go func() { ran <- runtime.Run(ctx, ledger, control, cfg.CountsFrom, ticker.C, log) }()
+	settings := runtime.Settings{CountsFrom: cfg.CountsFrom, SettleDelay: cfg.SettleDelay, Commission: cfg.Commission}
+	go func() { ran <- runtime.Run(ctx, ledger, control, settings, time.Now, ticker.C, log) }()
 
 	select {
 	case err := <-served:

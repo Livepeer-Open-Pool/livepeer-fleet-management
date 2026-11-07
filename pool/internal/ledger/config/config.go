@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
 )
 
 // Config is the pool service's settings.
@@ -27,6 +29,12 @@ type Config struct {
 	// and redemptions that settled before it are not booked.
 	CountsFrom time.Time
 	PollEvery  time.Duration // how often the ledger reads the usage log: every minute by default
+	// Commission is the operator's share of each window's pot, a fraction:
+	// 0.15 by default.
+	Commission string
+	// SettleDelay is how long after its end a window waits to close, for
+	// what is still on its way: ten minutes by default.
+	SettleDelay time.Duration
 }
 
 // Parse reads the pool service's JSON config, and the Control API token from
@@ -41,13 +49,16 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		ControlAPI       string `json:"control_api"`
 		ControlTokenFile string `json:"control_token_file"`
 		PollEvery        string `json:"poll_every"`
+		Commission       string `json:"commission"`
+		SettleDelay      string `json:"settle_delay"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&raw); err != nil {
 		return Config{}, fmt.Errorf("pool config: %w", err)
 	}
-	cfg := Config{Listen: raw.Listen, Database: raw.Database, ControlAPI: raw.ControlAPI, PollEvery: time.Minute}
+	cfg := Config{Listen: raw.Listen, Database: raw.Database, ControlAPI: raw.ControlAPI, PollEvery: time.Minute,
+		Commission: "0.15", SettleDelay: 10 * time.Minute}
 	if cfg.Listen == "" {
 		return Config{}, errors.New("pool config: listen must name where the pool's API is served, such as 127.0.0.1:8090")
 	}
@@ -83,6 +94,19 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 			return Config{}, errors.New("pool config: poll_every must be a duration of a second or more, such as 1m")
 		}
 		cfg.PollEvery = every
+	}
+	if raw.Commission != "" {
+		if err := types.CheckCommission(raw.Commission); err != nil {
+			return Config{}, fmt.Errorf("pool config: commission must be a fraction such as 0.15: %w", err)
+		}
+		cfg.Commission = raw.Commission
+	}
+	if raw.SettleDelay != "" {
+		delay, err := time.ParseDuration(raw.SettleDelay)
+		if err != nil || delay < 0 {
+			return Config{}, errors.New("pool config: settle_delay must be a duration of zero or more, such as 10m")
+		}
+		cfg.SettleDelay = delay
 	}
 	return cfg, nil
 }

@@ -164,4 +164,24 @@ func TestTheNodesSettledTicketsReachTheLedger(t *testing.T) {
 	if before, _ := ledger.Redemptions(context.Background(), types.WindowOf(monday.Add(-time.Hour))); len(before) != 0 {
 		t.Fatalf("booked a ticket from before the pool counts: %+v", before)
 	}
+
+	// The week closes into the batch the rule gives: a pot of 0.000001 ETH
+	// (400,000,000,000 + 600,000,000,000 wei), 15% commission, shared by
+	// what each owner's servers served: Alice $1, the operator's own $3.
+	usage := func(seq int64, owner, value string) types.Usage {
+		return types.Usage{Seq: seq, RecordID: fmt.Sprint("r", seq), Kind: "requests", OwnerID: owner, StartedAt: monday,
+			EndedAt: monday.Add(2 * time.Hour), Requests: 1, PriceUSD: value, PriceUnit: "request", ValueUSD: value}
+	}
+	if _, err := ledger.Book(context.Background(), []types.Usage{usage(1, "member:alice", "1"), usage(2, "operator", "3")}, 2); err != nil {
+		t.Fatal(err)
+	}
+	b, err := ledger.CloseWindow(context.Background(), week, week.End.Add(10*time.Minute), "0.15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if b.PotWei != "1000000000000" || b.PayableWei != "850000000000" || len(b.Lines) != 2 ||
+		b.Lines[0].OwnerID != "member:alice" || b.Lines[0].PaymentWei != "212500000000" || !b.Lines[0].Paid ||
+		b.Lines[1].PaymentWei != "637500000000" || b.Lines[1].Paid || b.RemainderWei != "0" {
+		t.Fatalf("the batch: %+v", b)
+	}
 }

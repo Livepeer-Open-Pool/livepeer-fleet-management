@@ -38,7 +38,7 @@ func TestBooksALateRedemptionInTheWindowStillOpen(t *testing.T) {
 	ctx := context.Background()
 	s := open(t, filepath.Join(t.TempDir(), "pool.sqlite"))
 	week := types.WindowOf(monday)
-	if err := s.CloseWindow(ctx, week, week.End.Add(10*time.Minute)); err != nil {
+	if err := closeWindow(ctx, s, week, week.End.Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	late := redemption("c", monday.Add(time.Hour))

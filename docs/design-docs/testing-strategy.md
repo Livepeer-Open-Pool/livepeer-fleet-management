@@ -51,7 +51,8 @@ with its own migrations, through `livepeer orchestrator redemptions`; the
 redemption reader accepts exactly those migrations, reads the tickets settled
 in it and delivers them to the pool's API, twice, as a restarted reader does,
 and the ledger keeps each once, in its window, and none from before the pool
-counts. Unit tests build the same
+counts. With usage booked beside them, the week closes into the batch the
+settlement rule gives. Unit tests build the same
 database from verbatim copies of the node's migration files, checked against
 the checksums the node records. Tickets in every redemption phase are not
 tested yet: only settled ones and ones not yet settled.

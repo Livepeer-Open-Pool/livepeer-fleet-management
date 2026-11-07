@@ -19,6 +19,8 @@ type Ledger interface {
 	Cursor(ctx context.Context) (int64, error)
 	Book(ctx context.Context, records []types.Usage, nextAfter int64) (int, error)
 	BookRedemptions(ctx context.Context, rs []types.Redemption) (int, error)
+	LastClosed(ctx context.Context) (types.Window, bool, error)
+	CloseWindow(ctx context.Context, w types.Window, at time.Time, commission string) (types.Batch, error)
 }
 
 // CatchUp books what the log holds after the ledger's cursor, a page at a
