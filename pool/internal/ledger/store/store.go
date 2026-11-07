@@ -8,14 +8,22 @@ import (
 	"context"
 	"database/sql"
 	"embed"
+	"errors"
 	"fmt"
 	"io/fs"
+	"math/big"
 	"sort"
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
 
 	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
+)
+
+// Errors the store answers with.
+var (
+	ErrClosed    = errors.New("the window has already closed")
+	ErrNotClosed = errors.New("the window has not closed")
 )
 
 //go:embed migrations/*.sql
@@ -180,14 +188,6 @@ func (s *Store) Booked(ctx context.Context, w types.Window) ([]types.Usage, erro
 	return out, rows.Err()
 }
 
-// CloseWindow records that w closed at at. Inputs that ended in it, or in an
-// earlier window, are booked in the window after it from then on.
-func (s *Store) CloseWindow(ctx context.Context, w types.Window, at time.Time) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO windows (start, closed_at) VALUES (?, ?)`,
-		w.Start.Format(day), at.UTC().Format(stamp))
-	return err
-}
-
 // BookRedemptions keeps the redemptions it has not kept yet, by ticket, each
 // in the window types.BookedIn gives it, in one transaction. It answers how
 // many were new.
@@ -241,4 +241,154 @@ func (s *Store) Redemptions(ctx context.Context, w types.Window) ([]types.Redemp
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// CloseWindow closes w at at, in one transaction: it reads the pot booked in
+// w, with the pot carried in from the window before, and the usage booked in
+// w; writes the batch types.Settle gives at commission; and marks w closed,
+// so what arrives from then on is booked in the next window. Bookings wait
+// for it, and it for them, so nothing is booked between its reads and its
+// close. It closes only the first window not closed yet, once:
+// ErrClosed when w has closed already.
+func (s *Store) CloseWindow(ctx context.Context, w types.Window, at time.Time, commission string) (types.Batch, error) {
+	var b types.Batch
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		last, err := lastClosed(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if last != nil && !w.Start.After(last.Start) {
+			return fmt.Errorf("%w: %s", ErrClosed, w.Start.Format(day))
+		}
+		if last != nil && !w.Start.Equal(last.End) {
+			return fmt.Errorf("the window from %s must close before the one from %s", last.End.Format(day), w.Start.Format(day))
+		}
+		redeemed, err := sumWei(ctx, tx, w)
+		if err != nil {
+			return err
+		}
+		carriedIn := "0"
+		if last != nil {
+			if err := tx.QueryRowContext(ctx, `SELECT carried_out_wei FROM batches WHERE window_start = ?`,
+				last.Start.Format(day)).Scan(&carriedIn); err != nil && err != sql.ErrNoRows {
+				return err
+			}
+		}
+		usage, err := usageByOwner(ctx, tx, w)
+		if err != nil {
+			return err
+		}
+		if b, err = types.Settle(redeemed, carriedIn, commission, usage); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO windows (start, closed_at) VALUES (?, ?)`,
+			w.Start.Format(day), at.UTC().Format(stamp)); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO batches (window_start, pot_wei, carried_in_wei, commission, commission_wei,
+			payable_wei, usage_usd, remainder_wei, carried_out_wei) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, w.Start.Format(day),
+			b.PotWei, b.CarriedInWei, b.Commission, b.CommissionWei, b.PayableWei, b.UsageUSD, b.RemainderWei, b.CarriedOutWei); err != nil {
+			return err
+		}
+		for _, l := range b.Lines {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO batch_lines (window_start, owner_id, usage_usd, payment_wei, paid)
+				VALUES (?, ?, ?, ?, ?)`, w.Start.Format(day), l.OwnerID, l.UsageUSD, l.PaymentWei, l.Paid); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		return types.Batch{}, err
+	}
+	return b, nil
+}
+
+// sumWei is the face value of the redemptions booked in w, exactly.
+func sumWei(ctx context.Context, tx *sql.Tx, w types.Window) (string, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT face_value_wei FROM redemptions WHERE window_start = ?`, w.Start.Format(day))
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	total := new(big.Int)
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			return "", err
+		}
+		n, ok := new(big.Int).SetString(v, 10)
+		if !ok {
+			return "", fmt.Errorf("a redemption's face value %q is not a whole number of wei", v)
+		}
+		total.Add(total, n)
+	}
+	return total.String(), rows.Err()
+}
+
+// usageByOwner is the usage booked in w, one entry per record; Settle adds
+// each owner's up exactly.
+func usageByOwner(ctx context.Context, tx *sql.Tx, w types.Window) ([]types.OwnerUsage, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT owner_id, value_usd FROM usage WHERE window_start = ?`, w.Start.Format(day))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []types.OwnerUsage
+	for rows.Next() {
+		var u types.OwnerUsage
+		if err := rows.Scan(&u.OwnerID, &u.ValueUSD); err != nil {
+			return nil, err
+		}
+		out = append(out, u)
+	}
+	return out, rows.Err()
+}
+
+// Batch is the batch a closed window wrote, and when it closed; ErrNotClosed
+// when w has not closed.
+func (s *Store) Batch(ctx context.Context, w types.Window) (types.Batch, time.Time, error) {
+	var b types.Batch
+	var closed string
+	err := s.db.QueryRowContext(ctx, `SELECT b.pot_wei, b.carried_in_wei, b.commission, b.commission_wei, b.payable_wei,
+		b.usage_usd, b.remainder_wei, b.carried_out_wei, w.closed_at FROM batches b JOIN windows w ON w.start = b.window_start
+		WHERE b.window_start = ?`, w.Start.Format(day)).Scan(&b.PotWei, &b.CarriedInWei, &b.Commission, &b.CommissionWei,
+		&b.PayableWei, &b.UsageUSD, &b.RemainderWei, &b.CarriedOutWei, &closed)
+	if err == sql.ErrNoRows {
+		return types.Batch{}, time.Time{}, ErrNotClosed
+	}
+	if err != nil {
+		return types.Batch{}, time.Time{}, err
+	}
+	at, err := time.Parse(stamp, closed)
+	if err != nil {
+		return types.Batch{}, time.Time{}, err
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT owner_id, usage_usd, payment_wei, paid FROM batch_lines
+		WHERE window_start = ? ORDER BY owner_id`, w.Start.Format(day))
+	if err != nil {
+		return types.Batch{}, time.Time{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var l types.Line
+		if err := rows.Scan(&l.OwnerID, &l.UsageUSD, &l.PaymentWei, &l.Paid); err != nil {
+			return types.Batch{}, time.Time{}, err
+		}
+		b.Lines = append(b.Lines, l)
+	}
+	return b, at, rows.Err()
+}
+
+// LastClosed is the latest window that has closed; ok is false before the
+// first closes.
+func (s *Store) LastClosed(ctx context.Context) (w types.Window, ok bool, err error) {
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		last, err := lastClosed(ctx, tx)
+		if last != nil {
+			w, ok = *last, true
+		}
+		return err
+	})
+	return w, ok, err
 }

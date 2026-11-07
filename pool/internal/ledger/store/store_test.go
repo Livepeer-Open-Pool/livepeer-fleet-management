@@ -68,7 +68,7 @@ func TestBooksALateRecordInTheWindowStillOpen(t *testing.T) {
 	if _, err := s.Book(ctx, []types.Usage{record(1, "on-time", monday.Add(time.Hour))}, 1); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.CloseWindow(ctx, week, monday.AddDate(0, 0, 7).Add(10*time.Minute)); err != nil {
+	if err := closeWindow(ctx, s, week, monday.AddDate(0, 0, 7).Add(10*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Book(ctx, []types.Usage{record(2, "late", monday.Add(2*time.Hour))}, 2); err != nil {

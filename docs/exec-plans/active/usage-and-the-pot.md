@@ -107,6 +107,19 @@ when that one has closed, so a late arrival is paid late rather than lost.
   one per ticket. A ticket the contract refuses is logged as an error and set
   aside, so one bad row cannot hold up the rest.
 
+- **2026-11-07. A window closes in one transaction** (`lfm-7n7.4`): it reads
+  the redemptions booked in it, the pot the window before carried out and the
+  usage booked in it; writes its batch, one line per owner, with the
+  operator's own line kept rather than paid; and marks the window closed. The
+  ledger's transactions start with a write lock, so a booking waits for a
+  close and a close for a booking: an input lands either in the batch or in
+  the next window. A window closes only after the one before it, and only
+  once; a second closer is refused. Every minute, the pool closes, in order,
+  each window whose end and settle delay (`settle_delay`, 10 minutes) have
+  passed, so a pool that was down for weeks closes each of them. The
+  commission (`commission`, 0.15) is read from the config and kept with each
+  batch.
+
 ## Surprises
 
 - **2026-11-07.** The node writes settled times as RFC 3339 text with
