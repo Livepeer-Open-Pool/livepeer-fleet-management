@@ -199,3 +199,29 @@ test('finds the page of every link the pool mailed the operator', async ({ page 
     }
   }
 });
+
+test('publishes one region’s own terms, and saves settings in every region', async ({ page }) => {
+  await signInAsOperator(page);
+  await page.getByRole('link', { name: 'Terms', exact: true }).click();
+  await expect(regionSection(page, 'US East')).toContainText('The whole pool’s terms, version 1');
+  await expect(regionSection(page, 'US East')).toContainText('US East has no terms of its own.');
+  await page.getByRole('radio', { name: /One region’s own terms/ }).check();
+  await page.getByRole('combobox', { name: 'Region' }).selectOption('us-east');
+  await page.getByRole('textbox', { name: 'Text' }).fill('US East terms\n\nServers must be reachable around the clock.');
+  await page.getByRole('button', { name: 'Publish' }).click();
+  await expect(page.getByRole('status')).toContainText('Published in US East.');
+  await expect(regionSection(page, 'US East')).toContainText('US East’s own terms, version 1');
+  await expect(regionSection(page, 'US East')).toContainText('Servers must be reachable around the clock.');
+  await expect(regionSection(page, 'EU West')).toContainText('EU West has no terms of its own.');
+
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  const east = regionSection(page, 'US East');
+  await expect(east.getByLabel('Commission, in percent')).toHaveValue('15');
+  await expect(east.getByRole('checkbox', { name: 'Payouts wait for your approval' })).toBeChecked();
+  await east.getByLabel('Commission, in percent').fill('12.5');
+  await east.getByRole('checkbox', { name: 'Save these settings in every region' }).check();
+  await east.getByRole('button', { name: 'Save US East’s settings' }).click();
+  await expect(page.getByRole('status')).toContainText('Saved in US East and EU West.');
+  await expect(regionSection(page, 'EU West').getByLabel('Commission, in percent')).toHaveValue('12.5');
+  expect((await asOperator<{ commission: string }>('eu-west', 'GET', '/v1/settings')).commission).toBe('0.125');
+});
