@@ -217,6 +217,14 @@ relay holding the retiring server reports, knowing of the retirement, that
 no session is left on it, or once no relay has reported it for 20 seconds,
 fleet control removes it, and its relay closes its tunnel.
 
+A deployment's container spec (image, command, environment, GPUs, shared
+memory, cache path) is its version, and each instance keeps the spec its
+server was last given. When the spec changes, a rollout moves the instances
+a quarter at a time, at least one, idle ones first: each is held out of
+rotation, given the new spec once its relay reports no session left on it,
+and is done when its test puts it back in rotation, or after 15 minutes. An
+instance nothing serves moves at once, and one the operator holds stays.
+
 ### A paid live-video session
 
 ```mermaid
