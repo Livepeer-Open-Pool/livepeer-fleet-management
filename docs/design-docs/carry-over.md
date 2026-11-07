@@ -47,3 +47,16 @@ with a regression test as its code moves, not copied:
   failed to load; admin emails linked to routes that did not exist.
 - The admin payout page's checkboxes could show a state the server did not hold.
 - A regional terms edit could be published to the wrong region.
+
+A survey of the fork's pool for roadmap step 7 (2026-11-07) found more:
+
+- Asking for the operator's sign-in code answered differently for the admin's
+  address, so anyone could find it.
+- An application's signature covered the number of machines, not the
+  machines themselves.
+- A ban was checked when a window closed, not when its batch was approved,
+  and a banned member's session still reached the member endpoints.
+- A stuck payout transaction blocked every later payment. A receipt index
+  that lagged could mark a payment failed, and Retry then paid it again.
+- Nothing in the database stopped two pending applications from one address,
+  and an excluded batch line stayed "pending" forever.
