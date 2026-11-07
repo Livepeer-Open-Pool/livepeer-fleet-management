@@ -24,7 +24,11 @@ func (c *Control) signDesiredStates(view *types.RelayView) error {
 	for i, s := range view.Servers {
 		var spec desired.Spec
 		for _, id := range s.Deployments {
-			spec.Apps = append(spec.Apps, app(deployments[id]))
+			a, err := app(deployments[id], s.Deployed[id])
+			if err != nil {
+				return fmt.Errorf("server %s's spec of %s: %w", s.ID, id, err)
+			}
+			spec.Apps = append(spec.Apps, a)
 		}
 		file, err := desired.Generate(spec)
 		if err != nil {
@@ -35,23 +39,32 @@ func (c *Control) signDesiredStates(view *types.RelayView) error {
 	return nil
 }
 
-// app is how a deployment runs on a server. Its cache volume is named after
-// it, so a new image does not download the model files again.
-func app(d types.Deployment) desired.App {
-	a := desired.App{Deployment: d.ID, CacheID: d.ID, Image: d.Image, Command: d.Command, Port: d.Port,
-		ShmSize: d.ShmSize, CachePath: d.CachePath}
-	if len(d.Env) > 0 {
-		a.Env = make(map[string]string, len(d.Env))
-		for _, e := range d.Env {
+// app is how a deployment runs on a server: by the spec the server was last
+// given (deployed, a Spec's Key), or the deployment's current one if it was
+// given none. Its cache volume is named after the deployment, so a new image
+// does not download the model files again.
+func app(d types.Deployment, deployed string) (desired.App, error) {
+	spec := d.Spec()
+	if deployed != "" {
+		var err error
+		if spec, err = types.ParseSpec(deployed); err != nil {
+			return desired.App{}, err
+		}
+	}
+	a := desired.App{Deployment: d.ID, CacheID: d.ID, Image: spec.Image, Command: spec.Command, Port: spec.Port,
+		ShmSize: spec.ShmSize, CachePath: spec.CachePath}
+	if len(spec.Env) > 0 {
+		a.Env = make(map[string]string, len(spec.Env))
+		for _, e := range spec.Env {
 			a.Env[e.Name] = e.Value
 		}
 	}
-	switch d.GPUs {
+	switch spec.GPUs {
 	case "none":
 		a.NoGPU = true
 	case "all", "":
 	default:
-		a.GPUs, _ = strconv.Atoi(d.GPUs) // the contract allows only a number here
+		a.GPUs, _ = strconv.Atoi(spec.GPUs) // the contract allows only a number here
 	}
-	return a
+	return a, nil
 }

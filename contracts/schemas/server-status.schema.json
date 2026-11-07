@@ -2,9 +2,10 @@
   "title": "ServerStatus",
   "description": "A server connected to a relay, as the relay reports it.",
   "type": "object",
-  "required": ["server_id", "sessions"],
+  "required": ["server_id", "sessions", "instances"],
   "properties": {
     "server_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
-    "sessions": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Sessions the relay has bound to it." }
+    "sessions": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Sessions the relay has bound to it." },
+    "instances": { "type": "array", "items": { "$ref": "instance-status.schema.json" }, "description": "Its instances with sessions; one with none may be left out." }
   }
 }

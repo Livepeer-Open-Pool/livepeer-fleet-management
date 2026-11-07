@@ -70,7 +70,11 @@ paths:
       summary: Create a deployment, or replace one, price included
       description: >
         New sessions pay the new price; sessions already running keep the one
-        they started at. The body's id must be the path's.
+        they started at. A new container spec (image, command, env, gpus,
+        shm_size, cache_path) reaches servers through a rollout: a quarter of
+        the instances at a time, each held out of rotation until its sessions
+        finish, then given the new spec, and back once its test passes. The
+        body's id must be the path's.
       security:
         - bearer: []
       requestBody:

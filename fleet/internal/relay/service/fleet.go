@@ -362,8 +362,19 @@ func (f *Fleet) Statuses() []types.ServerStatus {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	out := make([]types.ServerStatus, 0, len(f.connected))
+	byConnection := make(map[*connection]map[string]int, len(f.connected))
+	for _, b := range f.bound {
+		if byConnection[b.conn] == nil {
+			byConnection[b.conn] = map[string]int{}
+		}
+		byConnection[b.conn][b.deployment]++
+	}
 	for id, c := range f.connected {
-		out = append(out, types.ServerStatus{ServerID: id, Sessions: c.sessions})
+		instances := byConnection[c]
+		if instances == nil {
+			instances = map[string]int{}
+		}
+		out = append(out, types.ServerStatus{ServerID: id, Sessions: c.sessions, Instances: instances})
 	}
 	slices.SortFunc(out, func(a, b types.ServerStatus) int { return strings.Compare(a.ServerID, b.ServerID) })
 	return out

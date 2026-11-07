@@ -174,3 +174,14 @@ Written when `lfm-6sx` closes.
 - **2026-11-06. The local stack has a registry and a third server**: `dev/up.sh`
   pushes the fake app to the registry, so `gpu-3`'s desired state pins it by
   digest, and `gpu-3`'s agent runs it with this machine's Docker.
+- **2026-11-07. A deployment's spec is its version** (`lfm-6sx.5`): image,
+  command, environment, GPUs, shared memory and cache path. Each instance
+  keeps the spec its server was last given, and its desired state is built
+  from that, so changing a deployment changes nothing until a rollout moves
+  each instance. A rollout runs the fork's rule in fleet control every
+  5 seconds: a quarter at a time, at least one, idle first; held out of
+  rotation, given the new spec once a relay that knows it was held reports
+  no session on that instance, and done when its test puts it back in
+  rotation, or after 15 minutes. Relays now report sessions per instance.
+  The fork's version deadlines and its "outdated" suspension do not carry
+  over: an instance runs only what fleet control signed for it.

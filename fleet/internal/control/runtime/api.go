@@ -314,7 +314,11 @@ func (a *api) recordStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	servers := make([]types.ServerStatus, 0, len(body.Servers))
 	for _, s := range body.Servers {
-		servers = append(servers, types.ServerStatus{ServerID: s.ServerID, Sessions: int(s.Sessions)})
+		status := types.ServerStatus{ServerID: s.ServerID, Sessions: int(s.Sessions), Instances: map[string]int{}}
+		for _, in := range s.Instances {
+			status.Instances[in.DeploymentID] = int(in.Sessions)
+		}
+		servers = append(servers, status)
 	}
 	removed, err := a.c.RecordStatus(r.Context(), body.RelayID, body.Revision, servers)
 	a.logRetired(removed)
@@ -330,9 +334,9 @@ func (a *api) logRetired(ids []string) {
 	}
 }
 
-// FinishRetirements removes, every interval until ctx ends, the retiring
-// servers no relay reports any more.
-func (x API) FinishRetirements(ctx context.Context, every time.Duration) {
+// Maintain, every interval until ctx ends, moves rollouts on and removes
+// the retiring servers no relay reports any more.
+func (x API) Maintain(ctx context.Context, every time.Duration) {
 	a := &api{c: x.Control, log: x.Log}
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
@@ -341,6 +345,13 @@ func (x API) FinishRetirements(ctx context.Context, every time.Duration) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		}
+		moved, err := a.c.RunRollouts(ctx)
+		for _, m := range moved {
+			a.log.Info("a rollout moved an instance", "event", "rollout_"+m.Action, "server_id", m.ServerID, "deployment_id", m.DeploymentID)
+		}
+		if err != nil && ctx.Err() == nil {
+			a.log.Error("a rollout pass failed", "event", "rollout_failed", "error", err)
 		}
 		removed, err := a.c.FinishRetirements(ctx)
 		a.logRetired(removed)

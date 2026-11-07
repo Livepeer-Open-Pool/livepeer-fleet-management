@@ -16,6 +16,7 @@ behind this is in [the Fleet Manager design](design-docs/fleet-manager.md).
 | `reserved` arrives after the first request, or never | Nothing for the customer | The relay binds on the first request and reconciles against the node's session list. |
 | A node upgrade changes its payments database | The redemption reader stops, so the pot stops growing | The reader refuses migrations it does not know and alerts; the contract test against the new version runs before the upgrade. |
 | Docker refuses a desired state (an image that will not pull, a full disk) | The server keeps running what it ran; its new apps do not start, so their instances fail their tests and stay out of rotation | The agent applies the state again every 30 s, logging why Docker refused it; a restarted agent applies the state it kept. Relays test an instance not in rotation every 30 s, so it enters rotation soon after its app starts |
+| A server does not come back from a rollout (its new app fails its test, or never starts) | That instance stays out of rotation; the deployment keeps the instances not yet moved | After 15 minutes the rollout moves on to the next instance; the stuck one stays out until its test passes. Holding an instance keeps a rollout off it |
 | The node is unreachable | Relays cannot register or heartbeat | A relay retries every 2 s and serves sessions already open. |
 
 ## Observability

@@ -86,6 +86,30 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		}
 	})
 
+	t.Run("a new spec reaches the instance through a rollout", func(t *testing.T) {
+		changed := time.Now()
+		stack.operator(t, http.MethodPut, "/v1/deployments/applied", `{"id":"applied","capability":"echo","image":"`+stack.fakeappImage+
+			`","command":["-name","applied-2"],"env":[],"port":9000,"gpus":"none","shm_size":"","cache_path":"","mode":"single-shot",`+
+			`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":""}`, nil)
+		waitFor(t, "gpu-3 to move to the new spec and serve again", 3*time.Minute, func() bool {
+			resp, err := http.Get(stack.node + "/apps/relay-1-applied/app/v1/echo")
+			if err != nil {
+				return false
+			}
+			defer resp.Body.Close()
+			var echo struct {
+				App string `json:"app"`
+			}
+			return resp.StatusCode == http.StatusOK && json.NewDecoder(resp.Body).Decode(&echo) == nil && echo.App == "applied-2"
+		})
+		// The rollout ends on fleet control's next pass, within 5 s.
+		waitFor(t, "fleet control to log the rollout's steps for gpu-3", 15*time.Second, func() bool {
+			logs := stack.logs("fleet-control", changed)
+			return hasField(logs, "rollout_hold", "server_id", "gpu-3") && hasField(logs, "rollout_deploy", "server_id", "gpu-3") &&
+				hasField(logs, "rollout_done", "server_id", "gpu-3")
+		})
+	})
+
 	t.Run("a live session sends its media straight to the node", func(t *testing.T) {
 		session, appURL := reserve(t, stack, "relay-1-live")
 		defer stop(t, stack, "relay-1-live", session)
@@ -408,9 +432,11 @@ type stack struct {
 	fakeapp  string // gpu-1's fake app, on the port the stack publishes for poking it
 	control  string // fleet control's API
 	registry string // the stack's registry, host:port
-	apiToken string
-	state    string // the state folder: certificates and credentials
-	root     string // the repository
+	// fakeappImage is the fake app as gpu-3 runs it, pinned by digest.
+	fakeappImage string
+	apiToken     string
+	state        string // the state folder: certificates and credentials
+	root         string // the repository
 }
 
 func start(t *testing.T, services ...string) *stack {
@@ -488,7 +514,8 @@ func start(t *testing.T, services ...string) *stack {
 		}
 	}
 	s.up(others...)
-	s.seed(s.pushFakeApp())
+	s.fakeappImage = s.pushFakeApp()
+	s.seed(s.fakeappImage)
 	s.up(agents...)
 	return s
 }
