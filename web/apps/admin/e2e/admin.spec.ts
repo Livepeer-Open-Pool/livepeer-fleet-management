@@ -2,8 +2,8 @@
 // applies, is approved in one region and turned down in the other, asks for
 // another server, and the operator then works with him; Alice's week, which
 // the harness seeded, is then paid. They run in order.
-import { codeAfter, expect, mailbox, test } from './admin.ts';
-import { OPERATOR_EMAIL } from './stack.ts';
+import { codeAfter, expect, mailbox, regionSection, signInAsOperator, test } from './admin.ts';
+import { OPERATOR_EMAIL, lastMonday } from './stack.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -30,4 +30,17 @@ test('signs the operator in with an emailed code, and refuses a wrong one', asyn
   await expect(page.getByRole('heading', { level: 1, name: 'Operator sign-in' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { level: 1, name: 'Operator sign-in' })).toBeVisible();
+});
+
+test('shows each region’s health and what waits for the operator', async ({ page }) => {
+  await signInAsOperator(page);
+  for (const region of ['US East', 'EU West']) {
+    const section = regionSection(page, region);
+    await expect(section).toContainText('The pool is reachable.');
+    await expect(section).toContainText('No applications to decide');
+    await expect(section).toContainText('No requests for servers to decide');
+    await expect(section).toContainText(`Payout for the week of ${lastMonday()} to approve: 0.0425 ETH`);
+    await expect(section).toContainText('Payout wallet: not configured.');
+  }
+  await expect(page.getByRole('status')).toHaveCount(0);
 });

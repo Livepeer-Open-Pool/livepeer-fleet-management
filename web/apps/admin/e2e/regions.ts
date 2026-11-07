@@ -16,7 +16,7 @@ import { join } from 'node:path';
 import { api, apply, asOperator, deliverUsage, deployment, toFleet } from './pool-api.ts';
 import {
   ADMIN_ORIGIN, ALICE_KEY, CONTROL_TOKEN, HARNESS, MEMBER_HOST, OPERATOR_EMAIL, POOL_API_TOKEN, READER_TOKEN, REGIONS, RELAY_TOKEN,
-  SESSION_SECRET, poolURL, type TestRegion,
+  SESSION_SECRET, lastMonday, poolURL, type TestRegion,
 } from './stack.ts';
 import { Wallet } from './wallet.ts';
 
@@ -40,10 +40,8 @@ const controlBinary = build('fleet', 'fleet-control');
 const poolBinary = build('pool', 'pool');
 
 // The week before this one, from Monday 00:00 UTC: the pool counts from it.
-const today = new Date();
-const thisMonday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - ((today.getUTCDay() + 6) % 7));
-const lastMonday = new Date(thisMonday - 7 * 86_400_000);
-const inLastWeek = (hours: number): string => new Date(lastMonday.getTime() + hours * 3_600_000).toISOString();
+const counted = lastMonday();
+const inLastWeek = (hours: number): string => new Date(Date.parse(`${counted}T00:00:00Z`) + hours * 3_600_000).toISOString();
 
 const running = new Map<string, ChildProcess>();
 
@@ -107,7 +105,7 @@ function poolConfig(r: TestRegion, settleDelay: string): string {
       control_token_file: file('control_token', CONTROL_TOKEN),
       reader_token_file: file('reader_token', READER_TOKEN),
       api_token_file: file('pool_api_token', POOL_API_TOKEN),
-      counts_from: lastMonday.toISOString().slice(0, 10),
+      counts_from: counted,
       poll_every: '1s',
       settle_delay: settleDelay,
       sign_in: { session_secret_file: file('session_secret', SESSION_SECRET), domains: [MEMBER_HOST], operator_email: OPERATOR_EMAIL },

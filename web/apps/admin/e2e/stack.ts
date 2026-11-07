@@ -33,3 +33,9 @@ export const SESSION_SECRET = 'e2e-session-secret-shared-by-every-region';
 /** The keys of the tests' wallets: anvil's public test keys 0 and 1. */
 export const ALICE_KEY = 'ac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80';
 export const DAVE_KEY = '59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d';
+
+/** The Monday, 00:00 UTC, of the week before this one: the week the harness seeds, as YYYY-MM-DD. */
+export function lastMonday(now = new Date()): string {
+  const thisMonday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - ((now.getUTCDay() + 6) % 7));
+  return new Date(thisMonday - 7 * 86_400_000).toISOString().slice(0, 10);
+}
