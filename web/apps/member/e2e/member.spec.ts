@@ -1,7 +1,7 @@
 // The member site, against two regions, with a browser wallet. Alice is a
 // member in both, Bob waits in both, and Carol applies during the tests.
 import { alice, bob, carol, expect, regionSection, signInAs, test } from './member.ts';
-import { asOperator } from './stack.ts';
+import { asOperator, lastMonday } from './stack.ts';
 
 test('asks a visitor to sign in, and says so when the browser has no wallet', async ({ page }) => {
   await page.goto('/');
@@ -120,4 +120,28 @@ test('asks for another server, which waits for the operator', async ({ page }) =
   await form.getByRole('button', { name: 'Ask for this server' }).click();
   await expect(east.getByRole('table', { name: 'Servers you asked for' }).getByRole('row', { name: /shed-3090/ })).toContainText('waiting for the operator');
   await expect(regionSection(page, 'EU West').getByRole('table', { name: 'Servers you asked for' })).toHaveCount(0);
+});
+
+test('shows earnings week by week, and where each payment stands', async ({ page }) => {
+  await signInAs(page, alice);
+  await page.getByRole('link', { name: 'Earnings', exact: true }).click();
+  await expect(page).toHaveTitle('Earnings · Open Pool members');
+  const week = (region: string) => regionSection(page, region).getByRole('row', { name: new RegExp(lastMonday()) });
+  for (const region of ['US East', 'EU West']) {
+    // Her servers served $0.10; the week's 0.05 ETH less the pool's 15% is hers.
+    await expect(week(region)).toContainText('$0.10');
+    await expect(week(region)).toContainText('0.0425 ETH');
+    await expect(week(region)).toContainText('waiting for the operator’s approval');
+  }
+  // The operator approves EU West's payout. It has no payout wallet, so the payment waits to be sent.
+  await asOperator('eu-west', 'POST', `/v1/payouts/${lastMonday()}/approve`, {});
+  await page.reload();
+  await expect(week('EU West')).toContainText('approved, to be paid');
+  await expect(week('US East')).toContainText('waiting for the operator’s approval');
+});
+
+test('shows the page for an address that is not one', async ({ page }) => {
+  await signInAs(page, alice, '/nowhere');
+  await expect(page.getByRole('heading', { level: 1, name: 'There is no page at this address' })).toBeVisible();
+  await expect(page).toHaveTitle('Page not found · Open Pool members');
 });

@@ -15,6 +15,7 @@ import { PoolSignIn, type SignInOut } from './sign-in.ts';
 import { MemberOverview } from './overview.ts';
 import { MemberApply } from './apply.ts';
 import { MemberServers } from './servers.ts';
+import { MemberEarnings } from './earnings.ts';
 
 const Unauthorized = z.object({ _tag: z.literal('Unauthorized') });
 
@@ -145,6 +146,8 @@ function page(route: Route, ctx: MemberCtx, search: string, said: string): Templ
       return html`<member-overview .ctx=${ctx} data-intent=${said}></member-overview>`;
     case 'servers':
       return html`<member-servers .ctx=${ctx} data-intent=${said}></member-servers>`;
+    case 'earnings':
+      return html`<member-earnings .ctx=${ctx} data-intent=${said}></member-earnings>`;
     case 'apply': {
       const region = regionOf(ctx.regions, search)?.id;
       // Each region the address names starts the form afresh.
@@ -159,4 +162,4 @@ function page(route: Route, ctx: MemberCtx, search: string, said: string): Templ
 }
 
 // The pages' modules register their elements when imported.
-void [MemberOverview, MemberApply, MemberServers];
+void [MemberOverview, MemberApply, MemberServers, MemberEarnings];
