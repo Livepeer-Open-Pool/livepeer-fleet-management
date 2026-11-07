@@ -1,0 +1,9 @@
+{
+  "title": "ServerRequestList",
+  "description": "Requests for servers, newest first.",
+  "type": "object",
+  "required": ["requests"],
+  "properties": {
+    "requests": { "type": "array", "items": { "$ref": "server-request.schema.json" } }
+  }
+}

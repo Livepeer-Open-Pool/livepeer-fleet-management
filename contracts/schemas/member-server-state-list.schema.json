@@ -1,0 +1,9 @@
+{
+  "title": "MemberServerStateList",
+  "description": "A member's servers, in the order they were added, each as fleet control sees it now.",
+  "type": "object",
+  "required": ["servers"],
+  "properties": {
+    "servers": { "type": "array", "items": { "$ref": "member-server-state.schema.json" } }
+  }
+}

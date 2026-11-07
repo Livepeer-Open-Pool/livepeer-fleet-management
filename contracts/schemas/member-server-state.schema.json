@@ -1,0 +1,13 @@
+{
+  "title": "MemberServerState",
+  "description": "One of a member's servers as the pool holds it, and as fleet control sees it now: whether a relay holds its tunnel, its sessions, and each instance's rotation.",
+  "type": "object",
+  "required": ["server", "connected", "sessions", "retiring", "instances"],
+  "properties": {
+    "server": { "$ref": "member-server.schema.json" },
+    "connected": { "type": "boolean", "description": "Whether a relay holds its tunnel; false until fleet control has the server." },
+    "sessions": { "type": "integer", "minimum": 0, "description": "Sessions it is serving, as its relay last reported." },
+    "retiring": { "type": "boolean", "description": "Whether it is being retired: it finishes its sessions, then fleet control removes it." },
+    "instances": { "type": "array", "items": { "$ref": "instance.schema.json" }, "description": "Each deployment assigned to it and its rotation, in deployment id order; empty until fleet control has the server." }
+  }
+}

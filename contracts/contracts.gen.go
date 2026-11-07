@@ -1126,6 +1126,115 @@ func (v *Member) Validate() error {
 	)
 }
 
+// MemberCredential is a new credential for one of a member's servers, shown
+// this once. The server's previous credential stops working, and a server
+// connected with it is disconnected.
+type MemberCredential struct {
+	ServerID string `json:"server_id"`
+
+	// What the server's fleet agent presents to its relay, from the file its
+	// config names as credential_file.
+	Credential string `json:"credential"`
+}
+
+var memberCredentialKeys = []string{"server_id", "credential"}
+
+var memberCredentialServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var memberCredentialCredentialPattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+// UnmarshalJSON decodes a MemberCredential strictly: every field must be present and valid.
+func (v *MemberCredential) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberCredential", memberCredentialKeys); err != nil {
+		return err
+	}
+	type plain MemberCredential
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberCredential) Validate() error {
+	return firstError(
+		checkPattern("MemberCredential.server_id", v.ServerID, memberCredentialServerIDPattern),
+		checkPattern("MemberCredential.credential", v.Credential, memberCredentialCredentialPattern),
+	)
+}
+
+// MemberServerState is one of a member's servers as the pool holds it, and as
+// fleet control sees it now: whether a relay holds its tunnel, its sessions,
+// and each instance's rotation.
+type MemberServerState struct {
+	Server MemberServer `json:"server"`
+
+	// Whether a relay holds its tunnel; false until fleet control has the
+	// server.
+	Connected bool `json:"connected"`
+
+	// Sessions it is serving, as its relay last reported.
+	Sessions int64 `json:"sessions"`
+
+	// Whether it is being retired: it finishes its sessions, then fleet control
+	// removes it.
+	Retiring bool `json:"retiring"`
+
+	// Each deployment assigned to it and its rotation, in deployment id order;
+	// empty until fleet control has the server.
+	Instances []Instance `json:"instances"`
+}
+
+var memberServerStateKeys = []string{"server", "connected", "sessions", "retiring", "instances"}
+
+// UnmarshalJSON decodes a MemberServerState strictly: every field must be present and valid.
+func (v *MemberServerState) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberServerState", memberServerStateKeys); err != nil {
+		return err
+	}
+	type plain MemberServerState
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberServerState) Validate() error {
+	return firstError(
+		checkNested("MemberServerState.server", &v.Server),
+		checkMin("MemberServerState.sessions", v.Sessions, 0),
+		checkList("MemberServerState.instances", v.Instances),
+	)
+}
+
+// MemberServerStateList is a member's servers, in the order they were added,
+// each as fleet control sees it now.
+type MemberServerStateList struct {
+	Servers []MemberServerState `json:"servers"`
+}
+
+var memberServerStateListKeys = []string{"servers"}
+
+// UnmarshalJSON decodes a MemberServerStateList strictly: every field must be present and valid.
+func (v *MemberServerStateList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "MemberServerStateList", memberServerStateListKeys); err != nil {
+		return err
+	}
+	type plain MemberServerStateList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *MemberServerStateList) Validate() error {
+	return firstError(
+		checkList("MemberServerStateList.servers", v.Servers),
+	)
+}
+
 // NewApplication is an application: the draft, and the applicant's signature
 // over the message the pool gave for it.
 type NewApplication struct {
@@ -1850,6 +1959,94 @@ func (v *ServerList) UnmarshalJSON(data []byte) error {
 func (v *ServerList) Validate() error {
 	return firstError(
 		checkList("ServerList.servers", v.Servers),
+	)
+}
+
+// ServerRequest is a member asks to add a server; the operator approves it,
+// assigning its deployments, or declines it, saying why.
+type ServerRequest struct {
+	ID string `json:"id"`
+
+	MemberID string `json:"member_id"`
+
+	Server DeclaredServer `json:"server"`
+
+	// Waiting for the operator, or decided.
+	Status string `json:"status"`
+
+	// Why the operator declined it, for the member to read; empty otherwise.
+	Reason string `json:"reason"`
+
+	// The server's id in fleet control once approved; empty otherwise.
+	ServerID string `json:"server_id"`
+
+	CreatedAt string `json:"created_at"`
+
+	// When the operator decided, UTC; empty while it is pending.
+	DecidedAt string `json:"decided_at"`
+}
+
+var serverRequestKeys = []string{"id", "member_id", "server", "status", "reason", "server_id", "created_at", "decided_at"}
+
+var serverRequestIDPattern = regexp.MustCompile("^[0-9a-f]{12}$")
+
+var serverRequestMemberIDPattern = regexp.MustCompile("^[0-9a-f]{12}$")
+
+var serverRequestReasonPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
+
+var serverRequestServerIDPattern = regexp.MustCompile("^([a-z0-9][a-z0-9_-]{0,62})?$")
+
+var serverRequestDecidedAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
+
+// UnmarshalJSON decodes a ServerRequest strictly: every field must be present and valid.
+func (v *ServerRequest) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ServerRequest", serverRequestKeys); err != nil {
+		return err
+	}
+	type plain ServerRequest
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ServerRequest) Validate() error {
+	return firstError(
+		checkPattern("ServerRequest.id", v.ID, serverRequestIDPattern),
+		checkPattern("ServerRequest.member_id", v.MemberID, serverRequestMemberIDPattern),
+		checkNested("ServerRequest.server", &v.Server),
+		checkEnum("ServerRequest.status", v.Status, "pending", "approved", "declined"),
+		checkPattern("ServerRequest.reason", v.Reason, serverRequestReasonPattern),
+		checkPattern("ServerRequest.server_id", v.ServerID, serverRequestServerIDPattern),
+		checkDateTime("ServerRequest.created_at", v.CreatedAt),
+		checkPattern("ServerRequest.decided_at", v.DecidedAt, serverRequestDecidedAtPattern),
+	)
+}
+
+// ServerRequestList is requests for servers, newest first.
+type ServerRequestList struct {
+	Requests []ServerRequest `json:"requests"`
+}
+
+var serverRequestListKeys = []string{"requests"}
+
+// UnmarshalJSON decodes a ServerRequestList strictly: every field must be present and valid.
+func (v *ServerRequestList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ServerRequestList", serverRequestListKeys); err != nil {
+		return err
+	}
+	type plain ServerRequestList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ServerRequestList) Validate() error {
+	return firstError(
+		checkList("ServerRequestList.requests", v.Requests),
 	)
 }
 
