@@ -124,7 +124,7 @@ flowchart LR
 | Control API | Fleet control | Servers, credentials, deployments, prices, assignments, rotation and tests. |
 | Tester | Relay | Sends each deployment's test straight to the app on every instance connected here, when its server connects and every 10 minutes, and reports the results to fleet control, which decides rotation. |
 | Usage log | Fleet control | Every usage record, append-only and numbered, read by the pool with a cursor. |
-| Fleet agent | GPU server | Opens the tunnel, applies the signed desired state, reports. Under fallback A, routes the node's hostname through the tunnel. |
+| Fleet agent | GPU server | Opens the tunnel, applies the signed desired state, reports. Under fallback A, routes the node's hostname through the tunnel. Started by the one command each credential comes with: the published image, run with the Docker socket, the credential, the relays' addresses and fleet control's public key in its environment. |
 | Fleet console and CLI | Operator tools | The operator's view of servers, deployments, prices, rotation, tests and usage, through the Control API. |
 | Trust policy | Fleet control and pool | Probation, promotion and suspension are fleet control's rules, the same for every server. The pool adds what concerns a member rather than an instance: a ban holds every instance of the member's servers out of rotation and replaces their credentials, and lifting it releases those holds. |
 | Redemption reader | Pool, on the node's host | Reads settled tickets without writing; refuses unknown schema versions; gives the ledger the pot. |
