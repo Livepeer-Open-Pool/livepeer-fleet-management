@@ -75,7 +75,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `pool/cmd/pool-redemption-reader` | Reads settled tickets from the node's database | planned |
 | `contracts/` | Go module: the schemas, the Control API (OpenAPI), examples, and the generated Go types | exists |
 | `web/packages/contracts` | `@lfm/contracts`: the generated Zod schemas | exists |
-| `web/apps/fleet-console` | The operator's fleet console | started: sign-in; servers, with their instances, holds, credentials and retirement; deployments, with their prices, containers and tests |
+| `web/apps/fleet-console` | The operator's fleet console | started: sign-in; servers, with their instances, holds, credentials and retirement; deployments, with their prices, containers and tests; usage, by server or deployment, by hour or day |
 | `web/apps/{marketing,member,admin}` | Open Pool's sites | planned |
 | `tools/archlint`, `tools/cmd/archlint` | The layers, logging and filesize analyzers | exists |
 | `tools/docscheck`, `tools/cmd/docscheck` | The knowledge-base checks | exists |
