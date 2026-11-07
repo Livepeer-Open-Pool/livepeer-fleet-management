@@ -9,7 +9,7 @@ import (
 )
 
 const valid = `{"listen": ":8080", "database": "/var/lib/fleet-control/fleet.db", "api_token_file": "/run/secrets/api_token",
-  "relay_token_file": "/run/secrets/relay_token"}`
+  "relay_token_file": "/run/secrets/relay_token", "signing_key_file": "/var/lib/fleet-control/signing.key"}`
 
 func read(path string) ([]byte, error) {
 	switch path {
@@ -27,6 +27,7 @@ func TestParsesAValidConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	if cfg.Listen != ":8080" || cfg.Database != "/var/lib/fleet-control/fleet.db" || len(cfg.APITokenSHA256) != 64 ||
+		cfg.SigningKeyFile != "/var/lib/fleet-control/signing.key" ||
 		len(cfg.RelayTokenSHA256) != 64 || cfg.RelayTokenSHA256 == cfg.APITokenSHA256 {
 		t.Fatalf("got %+v", cfg)
 	}
@@ -42,6 +43,7 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		{"unreadable token", `"/run/secrets/api_token"`, `"/nope"`, "/nope"},
 		{"unreadable relay token", `"/run/secrets/relay_token"`, `"/nada"`, "/nada"},
 		{"unknown field", `"listen"`, `"port": 1, "listen"`, "port"},
+		{"relative signing key", `"/var/lib/fleet-control/signing.key"`, `"signing.key"`, "signing_key_file"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

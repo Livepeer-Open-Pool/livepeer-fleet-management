@@ -23,6 +23,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/service"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 )
@@ -56,7 +57,14 @@ func run(ctx context.Context, path string) error {
 	}
 	log := logging.New(os.Stdout, "fleet-agent").With("server_id", cfg.ServerID)
 	log.Info("starting", "event", "start", "relay_url", cfg.RelayURL, "relay_quic", cfg.RelayQUIC, "apps", len(cfg.Apps))
-	agent := service.New(dialers(cfg), runtime.Handler(cfg.Apps, log), log)
+	keeper := &service.Keeper{Key: cfg.OperatorKey, ServerID: cfg.ServerID, Store: store.NewStateFile(cfg.StateDir), Log: log}
+	if err := keeper.Load(); err != nil {
+		log.Warn("the kept desired state does not hold; waiting for a new one", "event", "desired_state_unloaded", "error", err)
+	}
+	handler := http.NewServeMux()
+	handler.Handle("PUT "+runtime.DesiredStatePath, runtime.DesiredState(keeper, log))
+	handler.Handle("/", runtime.Handler(cfg.Apps, log))
+	agent := service.New(dialers(cfg), handler, log)
 	if cfg.NodeFallbackListen != "" {
 		// This server cannot reach the node's public address: its apps reach
 		// it here, and the agent carries them through the tunnel.

@@ -2,6 +2,8 @@ package store_test
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,17 +13,36 @@ import (
 	"time"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
 var hash = strings.Repeat("d", 64)
 
-const relayConfig = `{"revision":7,
+// relayConfig is a catalog, with "%s" for gpu-1's credential hash.
+var relayConfig = strings.Replace(relayConfigTemplate, "DESIRED", stateJSON(signedState("gpu-1")), 1)
+
+const relayConfigTemplate = `{"revision":7,
  "deployments":[{"id":"chat","capability":"chat","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":""},
                 {"id":"embed","capability":"embed","mode":"single-shot","capacity":8,"price_usd":"0.001","price_unit":"request","events_path":""}],
  "tests":[{"deployment_id":"chat","test":` + modelsTest + `}],
- "servers":[{"id":"gpu-1","credential_sha256":"%s","deployments":["chat","embed"],"in_rotation":["chat"]}]}`
+ "servers":[{"id":"gpu-1","credential_sha256":"%s","deployments":["chat","embed"],"in_rotation":["chat"],"desired_state":DESIRED}]}`
+
+// signedState is a server's desired state, signed with a key of zeros.
+func signedState(server string) desired.Signed {
+	file, err := desired.Generate(desired.Spec{})
+	if err != nil {
+		panic(err)
+	}
+	return desired.Sign(ed25519.NewKeyFromSeed(make([]byte, ed25519.SeedSize)), server, time.Unix(1_800_000_000, 0), file)
+}
+
+func stateJSON(s desired.Signed) string {
+	data, _ := json.Marshal(map[string]any{"server_id": s.ServerID, "issued_at": s.IssuedAt, "generation": s.Generation,
+		"compose": s.Compose, "signature": s.Signature})
+	return string(data)
+}
 
 // modelsTest is a test as fleet control keeps it.
 const modelsTest = `{"method":"GET","path":"/v1/models","headers":[],"body_kind":"none","body":"","expect_status":200,
@@ -49,6 +70,9 @@ func TestTheCatalogComesFromFleetControlWithTheRelayToken(t *testing.T) {
 	if cat.Revision != 7 || len(cat.Deployments) != 2 || cat.Deployments[0].PriceUSD != "0.002" ||
 		len(cat.Servers) != 1 || cat.Servers[0].CredentialSHA256 != hash || !reflect.DeepEqual(cat.Servers[0].InRotation, []string{"chat"}) {
 		t.Fatalf("got %+v", cat)
+	}
+	if cat.Servers[0].DesiredState != signedState("gpu-1") {
+		t.Fatalf("gpu-1's desired state, as fleet control signed it: %+v", cat.Servers[0].DesiredState)
 	}
 	chat, embed := cat.Deployments[0], cat.Deployments[1]
 	if !chat.Test.Defined() || chat.Test.Path != "/v1/models" || chat.Test.ExpectJSON[0].Path != "data[0].id" || embed.Test.Defined() {
@@ -117,7 +141,8 @@ func TestTheLastCatalogIsKeptForWhenFleetControlIsDown(t *testing.T) {
 		Deployments: []types.Deployment{
 			{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 4, PriceUSD: "0.002", PriceUnit: types.PerRequest, Test: test},
 			{ID: "embed", Capability: "embed", Mode: types.SingleShot, Capacity: 8, PriceUSD: "0.001", PriceUnit: types.PerRequest}},
-		Servers: []types.Server{{ID: "gpu-1", CredentialSHA256: hash, Deployments: []string{"chat"}, InRotation: []string{"chat"}}}}
+		Servers: []types.Server{{ID: "gpu-1", CredentialSHA256: hash, Deployments: []string{"chat"}, InRotation: []string{"chat"},
+			DesiredState: signedState("gpu-1")}}}
 	if err := cache.Save(want); err != nil {
 		t.Fatal(err)
 	}

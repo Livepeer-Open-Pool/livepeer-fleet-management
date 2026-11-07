@@ -218,6 +218,28 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/signing-key:
+    get:
+      operationId: getSigningKey
+      summary: The public key agents verify their desired state by
+      description: >
+        Fleet control signs each server's desired state with the private half,
+        kept in its signing_key_file. Every agent is installed with this.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The public key.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/signing-key.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/servers:
     get:
       operationId: listServers

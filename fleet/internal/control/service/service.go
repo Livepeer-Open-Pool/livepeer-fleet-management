@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -19,7 +20,8 @@ import (
 // Control is fleet control's service. It is safe for concurrent use.
 type Control struct {
 	Now   func() time.Time
-	Rules Rules // decide rotation from test results
+	Rules Rules              // decide rotation from test results
+	Key   ed25519.PrivateKey // signs each server's desired state
 	store *store.Store
 
 	mu      sync.Mutex
@@ -62,9 +64,14 @@ func (c *Control) Wait(ctx context.Context, after int64) (int64, error) {
 	}
 }
 
-// RelayView is what relays serve, as of one revision.
+// RelayView is what relays serve, as of one revision, with each server's
+// desired state signed for it.
 func (c *Control) RelayView(ctx context.Context) (types.RelayView, error) {
-	return c.store.RelayView(ctx)
+	view, err := c.store.RelayView(ctx)
+	if err != nil {
+		return view, err
+	}
+	return view, c.signDesiredStates(&view)
 }
 
 // newCredential makes a credential and its SHA-256, the only form kept.

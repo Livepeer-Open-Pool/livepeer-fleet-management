@@ -53,7 +53,13 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	defer s.Close()
-	api := runtime.API{Control: service.New(s), OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
+	key, err := store.LoadOrCreateKey(cfg.SigningKeyFile)
+	if err != nil {
+		return err
+	}
+	control := service.New(s)
+	control.Key = key
+	api := runtime.API{Control: control, OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
 		RelayWait: relayWait, Log: log}
 	server := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go api.FinishRetirements(ctx, 5*time.Second)

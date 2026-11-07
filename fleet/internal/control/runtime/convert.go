@@ -11,13 +11,23 @@ import (
 // else.
 
 func toDeployment(d types.Deployment) contracts.Deployment {
-	return contracts.Deployment{ID: d.ID, Capability: d.Capability, Image: d.Image, Port: int64(d.Port), Mode: d.Mode,
-		Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath}
+	out := contracts.Deployment{ID: d.ID, Capability: d.Capability, Image: d.Image, Command: append([]string{}, d.Command...),
+		Env: make([]contracts.EnvVar, 0, len(d.Env)), Port: int64(d.Port), GPUs: d.GPUs, ShmSize: d.ShmSize, CachePath: d.CachePath,
+		Mode: d.Mode, Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath}
+	for _, e := range d.Env {
+		out.Env = append(out.Env, contracts.EnvVar{Name: e.Name, Value: e.Value})
+	}
+	return out
 }
 
 func fromDeployment(d contracts.Deployment) types.Deployment {
-	return types.Deployment{ID: d.ID, Capability: d.Capability, Image: d.Image, Port: int(d.Port), Mode: d.Mode,
-		Capacity: int(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath}
+	out := types.Deployment{ID: d.ID, Capability: d.Capability, Image: d.Image, Command: d.Command, Port: int(d.Port),
+		GPUs: d.GPUs, ShmSize: d.ShmSize, CachePath: d.CachePath, Mode: d.Mode, Capacity: int(d.Capacity),
+		PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath}
+	for _, e := range d.Env {
+		out.Env = append(out.Env, types.EnvVar{Name: e.Name, Value: e.Value})
+	}
+	return out
 }
 
 func toServer(s types.Server) contracts.Server {
@@ -69,8 +79,10 @@ func toRelayConfig(view types.RelayView) contracts.RelayConfig {
 			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath})
 	}
 	for _, s := range view.Servers {
+		d := s.DesiredState
 		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256,
-			Deployments: s.Deployments, InRotation: s.InRotation})
+			Deployments: s.Deployments, InRotation: s.InRotation, DesiredState: contracts.DesiredState{ServerID: d.ServerID,
+				IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose, Signature: d.Signature}})
 	}
 	return out
 }

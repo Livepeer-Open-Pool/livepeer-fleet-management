@@ -6,18 +6,29 @@ import (
 	"testing"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/config"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 )
 
 const valid = `{
   "server_id": "gpu-1",
   "relay_url": "wss://relay.example.com/tunnel",
   "credential_file": "/run/secrets/server_credential",
+  "operator_key_file": "/etc/fleet/operator.key",
+  "state_dir": "/var/lib/fleet-agent",
   "apps": [{"deployment": "gpu", "url": "http://127.0.0.1:8000"}]
 }`
 
+// operatorKey is fleet control's public key, as it shows it.
+const operatorKey = "O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik"
+
 func read(path string) ([]byte, error) {
-	if path == "/run/secrets/server_credential" {
+	switch path {
+	case "/run/secrets/server_credential":
 		return []byte("cred\n"), nil
+	case "/etc/fleet/operator.key":
+		return []byte(operatorKey + "\n"), nil
+	case "/etc/fleet/not-a-key":
+		return []byte("not a key\n"), nil
 	}
 	return nil, errors.New("no such file")
 }
@@ -27,7 +38,8 @@ func TestParsesAValidConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.ServerID != "gpu-1" || cfg.Credential != "cred" || len(cfg.Apps) != 1 || cfg.Apps[0].Deployment != "gpu" {
+	if cfg.ServerID != "gpu-1" || cfg.Credential != "cred" || len(cfg.Apps) != 1 || cfg.Apps[0].Deployment != "gpu" ||
+		desired.EncodePublicKey(cfg.OperatorKey) != operatorKey || cfg.StateDir != "/var/lib/fleet-agent" {
 		t.Fatalf("got %+v", cfg)
 	}
 }
@@ -42,6 +54,9 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		{"twice the same deployment", `[{"deployment": "gpu", "url": "http://127.0.0.1:8000"}]`,
 			`[{"deployment": "gpu", "url": "http://127.0.0.1:8000"}, {"deployment": "gpu", "url": "http://127.0.0.1:8001"}]`, "twice"},
 		{"unknown field", `"server_id"`, `"serverid": "x", "server_id"`, "serverid"},
+		{"no operator key", `"/etc/fleet/operator.key"`, `"/nope"`, "operator_key_file"},
+		{"not a key", `"/etc/fleet/operator.key"`, `"/etc/fleet/not-a-key"`, "the 43 characters"},
+		{"relative state folder", `"/var/lib/fleet-agent"`, `"state"`, "state_dir"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

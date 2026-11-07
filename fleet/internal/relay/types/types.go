@@ -13,6 +13,7 @@ import (
 	"time"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 )
 
 // Modes a deployment runs in, as the node names them.
@@ -87,6 +88,9 @@ type Server struct {
 	CredentialSHA256 string   `json:"credential_sha256"` // hex; the credential itself is never stored
 	Deployments      []string `json:"deployments"`       // the deployments it serves
 	InRotation       []string `json:"in_rotation"`       // those it takes new sessions for
+	// DesiredState is what it runs, as fleet control signed it for it; the
+	// relay hands it to the server's agent, which verifies it.
+	DesiredState desired.Signed `json:"-"`
 }
 
 // Validate reports the first way s cannot serve.

@@ -15,7 +15,7 @@ var schemas = map[string]string{
   "title": "Item",
   "description": "One thing in a box.",
   "type": "object",
-  "required": ["item_id", "kind", "made_at", "count", "fragile", "price_usd", "ok"],
+  "required": ["item_id", "kind", "made_at", "count", "fragile", "price_usd", "ok", "gpus"],
   "properties": {
     "item_id": { "type": "string", "pattern": "^[a-z]+$", "description": "Names the item." },
     "kind": { "type": "string", "enum": ["small", "large"] },
@@ -23,7 +23,8 @@ var schemas = map[string]string{
     "count": { "type": "integer", "minimum": 1, "maximum": 10 },
     "fragile": { "type": "boolean" },
     "price_usd": { "type": "string", "pattern": "^[0-9]+$" },
-    "ok": { "type": "boolean" }
+    "ok": { "type": "boolean" },
+    "gpus": { "type": "string", "enum": ["all", "none"] }
   }
 }`,
 	"box.schema.json": `{
@@ -50,6 +51,7 @@ func TestRendersGoTypes(t *testing.T) {
 		"\tFragile bool `json:\"fragile\"`",
 		"\tPriceUSD string `json:\"price_usd\"`",
 		"\tOK bool `json:\"ok\"`",
+		"\tGPUs string `json:\"gpus\"`",
 		"\tItems []Item `json:\"items\"`",
 		"\tLabel Item `json:\"label\"`",
 		`checkPattern("Item.item_id", v.ItemID, itemItemIDPattern)`,

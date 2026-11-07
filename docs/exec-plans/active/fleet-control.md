@@ -146,3 +146,16 @@ Written when `lfm-6sx` closes.
   to route by. The signature covers `lfm-desired-state-v1`, the server id,
   the issue time and the file. Keeping the signing key is fleet control's
   (`lfm-6sx.10`), so the shared package does no I/O.
+- **2026-11-06. Relays carry each server's desired state in their catalog**
+  (`lfm-6sx.10`). Fleet control signs every server's file into each answer to
+  a relay's long poll, so a change of assignment or deployment reaches the
+  agent at the revision that made it, with no channel of its own. A relay
+  hands an agent its state, as a PUT of `/fleet/desired-state` over the
+  tunnel, when the server connects and when the generation changes; the agent
+  answers 204, or 400 or 409 with why it refused, and a state not taken is
+  sent again 5 seconds later. An agent refuses a state older than the one it
+  runs, so a relay serving a cached catalog cannot roll it back.
+- **2026-11-06. Deployments gain what a container needs**: command,
+  environment, GPUs (all, none or a number), shared memory and a cache path.
+  The cache volume is named after the deployment, so a new image keeps the
+  model files.

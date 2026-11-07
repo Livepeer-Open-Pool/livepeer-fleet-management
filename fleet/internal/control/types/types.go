@@ -6,6 +6,7 @@ import (
 	"time"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 )
 
 // Modes, price units and rotation, as the Control API names them.
@@ -22,11 +23,18 @@ const (
 // Deployment is a capability the operator offers, at the operator's price.
 type Deployment struct {
 	ID, Capability, Image string
+	Command               []string // arguments to the image's entrypoint
+	Env                   []EnvVar
 	Port, Capacity        int
+	GPUs                  string // all, none, or a number
+	ShmSize, CachePath    string // empty for Docker's default, and for no cache
 	Mode                  string
 	PriceUSD, PriceUnit   string // the price is a decimal string, never a float
 	EventsPath            string // empty: the app gets no session events
 }
+
+// EnvVar is one environment variable of a deployment's container.
+type EnvVar struct{ Name, Value string }
 
 // Server is a GPU server in the fleet. Fleet control knows its credential
 // only by its SHA-256.
@@ -85,7 +93,8 @@ type RelayServer struct {
 	ID               string
 	CredentialSHA256 string
 	Deployments      []string
-	InRotation       []string // those of Deployments it takes new sessions for
+	InRotation       []string       // those of Deployments it takes new sessions for
+	DesiredState     desired.Signed // what it runs, signed for it
 }
 
 // DeploymentTest is a deployment's test.

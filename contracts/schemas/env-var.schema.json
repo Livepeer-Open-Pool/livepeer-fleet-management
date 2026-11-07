@@ -1,0 +1,10 @@
+{
+  "title": "EnvVar",
+  "description": "One environment variable of a deployment's container.",
+  "type": "object",
+  "required": ["name", "value"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,127}$" },
+    "value": { "type": "string", "pattern": "^[^\\x00]*$", "description": "Taken as it is: a $ is not a variable." }
+  }
+}

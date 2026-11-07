@@ -1,0 +1,13 @@
+{
+  "title": "DesiredState",
+  "description": "What a server runs: a Docker Compose file of its apps, signed by fleet control's key for this server at this time. The agent verifies it against the operator's key and refuses anything reaching outside the containers.",
+  "type": "object",
+  "required": ["server_id", "issued_at", "generation", "compose", "signature"],
+  "properties": {
+    "server_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "issued_at": { "type": "integer", "minimum": 0, "description": "When fleet control signed it, in Unix seconds." },
+    "generation": { "type": "string", "pattern": "^[0-9a-f]{32}$", "description": "Names the file by its content; it changes when the file does." },
+    "compose": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "The Compose file, as JSON." },
+    "signature": { "type": "string", "pattern": "^[A-Za-z0-9+/]{86}==$", "description": "Base64 Ed25519 signature." }
+  }
+}

@@ -3,7 +3,9 @@ package store_test
 import (
 	"context"
 	"errors"
+	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +32,9 @@ func open(t *testing.T) (*store.Store, string) {
 
 func chat(price string) types.Deployment {
 	return types.Deployment{ID: "chat", Capability: "chat", Image: "ghcr.io/x/vllm@sha256:" + strings.Repeat("a", 64),
-		Port: 8000, Mode: types.SingleShot, Capacity: 4, PriceUSD: price, PriceUnit: types.PerRequest}
+		Command: []string{"--model", "Qwen/Qwen2.5-7B-Instruct"}, Env: []types.EnvVar{{Name: "HF_HOME", Value: "/cache"}},
+		Port: 8000, GPUs: "1", ShmSize: "8g", CachePath: "/cache",
+		Mode: types.SingleShot, Capacity: 4, PriceUSD: price, PriceUnit: types.PerRequest}
 }
 
 func TestADeploymentIsStoredAndReplaced(t *testing.T) {
@@ -42,7 +46,7 @@ func TestADeploymentIsStoredAndReplaced(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := s.Deployment(ctx, "chat")
-	if err != nil || got != chat("0.003") {
+	if err != nil || !reflect.DeepEqual(got, chat("0.003")) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 	all, _ := s.Deployments(ctx)
@@ -183,5 +187,24 @@ func TestARelaysViewIsOneConsistentRead(t *testing.T) {
 	}
 	if v := view.Servers[1]; v.ID != "gpu-2" || v.CredentialSHA256 != "hash-2" || len(v.Deployments) != 1 {
 		t.Fatalf("second server: %+v", v)
+	}
+}
+
+func TestTheSigningKeyIsCreatedOnceAndReadBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "signing.key")
+	first, err := store.LoadOrCreateKey(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Fatalf("the key file is private: %v", info.Mode())
+	}
+	second, err := store.LoadOrCreateKey(path)
+	if err != nil || !first.Equal(second) {
+		t.Fatalf("the same key comes back: %v", err)
+	}
+	_ = os.WriteFile(path, []byte("not a key\n"), 0o600)
+	if _, err := store.LoadOrCreateKey(path); err == nil || !strings.Contains(err.Error(), "does not hold a signing key") {
+		t.Fatalf("a file holding something else is refused: %v", err)
 	}
 }
