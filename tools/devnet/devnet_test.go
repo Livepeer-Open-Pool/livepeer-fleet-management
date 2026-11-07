@@ -169,6 +169,12 @@ func TestTheDevnetHasLivepeersContractsAndAFreshPriceFeed(t *testing.T) {
 	if err != nil || word(t, decimals, 0).Int64() != 8 {
 		t.Fatalf("decimals: %s, %v", decimals, err)
 	}
+	// The node checks that its feed quotes ETH / USD, by its description: an
+	// ABI string, its length at word 1 and its bytes from word 2.
+	description, err := rpc(url, "eth_call", map[string]string{"to": feed, "data": "0x7284e416"}, "latest")
+	if err != nil || word(t, description, 1).Int64() != 9 || !strings.HasPrefix(strings.TrimPrefix(description, "0x")[128:], "455448202f20555344") {
+		t.Errorf("description %s, %v: want ETH / USD", description, err)
+	}
 	time.Sleep(2 * time.Second) // a block or two since the devnet started
 	latest, err := rpc(url, "eth_call", map[string]string{"to": feed, "data": "0xfeaf968c"}, "latest")
 	if err != nil {
