@@ -70,7 +70,8 @@ hands each the session. The operator signs in with an API token, which the conso
 the browser's local storage until they sign out, or until fleet control stops
 knowing it. In development, `FLEET_API_URL=<fleet control> pnpm -C
 web/apps/fleet-console dev` serves `/config.json`, the policy and every
-address itself.
+address itself. Its browser tests (`make web-browser`) serve the built console
+the same way, with `vite preview`, against a fleet control of their own.
 
 ## Acceptance specs
 

@@ -158,6 +158,7 @@ request. Each message names the rule broken and how to fix it.
 | Contract with Docker | The agent's Compose driver brings a file up, leaves running apps alone when applied again, removes the apps and networks a file drops, and joins and leaves its apps' networks | `fleet/internal/agent/store` (`make contract`) |
 | Contract round trips | Go and Zod both accept every valid example unchanged and refuse every invalid one; the OpenAPI document is valid | `contracts/contracts_test.go`, `web/packages/contracts/test`, `tools/contractgen` |
 | Web | `tsc` and the tests of every web package | `web/` |
+| The console in a browser | The built console, served with its Content-Security-Policy, reaches a real fleet control on another origin: it signs in, manages servers and deployments, and shows usage a relay delivered. A script error, or a request the browser blocks for CORS or the policy, fails the test | `web/apps/fleet-console/e2e` (`make web-browser`) |
 | Formatting and vet | `gofmt` and `go vet` across every module | `Makefile` |
 
 To change a rule, change its code, its tests and this table in the same pull
