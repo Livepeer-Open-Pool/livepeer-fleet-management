@@ -5,7 +5,8 @@
 // window, from the first day the pool counts, and each window closes into
 // the batch the settlement rule gives once its end and the settle delay
 // have passed. It signs people in: members with their wallet, the operator
-// with a code mailed to them.
+// with a code mailed to them. It keeps the terms of service, which the
+// operator publishes.
 //
 //	pool -config pool.json
 package main
@@ -23,6 +24,9 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
+	peopleruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/runtime"
+	peopleservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
+	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/configfile"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
@@ -75,6 +79,11 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	defer ledger.Close()
+	people, err := peoplestore.Open(cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer people.Close()
 
 	mux := http.NewServeMux()
 	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, OperatorTokenSHA256: cfg.APITokenSHA256,
@@ -86,6 +95,11 @@ func run(ctx context.Context, path string) error {
 		Operator: &signinservice.Operator{Store: memory, Tokens: tokens, Mail: mailer, Email: signIn.OperatorEmail, Now: time.Now,
 			Log: log},
 		Log: log,
+	}.Register(mux)
+	peopleruntime.API{
+		Terms: &peopleservice.Terms{Store: people, Now: time.Now},
+		Gate:  session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256},
+		Log:   log,
 	}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)

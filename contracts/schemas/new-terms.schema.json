@@ -1,0 +1,10 @@
+{
+  "title": "NewTerms",
+  "description": "Terms the operator publishes as the next version of a scope. Publishing the text already in force changes nothing.",
+  "type": "object",
+  "required": ["scope", "body"],
+  "properties": {
+    "scope": { "type": "string", "enum": ["global", "regional"], "description": "The whole pool's terms, or this region's." },
+    "body": { "type": "string", "pattern": "\\S", "description": "The terms as text, at most 256 KiB." }
+  }
+}

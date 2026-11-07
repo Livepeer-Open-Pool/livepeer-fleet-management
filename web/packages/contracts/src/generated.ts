@@ -200,6 +200,15 @@ export const NewServer = z.object({
 });
 export type NewServer = z.infer<typeof NewServer>;
 
+/** Terms the operator publishes as the next version of a scope. Publishing the text already in force changes nothing. */
+export const NewTerms = z.object({
+  /** The whole pool's terms, or this region's. */
+  scope: z.enum(["global", "regional"]),
+  /** The terms as text, at most 256 KiB. */
+  body: z.string().regex(new RegExp("\\S")),
+});
+export type NewTerms = z.infer<typeof NewTerms>;
+
 /** Asks for a sign-in code mailed to the operator. The answer is the same whatever the address, so it never tells whose address is the operator's. */
 export const OperatorCodeRequest = z.object({
   /** The operator's email address. */
@@ -374,6 +383,27 @@ export const SigningKey = z.object({
   public_key: z.string().regex(new RegExp("^[A-Za-z0-9_-]{43}$")),
 });
 export type SigningKey = z.infer<typeof SigningKey>;
+
+/** One published version of the terms of service: the whole pool's, or this region's on top of them. An applicant signs the hash of each version in force. */
+export const Terms = z.object({
+  /** The whole pool's terms, or this region's. */
+  scope: z.enum(["global", "regional"]),
+  /** Counts up from 1 within the scope. */
+  version: z.int().min(1),
+  /** The terms as text, at most 256 KiB. */
+  body: z.string().regex(new RegExp("\\S")),
+  /** The body's SHA-256, as hex. */
+  hash: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+  /** When this version came into force. */
+  published_at: z.iso.datetime({ offset: true }),
+});
+export type Terms = z.infer<typeof Terms>;
+
+/** The latest terms of each scope published so far: the whole pool's first, then this region's. Empty until the operator publishes any; the pool takes no applications until the whole pool's are published. */
+export const TermsInForce = z.object({
+  terms: z.array(Terms),
+});
+export type TermsInForce = z.infer<typeof TermsInForce>;
 
 /** One test of an instance: what a relay found when it sent the deployment's test to the server. */
 export const TestResult = z.object({

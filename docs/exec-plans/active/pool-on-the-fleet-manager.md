@@ -140,6 +140,15 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   Mail is a provider, since applications and batches will mail the operator
   too, and it sends through Resend's API with plain HTTP rather than
   Resend's SDK.
+- **2026-11-07. Each domain keeps its own tables in the pool's one
+  database** (`lfm-xnk.2`). The people's store opens the ledger's file and
+  tracks its migrations in `people_migrations`, beside the ledger's
+  `migrations`, so neither touches the other's tables and a backup is one
+  file. The operator reaches the people's endpoints with a session or with
+  the API token the CLI uses; `providers/session` tells which.
+- **2026-11-07. Terms are not audited yet** (`lfm-xnk.2`): the log records
+  who published each version, and `lfm-xnk.6` brings the audit log, for
+  terms and every other operator action.
 
 ## Surprises
 
