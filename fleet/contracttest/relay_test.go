@@ -240,16 +240,32 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
-	t.Run("a relay killed mid-session comes back and serves, the session it lost no longer taking capacity", func(t *testing.T) {
+	t.Run("a relay killed mid-session comes back, books the session it lost, and serves", func(t *testing.T) {
 		lost, _ := reserve(t, stack, "relay-1-live")
 		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
 			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", lost)
 		})
+		// The relay keeps its meter's checkpoint every second: a session
+		// younger than that is not in one yet, as in a real crash. Two seconds
+		// see it kept.
+		time.Sleep(2 * time.Second)
 		stack.must("kill", "relay")
 		restarted := time.Now()
 		stack.startKilled("relay", restarted)
 		waitFor(t, "the restarted relay to re-attach", 15*time.Second, func() bool {
 			return hasEvent(stack.logs("relay", restarted), "reattached")
+		})
+		// The session's usage, ended at the relay's last checkpoint before it
+		// was killed, reaches fleet control.
+		waitFor(t, "fleet control to have the lost session's usage", 30*time.Second, func() bool {
+			var page contracts.UsageFeedPage
+			stack.operator(t, http.MethodGet, "/v1/usage?limit=1000", "", &page)
+			for _, e := range page.Entries {
+				if e.Record.SessionID == lost && e.Record.DurationMs > 0 {
+					return true
+				}
+			}
+			return false
 		})
 		waitFor(t, "the node to offer live again", 45*time.Second, func() bool {
 			body, err := get(stack.node + "/discovery")

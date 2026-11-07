@@ -70,6 +70,12 @@ func (m *Meter) Released(session string, at time.Time) {
 		return
 	}
 	delete(m.open, session)
+	m.endLocked(session, s, at)
+}
+
+// endLocked books a session ended at at: a persistent one as its record, a
+// single-shot one as a request in its instance's minute.
+func (m *Meter) endLocked(session string, s metered, at time.Time) {
 	d := s.deployment
 	if d.Mode == types.Persistent {
 		duration := max(at.Sub(s.start).Milliseconds(), 0)
@@ -83,6 +89,40 @@ func (m *Meter) Released(session string, at time.Time) {
 		m.buckets = map[bucket]int64{}
 	}
 	m.buckets[bucket{server: s.server, owner: s.owner, deployment: d.ID, minute: at.UTC().Truncate(time.Minute), price: d.PriceUSD}]++
+}
+
+// Checkpoint is what the meter holds at at, for a relay to keep: what it
+// books if the relay stops before it is taken.
+func (m *Meter) Checkpoint(at time.Time) types.MeterCheckpoint {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := types.MeterCheckpoint{At: at, Open: []types.OpenSession{}, Done: append([]types.UsageRecord{}, m.done...),
+		Requests: []types.RequestCount{}}
+	for session, s := range m.open {
+		c.Open = append(c.Open, types.OpenSession{Session: session, Server: s.server, Owner: s.owner, Deployment: s.deployment, Start: s.start})
+	}
+	sort.Slice(c.Open, func(i, j int) bool { return c.Open[i].Session < c.Open[j].Session })
+	for b, n := range m.buckets {
+		c.Requests = append(c.Requests, types.RequestCount{Server: b.server, Owner: b.owner, Deployment: b.deployment, Minute: b.minute,
+			Price: b.price, Requests: n})
+	}
+	return c
+}
+
+// Recover books what a stopped relay's meter held at its last checkpoint: a
+// session open then ends then, as the relay knew it last; the rest is booked
+// as it would have been. It answers every record, the minutes not yet over
+// included. A record booked twice, from a checkpoint and from the outbox,
+// has the same id, and fleet control keeps one.
+func (m *Meter) Recover(c types.MeterCheckpoint) []types.UsageRecord {
+	recovered := &Meter{RelayID: m.RelayID, done: append([]types.UsageRecord{}, c.Done...), buckets: map[bucket]int64{}}
+	for _, r := range c.Requests {
+		recovered.buckets[bucket{server: r.Server, owner: r.Owner, deployment: r.Deployment, minute: r.Minute, price: r.Price}] += r.Requests
+	}
+	for _, o := range c.Open {
+		recovered.endLocked(o.Session, metered{deployment: o.Deployment, server: o.Server, owner: o.Owner, start: o.Start}, c.At)
+	}
+	return recovered.Take(c.At.Add(time.Minute + minuteGrace)) // every minute up to the checkpoint's is over
 }
 
 // Take returns the records finished by now: every session released, and

@@ -40,7 +40,13 @@ func (c *Credential) Save(secret string) error {
 		}
 		return nil
 	}
-	tmp, err := os.CreateTemp(c.dir, CredentialFile+".*")
+	return writeAtomically(c.dir, CredentialFile, []byte(secret))
+}
+
+// writeAtomically writes data to name in dir, readable by its owner only,
+// replacing the file in a single rename so a crash never leaves half of it.
+func writeAtomically(dir, name string, data []byte) error {
+	tmp, err := os.CreateTemp(dir, name+".*")
 	if err != nil {
 		return err
 	}
@@ -49,7 +55,7 @@ func (c *Credential) Save(secret string) error {
 		tmp.Close()
 		return err
 	}
-	if _, err := tmp.WriteString(secret); err != nil {
+	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
 		return err
 	}
@@ -60,5 +66,5 @@ func (c *Credential) Save(secret string) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), c.path())
+	return os.Rename(tmp.Name(), filepath.Join(dir, name))
 }
