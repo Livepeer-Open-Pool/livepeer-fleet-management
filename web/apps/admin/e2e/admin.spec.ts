@@ -3,7 +3,7 @@
 // another server, and the operator then works with him; Alice's week, which
 // the harness seeded, is then paid. They run in order.
 import { card, codeAfter, dave, expect, mailbox, regionSection, signInAsOperator, test } from './admin.ts';
-import { apply, requestServer, toFleet } from './pool-api.ts';
+import { apply, asOperator, requestServer, toFleet } from './pool-api.ts';
 import { OPERATOR_EMAIL, lastMonday } from './stack.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -104,4 +104,36 @@ test('approves a member’s request for another server from the link mailed, and
   await expect(page.getByRole('status')).toContainText('Declined attic-3060 for Dave in US East.');
   await expect(card(page, 'US East', 'attic-3060')).toHaveCount(0);
   await expect(regionSection(page, 'EU West')).toContainText('No requests for servers wait for you.');
+});
+
+test('lists the members, bans one with a reason, and lifts the ban', async ({ page }) => {
+  type Servers = { servers: { owner_id: string; instances: { deployment_id: string; hold: boolean; reason: string }[] }[] };
+  const daveHeld = async (): Promise<boolean[]> => {
+    const { members } = await asOperator<{ members: { id: string; display_name: string }[] }>('us-east', 'GET', '/v1/members');
+    const id = members.find((m) => m.display_name === 'Dave')!.id;
+    const { servers } = await toFleet<Servers>('us-east', 'GET', '/v1/servers');
+    return servers.filter((s) => s.owner_id === `member:${id}`).flatMap((s) => s.instances.map((x) => x.hold));
+  };
+  await signInAsOperator(page);
+  await page.getByRole('link', { name: 'Members', exact: true }).click();
+  await expect(regionSection(page, 'US East').getByRole('row', { name: /Dave/ })).toContainText('active');
+  await expect(regionSection(page, 'US East').getByRole('row', { name: /Alice/ })).toContainText('active');
+  await expect(regionSection(page, 'EU West').getByRole('row', { name: /Dave/ })).toHaveCount(0);
+
+  await regionSection(page, 'US East').getByRole('link', { name: 'Dave' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Dave' })).toBeVisible();
+  await expect(page).toHaveURL(/\/members\/[0-9a-f]{12}\?region=us-east$/);
+  await expect(page.getByRole('row', { name: /shed-3090/ })).toContainText('chat');
+  await expect(page.getByRole('row', { name: /loft-4090/ })).toContainText('image');
+
+  await page.getByRole('button', { name: 'Ban this member' }).click();
+  await page.getByRole('dialog').getByLabel('Reason').fill('Served a modified image.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Ban member' }).click();
+  await expect(page.getByText('Banned in US East: Served a modified image.')).toBeVisible();
+  // The pool holds every instance of his servers out of rotation.
+  await expect.poll(daveHeld, { timeout: 45_000 }).toEqual([true, true]);
+
+  await page.getByRole('button', { name: 'Lift the ban' }).click();
+  await expect(page.getByText('Active in US East.')).toBeVisible();
+  await expect.poll(daveHeld, { timeout: 45_000 }).toEqual([false, false]);
 });
