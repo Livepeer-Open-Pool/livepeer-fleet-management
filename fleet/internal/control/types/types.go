@@ -14,8 +14,9 @@ const (
 	Persistent = "persistent"
 	PerHour    = "hour"
 	PerRequest = "request"
-	InRotation = "in"
-	OutOfIt    = "out"
+	Probation  = "probation" // a new instance, until it passes its test
+	InRotation = "in"        // takes new sessions
+	OutOfIt    = "out"       // takes none; passing tests brings it back unless it is held
 )
 
 // Deployment is a capability the operator offers, at the operator's price.
@@ -34,6 +35,19 @@ type Server struct {
 	Deployments []string // in id order
 	Rotation    string
 	CreatedAt   time.Time
+}
+
+// Instance is a server's assignment to a deployment, and whether it takes
+// new sessions.
+type Instance struct {
+	DeploymentID string
+	Rotation     string // Probation, InRotation or OutOfIt
+	// Hold keeps Rotation where an operator put it: tests are still counted,
+	// but move nothing.
+	Hold   bool
+	Reason string // why it is where it is, for people to read
+	// Failures and Passes count the latest results in a row; one of them is 0.
+	Failures, Passes int
 }
 
 // RelayServer is a server as a relay knows it.
