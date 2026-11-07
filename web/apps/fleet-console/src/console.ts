@@ -8,11 +8,7 @@ import { makeLocalStorageDriver, type StorageOutput } from '@gyral/core/storage'
 import { listen, routes, setHead, type RouteLocation, type RouteMatch } from '@gyral/router';
 import { ServerList } from '@lfm/contracts';
 import { z } from 'zod';
-import { call, type Session } from './api.ts';
-import { FleetDeployments } from './deployments.ts';
-import type { PageOut } from './page.ts';
-import { FleetServers } from './servers.ts';
-import { FleetUsage } from './usage.ts';
+import { call, FleetDeployments, FleetServers, FleetUsage, type PageOut, type Session } from '@lfm/fleet-pages';
 
 /** The console's pages, each at its own address. */
 export const pages = routes({ servers: '/', deployments: '/deployments', usage: '/usage' });

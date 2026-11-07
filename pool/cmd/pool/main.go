@@ -23,7 +23,9 @@
 // batches need no approval. The payout wallet, when the config names one,
 // sends approved payouts, each payment once, on the chain the config names.
 // Members read their earnings, week by week, with the transactions that
-// paid them.
+// paid them. The operator's fleet calls from the admin site are forwarded
+// to fleet control, under /fleet/, with the pool's own token; the sites
+// the config lists may call the pool's API from a browser.
 //
 //	pool -config pool.json
 package main
@@ -33,6 +35,7 @@ import (
 	"flag"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -41,6 +44,7 @@ import (
 	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
 
+	forwardingruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/forwarding/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	ledgerservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/service"
@@ -56,6 +60,7 @@ import (
 	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/configfile"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/cors"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
@@ -85,7 +90,7 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	sections, rest, err := configfile.Split(data, "sign_in", "mail", "people", "settings", "payouts")
+	sections, rest, err := configfile.Split(data, "sign_in", "mail", "people", "settings", "payouts", "sites")
 	if err != nil {
 		return err
 	}
@@ -106,6 +111,14 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	wallet, paying, err := payoutsconfig.Parse(sections["payouts"], os.ReadFile)
+	if err != nil {
+		return err
+	}
+	origins, err := cors.Parse(sections["sites"])
+	if err != nil {
+		return err
+	}
+	fleetAPI, err := url.Parse(cfg.ControlAPI)
 	if err != nil {
 		return err
 	}
@@ -200,7 +213,8 @@ func run(ctx context.Context, path string) error {
 		log.Warn("no payout wallet: payouts are approved and not sent", "event", "payout_wallet_missing")
 	}
 	payoutsruntime.API{Payouts: payouts, Sender: sender, Gate: gate, Log: log}.Register(mux)
-	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	forwardingruntime.Forward{Control: fleetAPI, Token: cfg.ControlToken, Gate: gate, Audit: auditLog, Now: time.Now, Log: log}.Register(mux)
+	srv := &http.Server{Addr: cfg.Listen, Handler: cors.Wrap(origins, mux), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "region", region.Region,

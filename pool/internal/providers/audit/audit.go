@@ -75,6 +75,20 @@ func Write(ctx context.Context, tx *sql.Tx, e Entry) error {
 	return err
 }
 
+// Record adds e to the log on its own, for an action whose change is made
+// elsewhere, such as in fleet control, once that change is made.
+func (l *Log) Record(ctx context.Context, e Entry) error {
+	tx, err := l.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	if err := Write(ctx, tx, e); err != nil {
+		_ = tx.Rollback()
+		return err
+	}
+	return tx.Commit()
+}
+
 // Page answers up to limit entries, newest first, older than before, or the
 // newest when before is 0; and the before that reads the next page, or 0
 // when there is none.

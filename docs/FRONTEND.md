@@ -65,8 +65,10 @@ and its assets. A host serving them must:
   operator's API (CORS).
 
 Each page is an element of its own (`fleet-servers`, `fleet-deployments`,
-`fleet-usage`); the shell, `fleet-console`, routes between them by address and
-hands each the session. The operator signs in with an API token, which the console keeps in
+`fleet-usage`), in the package `@lfm/fleet-pages` (`web/packages/fleet-pages`),
+which the pool's admin site shows too. The shell, `fleet-console`, routes
+between them by address and hands each the session: where the Control API is,
+and the token to call it with. The operator signs in with an API token, which the console keeps in
 the browser's local storage until they sign out, or until fleet control stops
 knowing it. In development, `FLEET_API_URL=<fleet control> pnpm -C
 web/apps/fleet-console dev` serves `/config.json`, the policy and every
