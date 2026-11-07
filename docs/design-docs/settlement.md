@@ -23,8 +23,8 @@ with no usage at all carries its pot over to the next one.
 Amounts round down to the wei. The commission is the operator's (15% by
 default). The operator changes it through the pool's API, and a window closes
 at the commission in force when it closes; each batch keeps the commission it
-closed at. The batches, approval, and sending one stored transaction per
-payment carry over unchanged from the go-livepeer pool; the two inputs, the
+closed at. Approval, and sending one stored transaction per payment, carry
+over from the go-livepeer pool, with its defects fixed; the two inputs, the
 operator's own usage counting in the weights, and the window clock change.
 
 ## The pot: what the node redeemed
@@ -116,11 +116,33 @@ sequenceDiagram
     L->>C: usage log entries after my last number
     C-->>L: records: id, server, owner, value
   end
-  P->>L: window ended and settle delay passed?
-  L-->>P: pot and value per member
-  P->>P: pot times (1 minus commission) times member share
-  P->>P: batch, approval and payment, as today
+  L->>L: window ended and settle delay passed: close it into its batch
+  L->>L: pot times (1 minus commission) times each owner's share
+  P->>L: the batch of each week closed since the last payout
+  L-->>P: each owner's payment
+  P->>P: a line per member paid, to the address they sign in with
+  P->>P: approval, then payment
 ```
+
+## A week's payout
+
+Each closed week's batch becomes a payout, on the pool's next pass. It has a
+line for each owner the batch pays, to the address the member signs in with;
+the operator's own line is kept, not paid, so it has none. Every line is
+included or excluded, never left pending:
+
+- A line starts excluded when its member is banned, or when no member answers
+  to its owner.
+- Until approval, the operator includes or excludes any line, and approval
+  keeps those choices.
+- Approval excludes any other included line whose member is banned by then,
+  and never includes a line that started excluded, even if the ban was lifted
+  since. Approval fixes every line.
+- When batches need no approval (a setting the operator changes), the pool
+  approves each payout as it is made.
+
+What an excluded line would have paid stays with the operator, in the payout
+wallet; it is not carried into the next week's pot.
 
 ## What changed from the go-livepeer pool
 
