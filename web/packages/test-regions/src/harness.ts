@@ -30,6 +30,8 @@ export interface Options {
    * joins what the harness says it seeded there.
    */
   readonly more?: (region: TestRegion, client: ReturnType<typeof regionsClient>) => Promise<Readonly<Record<string, string>>>;
+  /** Last of all in a region, once its week waits for the operator: given what was seeded there. */
+  readonly after?: (region: TestRegion, seeded: Readonly<Record<string, string>>) => Promise<void>;
 }
 
 /** Builds, starts and seeds the stack's regions, and serves its harness until stopped. */
@@ -175,6 +177,7 @@ export function serveRegions(stack: Stack, options: Options): void {
     for (let i = 0; i < 300; i++) {
       const { payouts } = await asOperator<{ payouts: { status: string }[] }>(r.id, 'GET', '/v1/payouts');
       if (payouts.some((p) => p.status === 'waiting')) {
+        await options.after?.(r, seeded.regions[r.id] ?? {});
         return;
       }
       await new Promise((resolve) => setTimeout(resolve, 100));
