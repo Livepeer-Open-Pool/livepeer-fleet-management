@@ -66,7 +66,8 @@ which the node's TLS proxy serves and the relay and the apps trust.
 
 `make up` starts everything but the agents, then `tools/cmd/devseed` puts the
 stack's deployments and servers into fleet control through the Control API,
-as an operator would, and writes each server's credential to
+as an operator would, holds every instance in rotation (nothing tests them
+yet), and writes each server's credential to
 `dev/.state/<server>.credential`; then the agents start. Seeding again changes
 nothing. The relay and the agents read their secrets from Compose secret
 files, never from their environment.
