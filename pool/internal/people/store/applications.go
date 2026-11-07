@@ -181,10 +181,14 @@ func decide(ctx context.Context, tx *sql.Tx, table, what, id, status, reason str
 	return types.Conflict{Reason: fmt.Sprintf("%s %s was %s already", what, id, was)}
 }
 
-// Reject turns a pending application down for reason.
-func (s *Store) Reject(ctx context.Context, id, reason string, at time.Time) (types.Application, error) {
+// Reject turns a pending application down for reason. also, unless nil,
+// runs in the same transaction, so what it writes commits only with it.
+func (s *Store) Reject(ctx context.Context, id, reason string, at time.Time, also func(*sql.Tx) error) (types.Application, error) {
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		return decide(ctx, tx, "applications", "application", id, types.Rejected, reason, at)
+		if err := decide(ctx, tx, "applications", "application", id, types.Rejected, reason, at); err != nil || also == nil {
+			return err
+		}
+		return also(tx)
 	})
 	if err != nil {
 		return types.Application{}, err
@@ -195,7 +199,8 @@ func (s *Store) Reject(ctx context.Context, id, reason string, at time.Time) (ty
 // Approve approves a pending application and makes m, its member, with
 // their servers registering, all at once. The database refuses a second
 // member for an address, as a types.Conflict, and then nothing changes.
-func (s *Store) Approve(ctx context.Context, id string, m types.Member, at time.Time) (types.Member, error) {
+// also, unless nil, runs in the same transaction.
+func (s *Store) Approve(ctx context.Context, id string, m types.Member, at time.Time, also func(*sql.Tx) error) (types.Member, error) {
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := decide(ctx, tx, "applications", "application", id, types.Approved, "", at); err != nil {
 			return err
@@ -215,7 +220,10 @@ func (s *Store) Approve(ctx context.Context, id string, m types.Member, at time.
 				return err
 			}
 		}
-		return nil
+		if also == nil {
+			return nil
+		}
+		return also(tx)
 	})
 	if err != nil {
 		return types.Member{}, err

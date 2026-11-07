@@ -87,7 +87,10 @@ func (s *Store) ServerRequests(ctx context.Context, status, memberID string) ([]
 // asks for as the member's next, registering, with deployments assigned,
 // all at once. A label the member has a server for already is a
 // types.Conflict, refused by the database, and then nothing changes.
-func (s *Store) ApproveServerRequest(ctx context.Context, id string, deployments []string, at time.Time) (types.MemberServer, error) {
+//
+// also, unless nil, runs in the same transaction, given the new server's id.
+func (s *Store) ApproveServerRequest(ctx context.Context, id string, deployments []string, at time.Time,
+	also func(*sql.Tx, string) error) (types.MemberServer, error) {
 	var serverID string
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := decide(ctx, tx, "server_requests", "request for a server", id, types.Approved, "", at); err != nil {
@@ -112,8 +115,10 @@ func (s *Store) ApproveServerRequest(ctx context.Context, id string, deployments
 		if err != nil {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `UPDATE server_requests SET server_id = ? WHERE id = ?`, serverID, id)
-		return err
+		if _, err = tx.ExecContext(ctx, `UPDATE server_requests SET server_id = ? WHERE id = ?`, serverID, id); err != nil || also == nil {
+			return err
+		}
+		return also(tx, serverID)
 	})
 	if err != nil {
 		return types.MemberServer{}, err
@@ -122,9 +127,14 @@ func (s *Store) ApproveServerRequest(ctx context.Context, id string, deployments
 }
 
 // DeclineServerRequest turns a pending request down for reason.
-func (s *Store) DeclineServerRequest(ctx context.Context, id, reason string, at time.Time) (types.ServerRequest, error) {
+//
+// also, unless nil, runs in the same transaction.
+func (s *Store) DeclineServerRequest(ctx context.Context, id, reason string, at time.Time, also func(*sql.Tx) error) (types.ServerRequest, error) {
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		return decide(ctx, tx, "server_requests", "request for a server", id, types.Declined, reason, at)
+		if err := decide(ctx, tx, "server_requests", "request for a server", id, types.Declined, reason, at); err != nil || also == nil {
+			return err
+		}
+		return also(tx)
 	})
 	if err != nil {
 		return types.ServerRequest{}, err

@@ -11,7 +11,10 @@
 // fleet control, owned by the member; a server fleet control cannot take
 // then is registered on a later pass. Members read their servers from fleet
 // control, take each server's credential through it, and ask for more
-// servers, which the operator approves as an application's.
+// servers, which the operator approves as an application's. The operator
+// changes the commission and whether batches need approval, which config
+// gives only first values for, and reads the audit log of every operator
+// action, each written in the transaction that made its change.
 //
 //	pool -config pool.json
 package main
@@ -33,10 +36,15 @@ import (
 	peopleruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/runtime"
 	peopleservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
 	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/configfile"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
+	settingsconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/config"
+	settingsruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/runtime"
+	settingsservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/service"
+	settingsstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/store"
 	signinconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/config"
 	signinruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/runtime"
 	signinservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/service"
@@ -59,7 +67,7 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	sections, rest, err := configfile.Split(data, "sign_in", "mail", "people")
+	sections, rest, err := configfile.Split(data, "sign_in", "mail", "people", "settings")
 	if err != nil {
 		return err
 	}
@@ -75,6 +83,10 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	first, err := settingsconfig.Parse(sections["settings"])
+	if err != nil {
+		return err
+	}
 	log := logging.New(os.Stdout, "pool")
 	mailer, err := mail.New(sections["mail"], os.ReadFile, log)
 	if err != nil {
@@ -84,11 +96,24 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
+	// The audit log's table comes first: every domain writes its entries
+	// into it, in the transactions that make the changes.
+	auditLog, err := audit.Open(cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer auditLog.Close()
 	ledger, err := store.Open(cfg.Database)
 	if err != nil {
 		return err
 	}
 	defer ledger.Close()
+	settingsStore, err := settingsstore.Open(cfg.Database, first, time.Now())
+	if err != nil {
+		return err
+	}
+	defer settingsStore.Close()
+	settings := &settingsservice.Settings{Store: settingsStore, Now: time.Now}
 	people, err := peoplestore.Open(cfg.Database)
 	if err != nil {
 		return err
@@ -99,6 +124,7 @@ func run(ctx context.Context, path string) error {
 	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, OperatorTokenSHA256: cfg.APITokenSHA256,
 		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log}
 	mux.Handle("/", api.Handler())
+	gate := session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256}
 	memory := signinstore.NewMemory()
 	signinruntime.API{
 		Wallet: &signinservice.Wallet{Store: memory, Tokens: tokens, Domains: signIn.Domains, ChainID: signIn.ChainID, Now: time.Now},
@@ -119,9 +145,10 @@ func run(ctx context.Context, path string) error {
 			AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
 		},
 		Fleet: fleet,
-		Gate:  session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256},
+		Gate:  gate,
 		Log:   log,
 	}.Register(mux)
+	settingsruntime.API{Settings: settings, Audit: auditLog, Gate: gate, Log: log}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
@@ -132,8 +159,8 @@ func run(ctx context.Context, path string) error {
 	ticker := time.NewTicker(cfg.PollEvery)
 	defer ticker.Stop()
 	ran := make(chan error, 1)
-	settings := runtime.Settings{CountsFrom: cfg.CountsFrom, SettleDelay: cfg.SettleDelay, Commission: cfg.Commission}
-	go func() { ran <- runtime.Run(ctx, ledger, control, settings, time.Now, ticker.C, log) }()
+	rules := runtime.Settings{CountsFrom: cfg.CountsFrom, SettleDelay: cfg.SettleDelay, Commission: settings.Commission}
+	go func() { ran <- runtime.Run(ctx, ledger, control, rules, time.Now, ticker.C, log) }()
 	registerEvery := time.NewTicker(30 * time.Second)
 	defer registerEvery.Stop()
 	go peopleruntime.RegisterWaiting(ctx, applications, registerEvery.C)

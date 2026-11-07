@@ -12,7 +12,7 @@ import (
 func (f *fixture) member(t *testing.T, w wallet) types.Member {
 	t.Helper()
 	a := f.apply(t, w, twoServers())
-	m, err := f.apps.Approve(f.ctx, a.ID, [][]string{{"chat"}, {}})
+	m, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{"chat"}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +74,7 @@ func TestACredentialComesFromFleetControlEachTimeItIsAskedFor(t *testing.T) {
 	f.fleet.set(func(f *fleet) { f.down = false })
 	a := f.apply(t, bob, twoServers())
 	f.fleet.set(func(f *fleet) { f.addsDown = true })
-	his, err := f.apps.Approve(f.ctx, a.ID, [][]string{{}, {}})
+	his, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,15 +120,15 @@ func TestAServerAMemberAsksForReachesFleetControlOnlyOnceApproved(t *testing.T) 
 	}
 
 	// The operator's approval is checked with fleet control first.
-	if _, err := f.members.ApproveRequest(f.ctx, r.ID, []string{"paint"}); !is[types.Refusal](err) {
+	if _, err := f.members.ApproveRequest(f.ctx, "ops@open-pool.com", r.ID, []string{"paint"}); !is[types.Refusal](err) {
 		t.Fatalf("an unknown deployment: %v", err)
 	}
 	f.fleet.set(func(f *fleet) { f.down = true })
-	if _, err := f.members.ApproveRequest(f.ctx, r.ID, []string{"chat"}); !is[types.Unavailable](err) {
+	if _, err := f.members.ApproveRequest(f.ctx, "ops@open-pool.com", r.ID, []string{"chat"}); !is[types.Unavailable](err) {
 		t.Fatalf("fleet control down: %v", err)
 	}
 	f.fleet.set(func(f *fleet) { f.down = false })
-	s, err := f.members.ApproveRequest(f.ctx, r.ID, []string{"chat"})
+	s, err := f.members.ApproveRequest(f.ctx, "ops@open-pool.com", r.ID, []string{"chat"})
 	if err != nil || s.ID != m.ID+"-3" || s.Registration != types.Registered {
 		t.Fatalf("%+v, %v", s, err)
 	}
@@ -139,7 +139,7 @@ func TestAServerAMemberAsksForReachesFleetControlOnlyOnceApproved(t *testing.T) 
 	if err != nil || len(mine) != 1 || mine[0].Status != types.Approved || mine[0].ServerID != s.ID {
 		t.Fatalf("hers: %+v, %v", mine, err)
 	}
-	if _, err := f.members.ApproveRequest(f.ctx, r.ID, nil); !is[types.Conflict](err) {
+	if _, err := f.members.ApproveRequest(f.ctx, "ops@open-pool.com", r.ID, nil); !is[types.Conflict](err) {
 		t.Fatalf("approved twice: %v", err)
 	}
 }
@@ -153,10 +153,10 @@ func TestADeclinedRequestSaysWhyAndTheMemberMayAskAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.members.DeclineRequest(f.ctx, r.ID, " "); !is[types.Refusal](err) {
+	if _, err := f.members.DeclineRequest(f.ctx, "ops@open-pool.com", r.ID, " "); !is[types.Refusal](err) {
 		t.Fatalf("no reason: %v", err)
 	}
-	declined, err := f.members.DeclineRequest(f.ctx, r.ID, " One 4090 is too few. ")
+	declined, err := f.members.DeclineRequest(f.ctx, "ops@open-pool.com", r.ID, " One 4090 is too few. ")
 	if err != nil || declined.Status != types.Declined || declined.Reason != "One 4090 is too few." {
 		t.Fatalf("%+v, %v", declined, err)
 	}

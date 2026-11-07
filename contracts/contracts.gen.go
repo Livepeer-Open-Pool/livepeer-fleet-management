@@ -340,6 +340,93 @@ func (v *Approval) Validate() error {
 	)
 }
 
+// AuditEntry is one operator action, written in the same transaction as the
+// change it made.
+type AuditEntry struct {
+	// Counts up from 1, in the order the actions were made.
+	Seq int64 `json:"seq"`
+
+	At string `json:"at"`
+
+	// Who: the operator's address for a session, or api token for the operator's
+	// API token.
+	Actor string `json:"actor"`
+
+	// What, such as application.approve or settings.change.
+	Action string `json:"action"`
+
+	// What it was done to, such as an application's id.
+	Subject string `json:"subject"`
+
+	// What changed, for people to read.
+	Detail string `json:"detail"`
+}
+
+var auditEntryKeys = []string{"seq", "at", "actor", "action", "subject", "detail"}
+
+var auditEntryActorPattern = regexp.MustCompile("^[\\s\\S]{1,254}$")
+
+var auditEntryActionPattern = regexp.MustCompile("^[a-z_]+\\.[a-z_]+$")
+
+var auditEntrySubjectPattern = regexp.MustCompile("^[\\s\\S]*$")
+
+var auditEntryDetailPattern = regexp.MustCompile("^[\\s\\S]*$")
+
+// UnmarshalJSON decodes an AuditEntry strictly: every field must be present and valid.
+func (v *AuditEntry) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "AuditEntry", auditEntryKeys); err != nil {
+		return err
+	}
+	type plain AuditEntry
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *AuditEntry) Validate() error {
+	return firstError(
+		checkMin("AuditEntry.seq", v.Seq, 1),
+		checkDateTime("AuditEntry.at", v.At),
+		checkPattern("AuditEntry.actor", v.Actor, auditEntryActorPattern),
+		checkPattern("AuditEntry.action", v.Action, auditEntryActionPattern),
+		checkPattern("AuditEntry.subject", v.Subject, auditEntrySubjectPattern),
+		checkPattern("AuditEntry.detail", v.Detail, auditEntryDetailPattern),
+	)
+}
+
+// AuditPage is operator actions, newest first, and where the next page
+// starts.
+type AuditPage struct {
+	Entries []AuditEntry `json:"entries"`
+
+	// Ask with before set to this for the older entries; 0 when there are none.
+	NextBefore int64 `json:"next_before"`
+}
+
+var auditPageKeys = []string{"entries", "next_before"}
+
+// UnmarshalJSON decodes an AuditPage strictly: every field must be present and valid.
+func (v *AuditPage) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "AuditPage", auditPageKeys); err != nil {
+		return err
+	}
+	type plain AuditPage
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *AuditPage) Validate() error {
+	return firstError(
+		checkList("AuditPage.entries", v.Entries),
+		checkMin("AuditPage.next_before", v.NextBefore, 0),
+	)
+}
+
 // BatchLine is one owner's part of a batch: its usage and its payment.
 type BatchLine struct {
 	OwnerID string `json:"owner_id"`
@@ -2092,6 +2179,41 @@ func (v *Session) Validate() error {
 		checkEnum("Session.role", v.Role, "wallet", "operator"),
 		checkPattern("Session.subject", v.Subject, sessionSubjectPattern),
 		checkDateTime("Session.expires_at", v.ExpiresAt),
+	)
+}
+
+// Settings is the pool's settings that change what it pays. Config gives
+// their first values; the operator changes them here, and each change is
+// audited.
+type Settings struct {
+	// The operator's share of each window's pot, a fraction such as 0.15. A
+	// window closes at the commission in force when it closes.
+	Commission string `json:"commission"`
+
+	// Whether the operator approves each batch before it is paid.
+	BatchesNeedApproval bool `json:"batches_need_approval"`
+}
+
+var settingsKeys = []string{"commission", "batches_need_approval"}
+
+var settingsCommissionPattern = regexp.MustCompile("^0(\\.[0-9]{1,18})?$")
+
+// UnmarshalJSON decodes a Settings strictly: every field must be present and valid.
+func (v *Settings) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Settings", settingsKeys); err != nil {
+		return err
+	}
+	type plain Settings
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Settings) Validate() error {
+	return firstError(
+		checkPattern("Settings.commission", v.Commission, settingsCommissionPattern),
 	)
 }
 

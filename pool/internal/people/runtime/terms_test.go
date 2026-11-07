@@ -18,6 +18,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
 )
 
@@ -46,7 +47,13 @@ func (m *mailbox) Send(_ context.Context, to, subject, text string) error {
 
 func serve(t *testing.T) pool {
 	t.Helper()
-	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	path := filepath.Join(t.TempDir(), "pool.sqlite")
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	s, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}

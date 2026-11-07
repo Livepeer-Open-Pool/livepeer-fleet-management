@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 )
 
@@ -130,10 +132,11 @@ func (m *Members) Requests(ctx context.Context, status string) ([]types.ServerRe
 }
 
 // ApproveRequest adds the server a pending request asks for to the member's
-// servers, with deployments assigned, and registers it with fleet control
+// servers, with deployments assigned, for by, the operator, writing the
+// decision to the audit log with it, and registers it with fleet control
 // as an application's servers are. The deployments are checked with fleet
 // control first, so a refused approval changes nothing.
-func (m *Members) ApproveRequest(ctx context.Context, id string, deployments []string) (types.MemberServer, error) {
+func (m *Members) ApproveRequest(ctx context.Context, by, id string, deployments []string) (types.MemberServer, error) {
 	r, err := m.Store.ServerRequest(ctx, id)
 	if err != nil {
 		return types.MemberServer{}, err
@@ -148,7 +151,10 @@ func (m *Members) ApproveRequest(ctx context.Context, id string, deployments []s
 	if err := checkAssigned(known, r.Server.Label, deployments); err != nil {
 		return types.MemberServer{}, err
 	}
-	s, err := m.Store.ApproveServerRequest(ctx, id, append([]string{}, deployments...), m.Now())
+	at := m.Now()
+	s, err := m.Store.ApproveServerRequest(ctx, id, append([]string{}, deployments...), at, func(tx *sql.Tx, server string) error {
+		return audit.Write(ctx, tx, audit.Entry{At: at, Actor: by, Action: "server_request.approve", Subject: id, Detail: "server " + server})
+	})
 	if err != nil {
 		return types.MemberServer{}, err
 	}
@@ -157,14 +163,18 @@ func (m *Members) ApproveRequest(ctx context.Context, id string, deployments []s
 	return m.Store.Server(ctx, s.ID)
 }
 
-// DeclineRequest turns a pending request down; the member reads the reason
-// and may ask again.
-func (m *Members) DeclineRequest(ctx context.Context, id, reason string) (types.ServerRequest, error) {
+// DeclineRequest turns a pending request down for by, the operator,
+// writing the decision to the audit log with it; the member reads the
+// reason and may ask again.
+func (m *Members) DeclineRequest(ctx context.Context, by, id, reason string) (types.ServerRequest, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || utf8.RuneCountInString(reason) > types.MaxReason {
 		return types.ServerRequest{}, types.Refusal{Reason: fmt.Sprintf("declining needs a reason, of at most %d characters, which the member reads", types.MaxReason)}
 	}
-	r, err := m.Store.DeclineServerRequest(ctx, id, reason, m.Now())
+	at := m.Now()
+	r, err := m.Store.DeclineServerRequest(ctx, id, reason, at, func(tx *sql.Tx) error {
+		return audit.Write(ctx, tx, audit.Entry{At: at, Actor: by, Action: "server_request.decline", Subject: id, Detail: reason})
+	})
 	if err == nil {
 		m.Log.Info("server request declined", "event", "server_request_declined", "request", id)
 	}

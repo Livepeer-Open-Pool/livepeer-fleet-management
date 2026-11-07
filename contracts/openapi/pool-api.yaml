@@ -919,6 +919,102 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/settings:
+    get:
+      operationId: getSettings
+      summary: The operator reads the settings in force
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The settings in force.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/settings.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    put:
+      operationId: changeSettings
+      summary: The operator changes the settings
+      description: >
+        The new settings are in force at once and survive a restart. A
+        change is written to the audit log in the same transaction; settings
+        that change nothing write nothing.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/settings.schema.json"
+      responses:
+        "200":
+          description: The settings now in force.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/settings.schema.json"
+        "400":
+          description: The commission is not a fraction less than 1.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/audit:
+    get:
+      operationId: auditLog
+      summary: The operator reads the audit log, newest first
+      description: >
+        Every operator action that changed something: terms published,
+        applications and requests for servers decided, and settings changed.
+      parameters:
+        - name: before
+          in: query
+          required: false
+          description: Only entries older than this seq; the newest when absent.
+          schema:
+            type: integer
+            minimum: 1
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: A page of the log.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/audit-page.schema.json"
+        "400":
+          description: before or limit is not a number the log takes.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:

@@ -1,0 +1,10 @@
+{
+  "title": "AuditPage",
+  "description": "Operator actions, newest first, and where the next page starts.",
+  "type": "object",
+  "required": ["entries", "next_before"],
+  "properties": {
+    "entries": { "type": "array", "items": { "$ref": "audit-entry.schema.json" } },
+    "next_before": { "type": "integer", "minimum": 0, "description": "Ask with before set to this for the older entries; 0 when there are none." }
+  }
+}

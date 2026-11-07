@@ -30,7 +30,7 @@ func TestTermsAreVersionedPerScope(t *testing.T) {
 	if inForce, err := s.TermsInForce(ctx); err != nil || len(inForce) != 0 {
 		t.Fatalf("before any: %+v, %v", inForce, err)
 	}
-	first, err := s.PublishTerms(ctx, types.Global, "Be good.", noon)
+	first, err := s.PublishTerms(ctx, types.Global, "Be good.", noon, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -39,14 +39,14 @@ func TestTermsAreVersionedPerScope(t *testing.T) {
 	}
 	// Publishing the text in force changes nothing: that is how the admin
 	// site brings every region level.
-	if again, err := s.PublishTerms(ctx, types.Global, "Be good.", noon.Add(time.Hour)); err != nil || again != first {
+	if again, err := s.PublishTerms(ctx, types.Global, "Be good.", noon.Add(time.Hour), nil); err != nil || again != first {
 		t.Fatalf("again: %+v, %v", again, err)
 	}
-	second, err := s.PublishTerms(ctx, types.Global, "Be very good.", noon.Add(time.Hour))
+	second, err := s.PublishTerms(ctx, types.Global, "Be very good.", noon.Add(time.Hour), nil)
 	if err != nil || second.Version != 2 || second.Hash == first.Hash {
 		t.Fatalf("the second: %+v, %v", second, err)
 	}
-	regional, err := s.PublishTerms(ctx, types.Regional, "In this region, also be on time.", noon.Add(2*time.Hour))
+	regional, err := s.PublishTerms(ctx, types.Regional, "In this region, also be on time.", noon.Add(2*time.Hour), nil)
 	if err != nil || regional.Version != 1 {
 		t.Fatalf("regional: %+v, %v", regional, err)
 	}

@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"path/filepath"
 	"reflect"
@@ -97,7 +98,7 @@ func TestTheDatabaseHoldsOnePendingApplicationPerAddress(t *testing.T) {
 	}
 
 	// Once the first is decided, the address may apply again.
-	if _, err := s.Reject(ctx, "aaaaaaaaaaaa", "Not yet.", noon.Add(time.Hour)); err != nil {
+	if _, err := s.Reject(ctx, "aaaaaaaaaaaa", "Not yet.", noon.Add(time.Hour), nil); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.AddApplication(ctx, application("bbbbbbbbbbbb", alice, noon.Add(2*time.Hour))); err != nil {
@@ -112,17 +113,17 @@ func TestARejectionIsFinalAndSaysWhy(t *testing.T) {
 	if err := s.AddApplication(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.Reject(ctx, a.ID, "We have enough 4090s.", noon.Add(time.Hour))
+	got, err := s.Reject(ctx, a.ID, "We have enough 4090s.", noon.Add(time.Hour), nil)
 	if err != nil || got.Status != types.Rejected || got.Reason != "We have enough 4090s." || !got.DecidedAt.Equal(noon.Add(time.Hour)) {
 		t.Fatalf("%+v, %v", got, err)
 	}
-	if _, err := s.Reject(ctx, a.ID, "Again.", noon.Add(2*time.Hour)); !is[types.Conflict](err) {
+	if _, err := s.Reject(ctx, a.ID, "Again.", noon.Add(2*time.Hour), nil); !is[types.Conflict](err) {
 		t.Fatalf("rejected twice: %v", err)
 	}
-	if _, err := s.Approve(ctx, a.ID, member("111111111111", a), noon.Add(2*time.Hour)); !is[types.Conflict](err) {
+	if _, err := s.Approve(ctx, a.ID, member("111111111111", a), noon.Add(2*time.Hour), nil); !is[types.Conflict](err) {
 		t.Fatalf("approved once rejected: %v", err)
 	}
-	if _, err := s.Reject(ctx, "cccccccccccc", "Why.", noon); !is[types.NotFound](err) {
+	if _, err := s.Reject(ctx, "cccccccccccc", "Why.", noon, nil); !is[types.NotFound](err) {
 		t.Fatalf("an unknown id: %v", err)
 	}
 }
@@ -137,7 +138,7 @@ func TestApprovalMakesAMemberWithTheirServersOnce(t *testing.T) {
 	}
 	want := member("111111111111", a)
 	want.CreatedAt = noon.Add(time.Hour)
-	got, err := s.Approve(ctx, a.ID, want, noon.Add(time.Hour))
+	got, err := s.Approve(ctx, a.ID, want, noon.Add(time.Hour), nil)
 	if err != nil || !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %+v, %v\nwant %+v", got, err, want)
 	}
@@ -156,7 +157,7 @@ func TestApprovalMakesAMemberWithTheirServersOnce(t *testing.T) {
 	}
 
 	// The same application approved again makes no second member.
-	if _, err := s.Approve(ctx, a.ID, member("222222222222", a), noon.Add(2*time.Hour)); !is[types.Conflict](err) {
+	if _, err := s.Approve(ctx, a.ID, member("222222222222", a), noon.Add(2*time.Hour), nil); !is[types.Conflict](err) {
 		t.Fatalf("approved twice: %v", err)
 	}
 	// Nor does another application from the same wallet: the database holds
@@ -165,13 +166,13 @@ func TestApprovalMakesAMemberWithTheirServersOnce(t *testing.T) {
 	if err := s.AddApplication(ctx, again); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Approve(ctx, again.ID, member("333333333333", again), noon.Add(4*time.Hour)); !is[types.Conflict](err) {
+	if _, err := s.Approve(ctx, again.ID, member("333333333333", again), noon.Add(4*time.Hour), nil); !is[types.Conflict](err) {
 		t.Fatalf("a second member for one address: %v", err)
 	}
 	if still, _ := s.Application(ctx, again.ID); still.Status != types.Pending {
 		t.Fatalf("the refused approval changed the application: %+v", still)
 	}
-	if _, err := s.Approve(ctx, "cccccccccccc", member("444444444444", a), noon); !is[types.NotFound](err) {
+	if _, err := s.Approve(ctx, "cccccccccccc", member("444444444444", a), noon, nil); !is[types.NotFound](err) {
 		t.Fatalf("an unknown id: %v", err)
 	}
 }
@@ -183,7 +184,7 @@ func TestAServerStaysRegisteringUntilFleetControlAnswers(t *testing.T) {
 	if err := s.AddApplication(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	m, err := s.Approve(ctx, a.ID, member("111111111111", a), noon)
+	m, err := s.Approve(ctx, a.ID, member("111111111111", a), noon, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,5 +205,28 @@ func TestAServerStaysRegisteringUntilFleetControlAnswers(t *testing.T) {
 	if got.Servers[0].Registration != types.Registered || got.Servers[1].Registration != types.Refused ||
 		got.Servers[1].Problem != "fleet control has another server called 111111111111-2" {
 		t.Fatalf("%+v", got.Servers)
+	}
+}
+
+func TestADecisionCommitsOnlyWithWhatItAlsoWrites(t *testing.T) {
+	ctx := context.Background()
+	s := open(t, filepath.Join(t.TempDir(), "pool.sqlite"))
+	a := application("aaaaaaaaaaaa", alice, noon)
+	if err := s.AddApplication(ctx, a); err != nil {
+		t.Fatal(err)
+	}
+	failed := errors.New("the audit log refused it")
+	refuse := func(*sql.Tx) error { return failed }
+	if _, err := s.Reject(ctx, a.ID, "No.", noon, refuse); !errors.Is(err, failed) {
+		t.Fatalf("got %v", err)
+	}
+	if _, err := s.Approve(ctx, a.ID, member("111111111111", a), noon, refuse); !errors.Is(err, failed) {
+		t.Fatalf("got %v", err)
+	}
+	if still, _ := s.Application(ctx, a.ID); still.Status != types.Pending {
+		t.Fatalf("decided without its audit entry: %+v", still)
+	}
+	if _, ok, _ := s.MemberByAddress(ctx, alice); ok {
+		t.Fatal("a member was made without the approval's audit entry")
 	}
 }

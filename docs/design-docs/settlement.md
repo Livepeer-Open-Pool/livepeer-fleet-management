@@ -21,7 +21,9 @@ operator runs no servers of its own, it is all members' usage value. A window
 with no usage at all carries its pot over to the next one.
 
 Amounts round down to the wei. The commission is the operator's (15% by
-default). The batches, approval, and sending one stored transaction per
+default). The operator changes it through the pool's API, and a window closes
+at the commission in force when it closes; each batch keeps the commission it
+closed at. The batches, approval, and sending one stored transaction per
 payment carry over unchanged from the go-livepeer pool; the two inputs, the
 operator's own usage counting in the weights, and the window clock change.
 

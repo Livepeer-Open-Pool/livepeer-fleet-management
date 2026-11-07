@@ -105,7 +105,7 @@ func (a API) rejectApplication(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body, bodyLimit) {
 		return
 	}
-	app, err := a.Applications.Reject(r.Context(), r.PathValue("id"), body.Reason)
+	app, err := a.Applications.Reject(r.Context(), by, r.PathValue("id"), body.Reason)
 	if a.failed(w, err) {
 		return
 	}
@@ -126,7 +126,7 @@ func (a API) approveApplication(w http.ResponseWriter, r *http.Request) {
 	for i, s := range body.Servers {
 		deployments[i] = s.Deployments
 	}
-	m, err := a.Applications.Approve(r.Context(), r.PathValue("id"), deployments)
+	m, err := a.Applications.Approve(r.Context(), by, r.PathValue("id"), deployments)
 	if a.failed(w, err) {
 		return
 	}

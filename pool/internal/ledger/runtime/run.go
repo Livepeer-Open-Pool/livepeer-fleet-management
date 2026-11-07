@@ -13,13 +13,14 @@ import (
 type Settings struct {
 	CountsFrom  time.Time
 	SettleDelay time.Duration
-	Commission  string
+	Commission  func(context.Context) (string, error)
 }
 
 // Run catches the ledger up with fleet control's usage log now and at every
 // tick, until the context ends, counting usage that ended from CountsFrom
-// on, then closes every window that is due by now(). A failed read or close
-// is logged and tried again at the next tick, from where the ledger left off.
+// on, then closes every window that is due by now(), at the commission in
+// force then. A failed read or close is logged and tried again at the next
+// tick, from where the ledger left off.
 func Run(ctx context.Context, l service.Ledger, f service.Feed, s Settings, now func() time.Time, ticks <-chan time.Time,
 	log *slog.Logger) error {
 	for {
@@ -31,7 +32,11 @@ func Run(ctx context.Context, l service.Ledger, f service.Feed, s Settings, now 
 		if err != nil && ctx.Err() == nil {
 			log.Warn("could not read fleet control's usage log", "event", "usage_read_failed", "error", err.Error())
 		}
-		closed, err := service.CloseDue(ctx, l, now(), s.CountsFrom, s.SettleDelay, s.Commission)
+		var closed []service.Closed
+		commission, err := s.Commission(ctx)
+		if err == nil {
+			closed, err = service.CloseDue(ctx, l, now(), s.CountsFrom, s.SettleDelay, commission)
+		}
 		for _, c := range closed {
 			b := c.Batch
 			log.Info("a window closed", "event", "window_closed", "window", c.Window.Start.Format("2006-01-02"),
