@@ -206,7 +206,14 @@ func TestReassigningAServerKeepsTheRotationOfWhatItKeeps(t *testing.T) {
 	if got := a.instance("gpu-1", "embed"); got.Rotation != "probation" {
 		t.Fatalf("a new one starts on probation: %+v", got)
 	}
-	a.call("PUT", "/v1/servers/gpu-1/deployments", `{"deployments":["embed"]}`, nil)
+	var moved contracts.Server
+	a.call("PUT", "/v1/servers/gpu-1/deployments", `{"deployments":["embed"]}`, &moved)
+	if len(moved.Deployments) != 1 || moved.Deployments[0] != "embed" {
+		t.Fatalf("it runs %v", moved.Deployments)
+	}
+	if got := a.instance("gpu-1", "chat"); !got.Leaving || got.Rotation != "out" || !got.Hold {
+		t.Fatalf("an assignment ended leaves, finishing its sessions: %+v", got)
+	}
 	a.call("PUT", "/v1/servers/gpu-1/deployments", `{"deployments":["chat","embed"]}`, nil)
 	if got := a.instance("gpu-1", "chat"); got.Rotation != "probation" || got.Hold {
 		t.Fatalf("an assignment ended and made again starts over: %+v", got)

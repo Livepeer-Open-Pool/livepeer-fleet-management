@@ -299,6 +299,8 @@ export const Instance = z.object({
   passes: z.int().min(0),
   /** Whether a rollout is moving it to its deployment's new spec. */
   moving: z.boolean(),
+  /** Whether it was taken off its server: it takes no new session, and goes once its sessions finish. */
+  leaving: z.boolean(),
 });
 export type Instance = z.infer<typeof Instance>;
 

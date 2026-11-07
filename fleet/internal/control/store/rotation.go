@@ -20,10 +20,12 @@ var ErrNotAssigned = errors.New("this server is not assigned this deployment")
 // server, ErrNotAssigned when it is not assigned the deployment.
 func instance(tx *sql.Tx, serverID, deploymentID string) (types.Instance, error) {
 	in := types.Instance{DeploymentID: deploymentID}
-	var since string
-	err := tx.QueryRow(`SELECT rotation, hold, reason, failures, passes, deployed, upgrading_since, upgrade_revision
+	var since, leaving string
+	err := tx.QueryRow(`SELECT rotation, hold, reason, failures, passes, deployed, upgrading_since, upgrade_revision,
+		  leaving_since, leaving_revision
 		FROM assignments WHERE server_id = ? AND deployment_id = ?`, serverID, deploymentID).Scan(
-		&in.Rotation, &in.Hold, &in.Reason, &in.Failures, &in.Passes, &in.Deployed, &since, &in.UpgradeRevision)
+		&in.Rotation, &in.Hold, &in.Reason, &in.Failures, &in.Passes, &in.Deployed, &since, &in.UpgradeRevision,
+		&leaving, &in.LeavingRevision)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := serverExists(tx, serverID); err != nil {
 			return in, err
@@ -33,7 +35,10 @@ func instance(tx *sql.Tx, serverID, deploymentID string) (types.Instance, error)
 	if err != nil {
 		return in, err
 	}
-	in.UpgradingSince, err = parseOptional(since)
+	if in.UpgradingSince, err = parseOptional(since); err != nil {
+		return in, err
+	}
+	in.LeavingSince, err = parseOptional(leaving)
 	return in, err
 }
 

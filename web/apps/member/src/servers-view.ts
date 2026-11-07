@@ -68,7 +68,7 @@ function card(r: Region, x: MemberServerState, s: State): TemplateResult {
             ${x.instances.map(
               (n) => html`<tr>
                 <th scope="row">${n.deployment_id}</th>
-                <td>${rotation[n.rotation]}${n.hold ? ', held by the operator' : ''}</td>
+                <td>${n.leaving ? 'leaving this server once its sessions finish' : `${rotation[n.rotation]}${n.hold ? ', held by the operator' : ''}`}</td>
                 <td>${n.reason}</td>
               </tr>`,
             )}

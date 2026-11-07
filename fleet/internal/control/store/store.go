@@ -222,19 +222,33 @@ func (s *Store) AddServer(ctx context.Context, id, owner string, deployments []s
 			id, owner, credentialSHA256, at.UTC().Format(time.RFC3339Nano)); err != nil {
 			return err
 		}
-		return assign(tx, id, deployments)
+		return assign(tx, id, deployments, at)
 	})
 }
 
-// assign replaces a server's assignments. One it keeps keeps its rotation; a
-// new one starts on probation.
-func assign(tx *sql.Tx, id string, deployments []string) error {
+// leavingReason is what a leaving instance says, for people to read.
+const leavingReason = "taken off this server: it goes once its sessions finish"
+
+// assign replaces a server's assignments at at. One it keeps keeps its
+// rotation; a new one starts on probation. One it no longer has leaves: out
+// of rotation and held, so it takes no new session, but still served to the
+// relays, so its sessions finish, until it is removed. One assigned again
+// while leaving stays, on probation, released.
+func assign(tx *sql.Tx, id string, deployments []string, at time.Time) error {
 	keep, err := json.Marshal(deployments)
 	if err != nil {
 		return err
 	}
-	if _, err := tx.Exec(`DELETE FROM assignments WHERE server_id = ? AND deployment_id NOT IN (SELECT value FROM json_each(?))`,
-		id, string(keep)); err != nil {
+	if _, err := tx.Exec(`UPDATE assignments SET rotation = ?, hold = 1, reason = ?, leaving_since = ?,
+		  leaving_revision = (SELECT number + 1 FROM revision WHERE id = 1)
+		WHERE server_id = ? AND leaving_revision = 0 AND deployment_id NOT IN (SELECT value FROM json_each(?))`,
+		types.OutOfIt, leavingReason, at.UTC().Format(sortable), id, string(keep)); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(`UPDATE assignments SET rotation = ?, hold = 0, reason = '', failures = 0, passes = 0, leaving_since = '',
+		  leaving_revision = 0
+		WHERE server_id = ? AND leaving_revision > 0 AND deployment_id IN (SELECT value FROM json_each(?))`,
+		types.Probation, id, string(keep)); err != nil {
 		return err
 	}
 	for _, d := range deployments {
@@ -254,13 +268,20 @@ func assign(tx *sql.Tx, id string, deployments []string) error {
 	return nil
 }
 
-// AssignDeployments replaces a server's assignments.
-func (s *Store) AssignDeployments(ctx context.Context, id string, deployments []string) error {
+// AssignDeployments replaces a server's assignments at at.
+func (s *Store) AssignDeployments(ctx context.Context, id string, deployments []string, at time.Time) error {
 	return s.change(ctx, func(tx *sql.Tx) error {
 		if err := serverExists(tx, id); err != nil {
 			return err
 		}
-		return assign(tx, id, deployments)
+		return assign(tx, id, deployments, at)
+	})
+}
+
+// RemoveInstance removes a server's instance of a deployment.
+func (s *Store) RemoveInstance(ctx context.Context, serverID, deploymentID string) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		return affected(tx.Exec(`DELETE FROM assignments WHERE server_id = ? AND deployment_id = ?`, serverID, deploymentID))
 	})
 }
 
@@ -310,7 +331,8 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.owner_id, s.created_at, s.retiring_revision, s.retiring_at,
 		  coalesce(st.relay_id, ''), coalesce(st.sessions, 0), coalesce(st.revision, 0), coalesce(st.seen_at, ''),
 		  coalesce(st.instances, '{}'),
-		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes, a.deployed, a.upgrading_since, a.upgrade_revision
+		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes, a.deployed, a.upgrading_since, a.upgrade_revision,
+		  a.leaving_since, a.leaving_revision
 		FROM servers s LEFT JOIN assignments a ON a.server_id = s.id LEFT JOIN server_status st ON st.server_id = s.id `+where+`
 		ORDER BY s.id, a.deployment_id`, args...)
 	if err != nil {
@@ -321,12 +343,13 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 	for rows.Next() {
 		var srv types.Server
 		var created, retiringAt, seenAt, instances string
-		var deployment, rotation, reason, deployed, since sql.NullString
+		var deployment, rotation, reason, deployed, since, leavingSince sql.NullString
 		var hold sql.NullBool
-		var failures, passes, upgradeRevision sql.NullInt64
+		var failures, passes, upgradeRevision, leavingRevision sql.NullInt64
 		if err := rows.Scan(&srv.ID, &srv.OwnerID, &created, &srv.RetiringRevision, &retiringAt,
 			&srv.Status.RelayID, &srv.Status.Sessions, &srv.Status.Revision, &seenAt, &instances,
-			&deployment, &rotation, &hold, &reason, &failures, &passes, &deployed, &since, &upgradeRevision); err != nil {
+			&deployment, &rotation, &hold, &reason, &failures, &passes, &deployed, &since, &upgradeRevision,
+			&leavingSince, &leavingRevision); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != srv.ID {
@@ -348,14 +371,22 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 		}
 		if deployment.Valid {
 			last := &out[len(out)-1]
-			last.Deployments = append(last.Deployments, deployment.String)
 			upgrading, err := parseOptional(since.String)
 			if err != nil {
 				return nil, err
 			}
+			leaving, err := parseOptional(leavingSince.String)
+			if err != nil {
+				return nil, err
+			}
+			// A leaving instance is still the server's, but no longer what it runs.
+			if leavingRevision.Int64 == 0 {
+				last.Deployments = append(last.Deployments, deployment.String)
+			}
 			last.Instances = append(last.Instances, types.Instance{DeploymentID: deployment.String, Rotation: rotation.String,
 				Hold: hold.Bool, Reason: reason.String, Failures: int(failures.Int64), Passes: int(passes.Int64),
-				Deployed: deployed.String, UpgradingSince: upgrading, UpgradeRevision: upgradeRevision.Int64})
+				Deployed: deployed.String, UpgradingSince: upgrading, UpgradeRevision: upgradeRevision.Int64,
+				LeavingSince: leaving, LeavingRevision: leavingRevision.Int64})
 		}
 	}
 	return out, rows.Err()

@@ -22,12 +22,16 @@ var holdReasons = map[string]string{
 
 // HoldInstance puts an instance where the operator says, and keeps it there
 // whatever its tests find, until it is released. reason, the operator's own
-// words, may be empty.
+// words, may be empty. An instance leaving its server stays out of rotation,
+// held, until it goes, whatever the operator holds or releases.
 func (c *Control) HoldInstance(ctx context.Context, serverID, deploymentID, rotation, reason string) (types.Instance, error) {
 	if reason == "" {
 		reason = holdReasons[rotation]
 	}
 	in, err := c.store.ChangeInstance(ctx, serverID, deploymentID, func(in types.Instance) types.Instance {
+		if in.Leaving() {
+			return in // it stays out of rotation until it goes
+		}
 		in.Rotation, in.Hold, in.Reason = rotation, true, reason
 		return in
 	})
@@ -38,6 +42,9 @@ func (c *Control) HoldInstance(ctx context.Context, serverID, deploymentID, rota
 // counting from now.
 func (c *Control) ReleaseInstance(ctx context.Context, serverID, deploymentID string) (types.Instance, error) {
 	in, err := c.store.ChangeInstance(ctx, serverID, deploymentID, func(in types.Instance) types.Instance {
+		if in.Leaving() {
+			return in // it stays out of rotation until it goes
+		}
 		in.Hold, in.Reason, in.Failures, in.Passes = false, "released by the operator", 0, 0
 		return in
 	})

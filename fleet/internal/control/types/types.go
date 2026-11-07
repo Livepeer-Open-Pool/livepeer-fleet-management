@@ -125,10 +125,19 @@ type Instance struct {
 	// zero when it is not moving.
 	UpgradingSince  time.Time
 	UpgradeRevision int64
+	// LeavingSince is when the instance was taken off its server, and
+	// LeavingRevision the revision that took it out of rotation for that;
+	// zero while its server runs it. A leaving instance takes no new
+	// session, and goes once its sessions finish.
+	LeavingSince    time.Time
+	LeavingRevision int64
 }
 
 // Moving says a rollout is moving the instance.
 func (in Instance) Moving() bool { return !in.UpgradingSince.IsZero() }
+
+// Leaving says the instance was taken off its server and goes once its sessions finish.
+func (in Instance) Leaving() bool { return in.LeavingRevision > 0 }
 
 // TestResult is one test of an instance, as a relay reports it.
 type TestResult struct {

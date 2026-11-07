@@ -2,7 +2,7 @@
   "title": "Instance",
   "description": "A server's assignment to a deployment, and whether it takes new sessions. A new instance is on probation until it passes its deployment's test.",
   "type": "object",
-  "required": ["deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving"],
+  "required": ["deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving", "leaving"],
   "properties": {
     "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
     "rotation": { "type": "string", "enum": ["probation", "in", "out"], "description": "On probation, taking no sessions; in rotation, taking new sessions; or out, taking none until it passes its test enough times in a row." },
@@ -10,6 +10,7 @@
     "reason": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "Why it is where it is, for people to read; empty for a new instance." },
     "failures": { "type": "integer", "minimum": 0, "description": "Tests failed in a row, up to now." },
     "passes": { "type": "integer", "minimum": 0, "description": "Tests passed in a row, up to now." },
-    "moving": { "type": "boolean", "description": "Whether a rollout is moving it to its deployment's new spec." }
+    "moving": { "type": "boolean", "description": "Whether a rollout is moving it to its deployment's new spec." },
+    "leaving": { "type": "boolean", "description": "Whether it was taken off its server: it takes no new session, and goes once its sessions finish." }
   }
 }

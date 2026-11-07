@@ -286,6 +286,60 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		waitForDiscovery(t, stack, false, 15*time.Second)
 	})
 
+	t.Run("an instance taken off its server finishes its session, then goes", func(t *testing.T) {
+		offersLiveFar := func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-live-far/session")
+		}
+		// gpu-2's agent may still be finding the relay restarted above: over
+		// QUIC that takes up to its 15 s idle timeout.
+		waitFor(t, "the node to offer live-far", 45*time.Second, offersLiveFar)
+		session, _ := reserve(t, stack, "relay-1-live-far")
+		waitFor(t, "the relay to bind the session to gpu-2", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
+		})
+		var gpu2 contracts.Server
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-2/deployments", `{"deployments":[]}`, &gpu2)
+		if leaving := instanceOf(gpu2, "live-far"); len(gpu2.Deployments) != 0 || !leaving.Leaving || leaving.Rotation != "out" {
+			t.Fatalf("gpu-2's live-far leaves, out of rotation: %+v", gpu2)
+		}
+		// The node no longer offering it, the relay has served the change. The
+		// relay reports every 5 s and fleet control sweeps every 5 s: for
+		// longer than both, live-far stays, with its session running.
+		waitFor(t, "the node to stop offering live-far", 15*time.Second, func() bool { return !offersLiveFar() })
+		waitFor(t, "the relay to report gpu-2 with its session", 15*time.Second, func() bool {
+			stack.operator(t, http.MethodGet, "/v1/servers/gpu-2", "", &gpu2)
+			return gpu2.RelayID == "relay-1" && gpu2.Sessions == 1
+		})
+		throughout(t, "gpu-2's live-far staying while its session runs", 15*time.Second, func() string {
+			stack.operator(t, http.MethodGet, "/v1/servers/gpu-2", "", &gpu2)
+			switch {
+			case !instanceOf(gpu2, "live-far").Leaving:
+				return fmt.Sprintf("live-far is no longer leaving gpu-2: %+v", gpu2.Instances)
+			case gpu2.Sessions != 1:
+				return fmt.Sprintf("gpu-2 reports %d sessions", gpu2.Sessions)
+			case hasRecord(stack.logs("relay", time.Time{}), "session_stopped", session):
+				return "the relay stopped the session"
+			}
+			return ""
+		})
+
+		resp, err := http.Post(stack.node+"/apps/relay-1-live-far/session/"+session+"/stop", "application/json", nil)
+		if err != nil || resp.StatusCode/100 != 2 {
+			t.Fatalf("stopping the session through the node: %v, %v", resp, err)
+		}
+		resp.Body.Close()
+		waitFor(t, "fleet control to remove gpu-2's live-far", 30*time.Second, func() bool {
+			stack.operator(t, http.MethodGet, "/v1/servers/gpu-2", "", &gpu2)
+			return instanceOf(gpu2, "live-far").DeploymentID == ""
+		})
+
+		// Assigned again, it starts over on probation and enters rotation once
+		// its test passes, as the retirement below needs.
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-2/deployments", `{"deployments":["live-far"]}`, &gpu2)
+		waitFor(t, "the node to offer live-far again", 45*time.Second, offersLiveFar)
+	})
+
 	t.Run("a retired server finishes its session and is then refused", func(t *testing.T) {
 		// gpu-2's agent may still be finding the relay restarted above: over
 		// QUIC that takes up to its 15 s idle timeout.
@@ -728,6 +782,18 @@ func waitFor(t *testing.T, what string, limit time.Duration, done func() bool) {
 			t.Fatalf("gave up after %v waiting for %s", limit, what)
 		}
 		time.Sleep(500 * time.Millisecond)
+	}
+}
+
+// throughout fails the test once broken says why what no longer holds,
+// checking it until limit: for what must stay so for a while, where waitFor
+// waits for what comes. broken answers "" while it holds.
+func throughout(t *testing.T, what string, limit time.Duration, broken func() string) {
+	t.Helper()
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(time.Second) {
+		if why := broken(); why != "" {
+			t.Fatalf("%s stopped holding: %s", what, why)
+		}
 	}
 }
 

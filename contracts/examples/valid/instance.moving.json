@@ -1,1 +1,1 @@
-{"deployment_id":"chat","rotation":"out","hold":true,"reason":"moving to a new version; finishing its sessions","failures":0,"passes":0,"moving":true}
+{"deployment_id":"chat","rotation":"out","hold":true,"reason":"moving to a new version; finishing its sessions","failures":0,"passes":0,"moving":true,"leaving":false}
