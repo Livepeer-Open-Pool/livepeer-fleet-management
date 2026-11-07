@@ -157,6 +157,8 @@ services:
         target: /etc/fleet/agent.json
       - source: relay_tls_cert # the agent trusts the relay by it
         target: /etc/fleet/relay-ca.pem
+      - source: operator_key # and its desired state by this
+        target: /etc/fleet/operator.key
     secrets:
       - source: server_credential
     depends_on:
@@ -193,6 +195,8 @@ services:
         target: /etc/fleet/agent.json
       - source: relay_tls_cert
         target: /etc/fleet/relay-ca.pem
+      - source: operator_key
+        target: /etc/fleet/operator.key
     secrets:
       - source: server2_credential
     depends_on:
@@ -215,6 +219,8 @@ services:
         target: /etc/fleet/agent.json
       - source: relay_tls_cert
         target: /etc/fleet/relay-ca.pem
+      - source: operator_key
+        target: /etc/fleet/operator.key
     secrets:
       - source: server_credential
     depends_on:
@@ -298,6 +304,10 @@ secrets:
     file: ${LFM_STATE_DIR:?run dev/up.sh}/node-public-tls.key
 
 configs:
+  # Fleet control's public key, written by tools/devseed: agents verify their
+  # desired state by it.
+  operator_key:
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/operator.key
   # Inline, so Compose fills in this worktree's credential hash; the relay
   # never sees the credential itself.
   control:
@@ -306,7 +316,8 @@ configs:
         "listen": ":8080",
         "database": "/var/lib/fleet-control/fleet.db",
         "api_token_file": "/run/secrets/api_token",
-        "relay_token_file": "/run/secrets/relay_token"
+        "relay_token_file": "/run/secrets/relay_token",
+        "signing_key_file": "/var/lib/fleet-control/signing.key"
       }
   relay:
     content: |
@@ -338,6 +349,8 @@ configs:
         "relay_quic": "relay:7443",
         "relay_ca_file": "/etc/fleet/relay-ca.pem",
         "credential_file": "/run/secrets/server2_credential",
+        "operator_key_file": "/etc/fleet/operator.key",
+        "state_dir": "/var/lib/fleet-agent",
         "node_fallback_listen": "node-public:8443",
         "apps": [{"deployment": "live-far", "url": "http://fakeapp2:9000"}]
       }
@@ -349,6 +362,8 @@ configs:
         "relay_quic": "relay:7444",
         "relay_ca_file": "/etc/fleet/relay-ca.pem",
         "credential_file": "/run/secrets/server_credential",
+        "operator_key_file": "/etc/fleet/operator.key",
+        "state_dir": "/var/lib/fleet-agent",
         "apps": [
           {"deployment": "broken", "url": "http://fakeapp:9000"},
           {"deployment": "echo", "url": "http://fakeapp:9000"},
@@ -363,6 +378,8 @@ configs:
         "relay_quic": "relay:7443",
         "relay_ca_file": "/etc/fleet/relay-ca.pem",
         "credential_file": "/run/secrets/server_credential",
+        "operator_key_file": "/etc/fleet/operator.key",
+        "state_dir": "/var/lib/fleet-agent",
         "apps": [
           {"deployment": "broken", "url": "http://fakeapp:9000"},
           {"deployment": "echo", "url": "http://fakeapp:9000"},

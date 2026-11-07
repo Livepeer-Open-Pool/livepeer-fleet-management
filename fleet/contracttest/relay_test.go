@@ -50,6 +50,19 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	t.Run("each agent accepts the desired state fleet control signed for it", func(t *testing.T) {
+		for _, a := range []struct{ service, server string }{{"agent", "gpu-1"}, {"agent2", "gpu-2"}} {
+			var generation string
+			waitFor(t, "the relay to hand "+a.server+" its desired state", 15*time.Second, func() bool {
+				generation = fieldOf(stack.logs("relay", time.Time{}), "desired_state_delivered", "server_id", a.server, "generation")
+				return generation != ""
+			})
+			waitFor(t, a.service+" to accept it, verified by the operator's key", 15*time.Second, func() bool {
+				return hasField(stack.logs(a.service, time.Time{}), "desired_state_accepted", "generation", generation)
+			})
+		}
+	})
+
 	t.Run("a live session sends its media straight to the node", func(t *testing.T) {
 		session, appURL := reserve(t, stack, "relay-1-live")
 		defer stop(t, stack, "relay-1-live", session)
@@ -539,6 +552,19 @@ func hasField(logs, event, key, value string) bool {
 		}
 	}
 	return false
+}
+
+// fieldOf is key's value in the last JSON log record with this event and
+// with match set to value; empty when there is none.
+func fieldOf(logs, event, match, value, key string) string {
+	found := ""
+	for _, line := range strings.Split(logs, "\n") {
+		var r map[string]any
+		if json.Unmarshal([]byte(line), &r) == nil && r["event"] == event && r[match] == value {
+			found, _ = r[key].(string)
+		}
+	}
+	return found
 }
 
 // hasRecord reports a JSON log record with this event, and this session when

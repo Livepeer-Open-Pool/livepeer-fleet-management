@@ -4,7 +4,8 @@
 // reaches it only through its tunnel), and a test for each deployment, which
 // relays send to its instances: the fake apps pass every test but broken's,
 // whose instance therefore never enters rotation. Each server's credential is
-// written to the state folder, where its agent's container reads it. Seeding again changes nothing, and issues a credential
+// written to the state folder, where its agent's container reads it, and so
+// is the operator's public key, which agents verify their desired state by. Seeding again changes nothing, and issues a credential
 // only for a server whose file is gone.
 package devseed
 
@@ -27,13 +28,13 @@ const image = "ghcr.io/livepeer-open-pool/fakeapp@sha256:00000000000000000000000
 
 // deployments are the stack's deployments, as the Control API takes them.
 var deployments = []map[string]any{
-	{"id": "echo", "capability": "echo", "image": image, "port": 9000, "mode": "single-shot", "capacity": 4,
+	{"id": "echo", "capability": "echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "single-shot", "capacity": 4,
 		"price_usd": "0.001", "price_unit": "request", "events_path": ""},
-	{"id": "live", "capability": "live-echo", "image": image, "port": 9000, "mode": "persistent", "capacity": 2,
+	{"id": "live", "capability": "live-echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "persistent", "capacity": 2,
 		"price_usd": "0.60", "price_unit": "hour", "events_path": "/v1/live/events"},
-	{"id": "live-far", "capability": "live-echo", "image": image, "port": 9000, "mode": "persistent", "capacity": 2,
+	{"id": "live-far", "capability": "live-echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "persistent", "capacity": 2,
 		"price_usd": "0.60", "price_unit": "hour", "events_path": ""},
-	{"id": "broken", "capability": "echo", "image": image, "port": 9000, "mode": "single-shot", "capacity": 1,
+	{"id": "broken", "capability": "echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "single-shot", "capacity": 1,
 		"price_usd": "0.001", "price_unit": "request", "events_path": ""},
 }
 
@@ -67,6 +68,10 @@ var servers = []struct {
 	{"gpu-1", []string{"broken", "echo", "live"}},
 	{"gpu-2", []string{"live-far"}},
 }
+
+// OperatorKeyFile is where the operator's public key, which agents verify
+// their desired state by, is written in the state folder.
+func OperatorKeyFile(stateDir string) string { return filepath.Join(stateDir, "operator.key") }
 
 // CredentialFile is where a server's credential is written in the state
 // folder.
@@ -115,7 +120,22 @@ func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir 
 			return err
 		}
 	}
-	return nil
+	return writeOperatorKey(ctx, api, stateDir)
+}
+
+// writeOperatorKey keeps fleet control's public key for the agents.
+func writeOperatorKey(ctx context.Context, api api, stateDir string) error {
+	answer, err := api.body(ctx, http.MethodGet, "/v1/signing-key", nil, http.StatusOK)
+	if err != nil {
+		return err
+	}
+	var key struct {
+		PublicKey string `json:"public_key"`
+	}
+	if err := json.Unmarshal(answer, &key); err != nil || key.PublicKey == "" {
+		return fmt.Errorf("devseed: fleet control showed no signing key: %s", answer)
+	}
+	return os.WriteFile(OperatorKeyFile(stateDir), []byte(key.PublicKey+"\n"), 0o644)
 }
 
 // writeCredential keeps the credential from a ServerCredential answer. The

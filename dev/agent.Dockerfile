@@ -11,5 +11,7 @@ RUN CGO_ENABLED=0 GOWORK=off go build -trimpath -o /fleet-agent ./cmd/fleet-agen
 
 FROM alpine:3.24.3
 COPY --from=build /fleet-agent /usr/local/bin/fleet-agent
+# Where the agent keeps the last desired state it accepted.
+RUN mkdir -p /var/lib/fleet-agent && chown 65532:65532 /var/lib/fleet-agent
 USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/fleet-agent"]

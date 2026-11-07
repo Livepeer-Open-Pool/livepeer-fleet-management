@@ -14,6 +14,9 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/tools/devseed"
 )
 
+// operatorKey is fleet control's public key, as it shows it.
+const operatorKey = "O2onvM62pC1io6jQKm8Nc2UyFXcd4kOmOsBIoYtZ2ik"
+
 // control stands in for fleet control's API, recording the calls it gets.
 type control struct {
 	mu      sync.Mutex
@@ -38,6 +41,8 @@ func (c *control) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		_, _ = io.WriteString(w, `{"server":{"id":"`+id+`","deployments":[],"instances":[],"created_at":"2026-11-06T20:00:00Z"},"credential":"`+strings.Repeat("a", 63)+string(rune('0'+c.issued))+`"}`)
 	}
 	switch {
+	case r.Method == "GET" && r.URL.Path == "/v1/signing-key":
+		_, _ = io.WriteString(w, `{"public_key":"`+operatorKey+`"}`)
 	case r.Method == "GET" && strings.HasPrefix(r.URL.Path, "/v1/servers/"):
 		if !c.servers[id] {
 			w.WriteHeader(http.StatusNotFound)
@@ -80,6 +85,9 @@ func TestSeedingCreatesTheStackAndHandsEachAgentItsCredential(t *testing.T) {
 		if !strings.Contains(first, want) {
 			t.Errorf("the first seeding did not %s: %s", want, first)
 		}
+	}
+	if key, err := os.ReadFile(filepath.Join(dir, "operator.key")); err != nil || strings.TrimSpace(string(key)) != operatorKey {
+		t.Errorf("the agents' copy of the operator's key: %q, %v", key, err)
 	}
 	if strings.Contains(first, "/hold") {
 		t.Errorf("nothing is held: the instances' tests put them in rotation: %s", first)
