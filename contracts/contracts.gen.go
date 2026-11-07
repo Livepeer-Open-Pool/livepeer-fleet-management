@@ -7,6 +7,128 @@ import (
 	"regexp"
 )
 
+// BatchLine is one owner's part of a batch: its usage and its payment.
+type BatchLine struct {
+	OwnerID string `json:"owner_id"`
+
+	UsageUSD string `json:"usage_usd"`
+
+	// The payable times this owner's share of every owner's usage, rounded down.
+	PaymentWei string `json:"payment_wei"`
+
+	// Whether the batch pays it; the operator keeps its own servers' line.
+	Paid bool `json:"paid"`
+}
+
+var batchLineKeys = []string{"owner_id", "usage_usd", "payment_wei", "paid"}
+
+var batchLineOwnerIDPattern = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
+
+var batchLineUsageUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+var batchLinePaymentWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+// UnmarshalJSON decodes a BatchLine strictly: every field must be present and valid.
+func (v *BatchLine) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "BatchLine", batchLineKeys); err != nil {
+		return err
+	}
+	type plain BatchLine
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *BatchLine) Validate() error {
+	return firstError(
+		checkPattern("BatchLine.owner_id", v.OwnerID, batchLineOwnerIDPattern),
+		checkPattern("BatchLine.usage_usd", v.UsageUSD, batchLineUsageUSDPattern),
+		checkPattern("BatchLine.payment_wei", v.PaymentWei, batchLinePaymentWeiPattern),
+	)
+}
+
+// Batch is what a closed payout window pays, by the settlement rule: the
+// payable is the pot times one minus the commission, and each owner is paid
+// the payable times its share of every owner's usage value, every amount
+// rounded down to the wei.
+type Batch struct {
+	WindowStart string `json:"window_start"`
+
+	ClosedAt string `json:"closed_at"`
+
+	// The window's redemptions and the pot carried in.
+	PotWei string `json:"pot_wei"`
+
+	CarriedInWei string `json:"carried_in_wei"`
+
+	// The operator's commission, a fraction such as 0.15.
+	Commission string `json:"commission"`
+
+	CommissionWei string `json:"commission_wei"`
+
+	PayableWei string `json:"payable_wei"`
+
+	UsageUSD string `json:"usage_usd"`
+
+	// What rounding left of the payable.
+	RemainderWei string `json:"remainder_wei"`
+
+	// The pot, carried to the next window, when there was no usage to share it
+	// by.
+	CarriedOutWei string `json:"carried_out_wei"`
+
+	Lines []BatchLine `json:"lines"`
+}
+
+var batchKeys = []string{"window_start", "closed_at", "pot_wei", "carried_in_wei", "commission", "commission_wei", "payable_wei", "usage_usd", "remainder_wei", "carried_out_wei", "lines"}
+
+var batchPotWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var batchCarriedInWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var batchCommissionPattern = regexp.MustCompile("^0(\\.[0-9]{1,18})?$")
+
+var batchCommissionWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var batchPayableWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var batchUsageUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+var batchRemainderWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var batchCarriedOutWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+// UnmarshalJSON decodes a Batch strictly: every field must be present and valid.
+func (v *Batch) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Batch", batchKeys); err != nil {
+		return err
+	}
+	type plain Batch
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Batch) Validate() error {
+	return firstError(
+		checkDateTime("Batch.window_start", v.WindowStart),
+		checkDateTime("Batch.closed_at", v.ClosedAt),
+		checkPattern("Batch.pot_wei", v.PotWei, batchPotWeiPattern),
+		checkPattern("Batch.carried_in_wei", v.CarriedInWei, batchCarriedInWeiPattern),
+		checkPattern("Batch.commission", v.Commission, batchCommissionPattern),
+		checkPattern("Batch.commission_wei", v.CommissionWei, batchCommissionWeiPattern),
+		checkPattern("Batch.payable_wei", v.PayableWei, batchPayableWeiPattern),
+		checkPattern("Batch.usage_usd", v.UsageUSD, batchUsageUSDPattern),
+		checkPattern("Batch.remainder_wei", v.RemainderWei, batchRemainderWeiPattern),
+		checkPattern("Batch.carried_out_wei", v.CarriedOutWei, batchCarriedOutWeiPattern),
+		checkList("Batch.lines", v.Lines),
+	)
+}
+
 // EnvVar is one environment variable of a deployment's container.
 type EnvVar struct {
 	Name string `json:"name"`
@@ -601,6 +723,42 @@ func (v *NewServer) Validate() error {
 		checkPattern("NewServer.id", v.ID, newServerIDPattern),
 		checkPattern("NewServer.owner_id", v.OwnerID, newServerOwnerIDPattern),
 		checkStrings("NewServer.deployments", v.Deployments, newServerDeploymentsPattern),
+	)
+}
+
+// OwnerUsage is what one owner's servers served in a payout window, in US
+// dollars.
+type OwnerUsage struct {
+	// The servers' owner: the operator, or the pool's reference for a member.
+	OwnerID string `json:"owner_id"`
+
+	// What they served was worth, exact.
+	UsageUSD string `json:"usage_usd"`
+}
+
+var ownerUsageKeys = []string{"owner_id", "usage_usd"}
+
+var ownerUsageOwnerIDPattern = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
+
+var ownerUsageUsageUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+// UnmarshalJSON decodes an OwnerUsage strictly: every field must be present and valid.
+func (v *OwnerUsage) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "OwnerUsage", ownerUsageKeys); err != nil {
+		return err
+	}
+	type plain OwnerUsage
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *OwnerUsage) Validate() error {
+	return firstError(
+		checkPattern("OwnerUsage.owner_id", v.OwnerID, ownerUsageOwnerIDPattern),
+		checkPattern("OwnerUsage.usage_usd", v.UsageUSD, ownerUsageUsageUSDPattern),
 	)
 }
 
@@ -1503,5 +1661,90 @@ func (v *UsageSummary) Validate() error {
 		checkDateTime("UsageSummary.from", v.From),
 		checkDateTime("UsageSummary.to", v.To),
 		checkList("UsageSummary.rows", v.Rows),
+	)
+}
+
+// Window is a payout window: seven days in UTC, an ISO week from Monday
+// 00:00, with what is booked in it. An open window's figures grow as inputs
+// arrive; a closed window's are its batch's.
+type Window struct {
+	// Monday 00:00 UTC.
+	Start string `json:"start"`
+
+	// The next Monday 00:00 UTC, which belongs to the next window.
+	End string `json:"end"`
+
+	State string `json:"state"`
+
+	// When it closed, UTC; empty while it is open.
+	ClosedAt string `json:"closed_at"`
+
+	// The face value of the redemptions booked in it, before any pot carried in.
+	RedeemedWei string `json:"redeemed_wei"`
+
+	// Every owner's usage booked in it, together.
+	UsageUSD string `json:"usage_usd"`
+
+	// Each owner's usage booked in it, by owner.
+	Owners []OwnerUsage `json:"owners"`
+}
+
+var windowKeys = []string{"start", "end", "state", "closed_at", "redeemed_wei", "usage_usd", "owners"}
+
+var windowClosedAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
+
+var windowRedeemedWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var windowUsageUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+// UnmarshalJSON decodes a Window strictly: every field must be present and valid.
+func (v *Window) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Window", windowKeys); err != nil {
+		return err
+	}
+	type plain Window
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Window) Validate() error {
+	return firstError(
+		checkDateTime("Window.start", v.Start),
+		checkDateTime("Window.end", v.End),
+		checkEnum("Window.state", v.State, "open", "closed"),
+		checkPattern("Window.closed_at", v.ClosedAt, windowClosedAtPattern),
+		checkPattern("Window.redeemed_wei", v.RedeemedWei, windowRedeemedWeiPattern),
+		checkPattern("Window.usage_usd", v.UsageUSD, windowUsageUSDPattern),
+		checkList("Window.owners", v.Owners),
+	)
+}
+
+// WindowList is the pool's payout windows, oldest first: from the one the
+// pool counts from through the one open now.
+type WindowList struct {
+	Windows []Window `json:"windows"`
+}
+
+var windowListKeys = []string{"windows"}
+
+// UnmarshalJSON decodes a WindowList strictly: every field must be present and valid.
+func (v *WindowList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "WindowList", windowListKeys); err != nil {
+		return err
+	}
+	type plain WindowList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *WindowList) Validate() error {
+	return firstError(
+		checkList("WindowList.windows", v.Windows),
 	)
 }

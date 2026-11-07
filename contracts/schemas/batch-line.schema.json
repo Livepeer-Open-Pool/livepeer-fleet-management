@@ -1,0 +1,12 @@
+{
+  "title": "BatchLine",
+  "description": "One owner's part of a batch: its usage and its payment.",
+  "type": "object",
+  "required": ["owner_id", "usage_usd", "payment_wei", "paid"],
+  "properties": {
+    "owner_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$" },
+    "usage_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$" },
+    "payment_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "The payable times this owner's share of every owner's usage, rounded down." },
+    "paid": { "type": "boolean", "description": "Whether the batch pays it; the operator keeps its own servers' line." }
+  }
+}

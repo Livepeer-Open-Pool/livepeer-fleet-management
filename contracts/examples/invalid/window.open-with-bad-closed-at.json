@@ -1,0 +1,14 @@
+{
+  "start": "2026-11-09T00:00:00Z",
+  "end": "2026-11-16T00:00:00Z",
+  "state": "open",
+  "closed_at": "yesterday",
+  "redeemed_wei": "0",
+  "usage_usd": "0.003",
+  "owners": [
+    {
+      "owner_id": "member:alice",
+      "usage_usd": "0.003"
+    }
+  ]
+}

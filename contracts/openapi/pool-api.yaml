@@ -3,7 +3,7 @@ info:
   title: Pool API
   version: 0.1.0
   description: >
-    How the pool's own parts talk to the pool service. Every body is JSON
+    How the pool's own parts, and the operator, talk to the pool service. Every body is JSON
     described by a schema in contracts/schemas. Endpoints arrive with the
     features that need them; see docs/PLANS.md.
 paths:
@@ -44,6 +44,72 @@ paths:
                 $ref: "../schemas/error.schema.json"
         "401":
           description: The reader token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/windows:
+    get:
+      operationId: listWindows
+      summary: The pool's payout windows, with what is booked in each
+      description: >
+        Every window from the one the pool counts from through the one open
+        now, oldest first: its state, the redemptions booked in it and each
+        owner's usage. The operator authenticates with its API token.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The windows.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/window-list.schema.json"
+        "401":
+          description: The operator's token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/windows/{start}/batch:
+    get:
+      operationId: getBatch
+      summary: What a closed window pays
+      description: >
+        The batch a window closed into, by the settlement rule, so the
+        operator can check it before approving it. The operator
+        authenticates with its API token.
+      security:
+        - bearer: []
+      parameters:
+        - name: start
+          in: path
+          required: true
+          description: The window's first day, a Monday, as 2026-11-02.
+          schema:
+            type: string
+            pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+      responses:
+        "200":
+          description: Its batch.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/batch.schema.json"
+        "400":
+          description: The start is not a Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The operator's token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: The window has not closed.
           content:
             application/json:
               schema:

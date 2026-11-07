@@ -1,0 +1,19 @@
+{
+  "title": "Batch",
+  "description": "What a closed payout window pays, by the settlement rule: the payable is the pot times one minus the commission, and each owner is paid the payable times its share of every owner's usage value, every amount rounded down to the wei.",
+  "type": "object",
+  "required": ["window_start", "closed_at", "pot_wei", "carried_in_wei", "commission", "commission_wei", "payable_wei", "usage_usd", "remainder_wei", "carried_out_wei", "lines"],
+  "properties": {
+    "window_start": { "type": "string", "format": "date-time" },
+    "closed_at": { "type": "string", "format": "date-time" },
+    "pot_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "The window's redemptions and the pot carried in." },
+    "carried_in_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+    "commission": { "type": "string", "pattern": "^0(\\.[0-9]{1,18})?$", "description": "The operator's commission, a fraction such as 0.15." },
+    "commission_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+    "payable_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
+    "usage_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$" },
+    "remainder_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "What rounding left of the payable." },
+    "carried_out_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "The pot, carried to the next window, when there was no usage to share it by." },
+    "lines": { "type": "array", "items": { "$ref": "batch-line.schema.json" } }
+  }
+}
