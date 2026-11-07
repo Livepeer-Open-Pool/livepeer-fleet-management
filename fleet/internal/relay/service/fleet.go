@@ -163,6 +163,14 @@ func (f *Fleet) Deployment(id string) (types.Deployment, bool) {
 	return d, ok
 }
 
+// Server returns one server the catalog lists.
+func (f *Fleet) Server(id string) (types.Server, bool) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.servers[id]
+	return s, ok
+}
+
 // Authorize finds the server a credential belongs to, and the credential's
 // SHA-256, which Join takes.
 func (f *Fleet) Authorize(credential string) (server, credentialSHA256 string, ok bool) {

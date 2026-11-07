@@ -44,6 +44,19 @@ func (c *Control) ReportStatus(ctx context.Context, relayID string, revision int
 	return c.post(ctx, "/v1/relay/status", status)
 }
 
+// ReportUsage delivers usage records to fleet control's usage log, which
+// keeps a record delivered twice once.
+func (c *Control) ReportUsage(ctx context.Context, records []types.UsageRecord) error {
+	report := contracts.UsageReport{Records: make([]contracts.UsageRecord, 0, len(records))}
+	for _, r := range records {
+		report.Records = append(report.Records, contracts.UsageRecord{RecordID: r.RecordID, Kind: r.Kind, RelayID: r.RelayID,
+			ServerID: r.ServerID, DeploymentID: r.DeploymentID, OwnerID: r.OwnerID, SessionID: r.SessionID, StartedAt: r.StartedAt,
+			EndedAt: r.EndedAt, DurationMs: r.DurationMs, Requests: r.Requests, PriceUSD: r.PriceUSD, PriceUnit: r.PriceUnit,
+			ValueUSD: r.ValueUSD})
+	}
+	return c.post(ctx, "/v1/relay/usage", report)
+}
+
 // post sends body to fleet control as JSON, with the relays' token, and
 // wants 204 back.
 func (c *Control) post(ctx context.Context, path string, body any) error {

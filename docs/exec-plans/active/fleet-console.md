@@ -59,6 +59,13 @@ journey's order; the CLI wraps the same calls.
 - **2026-11-07. A deployment's mode and price unit pair** (`lfm-qrh.1`): a
   single-shot deployment is priced per request and a persistent one per hour,
   as usage values them; fleet control refuses any other pairing.
+- **2026-11-07. How a relay meters** (`lfm-qrh.7`): by the node's own times
+  for each session, `reserved` to `released`, at the price agreed at
+  `reserved`. Single-shot requests count in the minute their release falls in,
+  closed five seconds after the minute ends; a minute's record id names the
+  relay, the instance, the minute and the price, so a server that moves to
+  another relay, or a price that changes within the minute, never collides.
+  Values are exact rationals, rounded down to 18 decimal places.
 - **2026-11-07. The console signs in with an API token** for now, as the CLI
   does; operator accounts wait until more than one person runs a fleet.
 

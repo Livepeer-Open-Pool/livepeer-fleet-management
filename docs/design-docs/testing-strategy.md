@@ -36,6 +36,7 @@ from `dev/compose.yaml` on free ports. So far they cover:
 - the runner stop callback releasing a session whose server left;
 - a live session's app publishing media to the node over its public address,
   directly and through the tunnel, and apps told of their sessions' events;
+- a session through the node becoming a usage record in fleet control's log;
 - an instance entering rotation once its test passes, one whose test fails
   never entering it, and one held out of rotation taking its capacity off the
   node;
