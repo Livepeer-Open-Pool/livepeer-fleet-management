@@ -77,3 +77,47 @@ test('takes an application: the region’s terms, a signature, and it is waiting
   await expect(regionSection(page, 'EU West')).toContainText('Your application as Carol is waiting for the operator.');
   await expect(regionSection(page, 'US East')).toContainText('You have not applied in US East.');
 });
+
+test('shows a member’s servers, what they run, and the tests the fleet ran', async ({ page }) => {
+  await signInAs(page, alice);
+  await page.getByRole('link', { name: 'Servers', exact: true }).click();
+  await expect(page).toHaveURL('/servers');
+  await expect(page).toHaveTitle('Servers · Open Pool members');
+  const server = regionSection(page, 'US East').getByRole('article').filter({ has: page.getByRole('heading', { name: 'alice-big' }) });
+  await expect(server).toContainText('1 × NVIDIA RTX 4090');
+  await expect(server).toContainText('Connected, serving 1 session.');
+  await expect(server.getByRole('table', { name: 'What it runs' }).getByRole('row', { name: /chat/ })).toContainText(/in rotation|on probation|out of rotation/);
+  await expect(server.getByRole('table', { name: 'Recent tests' }).getByRole('row', { name: /chat/ })).toContainText('passed');
+});
+
+test('takes a new credential for a server, and shows it and the command that starts the agent once', async ({ page }) => {
+  await signInAs(page, alice, '/servers');
+  const server = regionSection(page, 'EU West').getByRole('article').filter({ has: page.getByRole('heading', { name: 'alice-big' }) });
+  await server.getByRole('button', { name: 'Take a new credential' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Replace the credential of alice-big?' })).toBeVisible();
+  await dialog.getByRole('button', { name: 'Replace the credential' }).click();
+  const fresh = page.getByRole('region', { name: 'The credential for alice-big' });
+  await expect(fresh).toContainText('This is shown once.');
+  await expect(fresh.locator('code.secret')).toHaveText(/^[0-9a-f]{64}$/);
+  const credential = (await fresh.locator('code.secret').textContent()) ?? '';
+  await expect(fresh.locator('code.command')).toContainText(`-e FLEET_CREDENTIAL=${credential} `);
+  await expect(fresh.locator('code.command')).toContainText('ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0');
+  await fresh.getByRole('button', { name: 'I have saved it' }).click();
+  await expect(fresh).toHaveCount(0);
+  await page.reload();
+  await expect(regionSection(page, 'EU West').getByRole('article')).toHaveCount(1);
+  await expect(page.getByText(credential)).toHaveCount(0);
+});
+
+test('asks for another server, which waits for the operator', async ({ page }) => {
+  await signInAs(page, alice, '/servers');
+  const east = regionSection(page, 'US East');
+  const form = east.getByRole('form', { name: 'Ask for another server in US East' });
+  await form.getByLabel('Name for this server').fill('shed-3090');
+  await form.getByLabel('GPU model').fill('NVIDIA RTX 3090');
+  await form.getByLabel('How many').fill('1');
+  await form.getByRole('button', { name: 'Ask for this server' }).click();
+  await expect(east.getByRole('table', { name: 'Servers you asked for' }).getByRole('row', { name: /shed-3090/ })).toContainText('waiting for the operator');
+  await expect(regionSection(page, 'EU West').getByRole('table', { name: 'Servers you asked for' })).toHaveCount(0);
+});
