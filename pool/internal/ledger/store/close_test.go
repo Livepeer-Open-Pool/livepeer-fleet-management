@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"path/filepath"
@@ -132,6 +133,81 @@ func TestClosesOnlyTheWindowAfterTheLastOneClosed(t *testing.T) {
 	}
 	if _, err := s.CloseWindow(ctx, later, later.End, "0.15"); err == nil || !strings.Contains(err.Error(), "before") {
 		t.Fatalf("skipped a window: %v", err)
+	}
+}
+
+// TestACloseStoppedMidwayLeavesNothingBehind: a close that fails after
+// writing part of its batch, as one stopped midway does, leaves the window
+// open with no batch; started again, the pool closes it into the whole batch.
+func TestACloseStoppedMidwayLeavesNothingBehind(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "pool.sqlite")
+	week := types.WindowOf(monday)
+	s, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Book(ctx, []types.Usage{used(1, "member:alice", "1", monday.Add(time.Hour)),
+		used(2, "member:bob", "3", monday.Add(time.Hour))}, 2); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.BookRedemptions(ctx, []types.Redemption{ticket("a", "1"+eth, monday.Add(time.Hour))}); err != nil {
+		t.Fatal(err)
+	}
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	written := func() int {
+		t.Helper()
+		var n int
+		if err := db.QueryRow(`SELECT (SELECT count(*) FROM windows) + (SELECT count(*) FROM batches) +
+			(SELECT count(*) FROM batch_lines)`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// The close stops at Bob's line: the window, the batch and Alice's line
+	// are written by then.
+	if _, err := db.Exec(`CREATE TRIGGER stop BEFORE INSERT ON batch_lines WHEN NEW.owner_id = 'member:bob'
+		BEGIN SELECT RAISE(ABORT, 'the pool stopped'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CloseWindow(ctx, week, week.End, "0.15"); err == nil || !strings.Contains(err.Error(), "the pool stopped") {
+		t.Fatalf("the close was not stopped: %v", err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(`DROP TRIGGER stop`); err != nil {
+		t.Fatal(err)
+	}
+	if n := written(); n != 0 {
+		t.Fatalf("the stopped close left %d rows behind", n)
+	}
+
+	// Started again, the pool finds the week open, and closes it whole:
+	// 1 ETH less 15%, shared $1 to $3.
+	s = open(t, path)
+	if _, ok, err := s.LastClosed(ctx); err != nil || ok {
+		t.Fatalf("a window closed: %v, %v", ok, err)
+	}
+	b, err := s.CloseWindow(ctx, week, week.End, "0.15")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := types.Batch{PotWei: "1" + eth, CarriedInWei: "0", Commission: "0.15", CommissionWei: "15" + eth[2:],
+		PayableWei: "85" + eth[2:], UsageUSD: "4", RemainderWei: "0", CarriedOutWei: "0", Lines: []types.Line{
+			{OwnerID: "member:alice", UsageUSD: "1", PaymentWei: "2125" + eth[4:], Paid: true},
+			{OwnerID: "member:bob", UsageUSD: "3", PaymentWei: "6375" + eth[4:], Paid: true},
+		}}
+	if fmt.Sprint(b) != fmt.Sprint(want) {
+		t.Fatalf("got  %+v\nwant %+v", b, want)
+	}
+	if n := written(); n != 4 {
+		t.Fatalf("the close wrote %d rows; want the window, the batch and two lines", n)
 	}
 }
 
