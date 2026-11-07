@@ -26,4 +26,5 @@ export const { asOperator } = regionsClient(STACK);
 export const siteConfig = JSON.stringify({
   regions: REGIONS.map((r) => ({ id: r.id, name: r.name, api: poolURL(r.id) })),
   member_site: MEMBER_SITE,
+  origin: SITE_ORIGIN,
 });

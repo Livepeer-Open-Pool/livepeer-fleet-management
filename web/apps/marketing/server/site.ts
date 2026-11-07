@@ -56,6 +56,27 @@ export const pages: Readonly<Record<string, Page>> = {
 
 export const staticPaths: readonly string[] = Object.keys(pages);
 
+/** A page's canonical address: the site's origin and its path. */
+const canonical = (config: SiteConfig, path: string): string => new URL(path, config.origin).href;
+
+/** The pool, as structured data for search engines, on the home page. */
+const organization = (config: SiteConfig) => ({
+  '@context': 'https://schema.org',
+  '@type': 'Organization',
+  name: 'Open Pool',
+  url: canonical(config, '/'),
+  description: home.description,
+});
+
+/** Every page, by its canonical address, for search engines. */
+export function sitemap(config: SiteConfig): string {
+  const urls = staticPaths.map((p) => `  <url><loc>${canonical(config, p)}</loc></url>`);
+  return ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', ...urls, '</urlset>', ''].join('\n');
+}
+
+/** Every crawler may read every page; the sitemap lists them. */
+export const robots = (config: SiteConfig): string => `User-agent: *\nAllow: /\n\nSitemap: ${canonical(config, '/sitemap.xml')}\n`;
+
 function frame(path: string | undefined, body: TemplateResult): TemplateResult {
   return html`
     <header class="site-header">
@@ -91,6 +112,8 @@ export function createApp(options: AppOptions): { fetch: (request: Request) => R
         ...shared,
         title: path === '/' ? page.title : `${page.title} · Open Pool`,
         description: page.description,
+        canonical: canonical(options.config, path),
+        ...(path === '/' ? { jsonLd: [organization(options.config)] } : {}),
         body: frame(path, page.body(options.config)),
       });
     },

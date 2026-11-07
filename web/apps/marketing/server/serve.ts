@@ -1,5 +1,5 @@
 // Serves the built site as a host would: the prerendered pages and their
-// assets, /config.json, the policy with every answer, and the 404 page with
+// assets, /config.json, /sitemap.xml and /robots.txt, the policy with every answer, and the 404 page with
 // status 404 for any other address. PORT chooses the port (4173).
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { toNodeListener } from '@gyral/ssr/node';
 import { productionServer } from '@gyral/ssr/static';
 import { siteConfig } from './config.ts';
-import { createApp } from './site.ts';
+import { createApp, robots, sitemap } from './site.ts';
 
 const dist = fileURLToPath(new URL('../dist', import.meta.url));
 const config = siteConfig();
@@ -23,12 +23,20 @@ const site = await productionServer({
 });
 
 const port = Number(process.env['PORT'] ?? 4173);
+// What prerender wrote beside the pages, which the pages server does not serve.
+const files: Readonly<Record<string, readonly [string, string]>> = {
+  '/config.json': [JSON.stringify(config), 'application/json'],
+  '/sitemap.xml': [sitemap(config), 'application/xml'],
+  '/robots.txt': [robots(config), 'text/plain; charset=utf-8'],
+};
+
 createServer(
-  toNodeListener((request: Request) =>
-    new URL(request.url).pathname === '/config.json'
-      ? new Response(JSON.stringify(config), { headers: { 'Content-Type': 'application/json', 'Content-Security-Policy': policy } })
-      : site.fetch(request),
-  ),
+  toNodeListener((request: Request) => {
+    const file = files[new URL(request.url).pathname];
+    return file === undefined
+      ? site.fetch(request)
+      : new Response(file[0], { headers: { 'Content-Type': file[1], 'Content-Security-Policy': policy } });
+  }),
 ).listen(port, '127.0.0.1', () => {
   console.log(`the public site: http://127.0.0.1:${String(port)}`);
 });

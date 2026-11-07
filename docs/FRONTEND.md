@@ -162,8 +162,8 @@ apply.
 `web/apps/marketing` is rendered on the server with `@gyral/ssr`, at build
 time: `pnpm -C web/apps/marketing build` runs `vite build`, then
 `server/prerender.ts` writes every page to `dist/static` as a file
-(`/how-it-works/` is `how-it-works/index.html`), with `404.html` and
-`config.json` beside them. Every page reads without scripts. Its live parts
+(`/how-it-works/` is `how-it-works/index.html`), with `404.html`,
+`config.json`, `sitemap.xml` and `robots.txt` beside them. Every page reads without scripts. Its live parts
 are components that, once scripts run, read `/config.json` and ask every
 region's public API (`/v1/public/` and the terms); before then they say what
 they will show. The build gives each component its own module, so a page
@@ -179,9 +179,13 @@ loads only the live parts it has.
 | `/terms/` | | The whole pool's terms once, and each region's own |
 | `/join/` | What applying takes, and a link to the member site's `/apply` | |
 
-Every page's footer says whether each region is answering. The build reads
-its config from `SITE_CONFIG`, or `public/config.json`:
-`{ "regions": [...], "member_site": "https://members.example.com" }`. A host
+Every page's footer says whether each region is answering. For search
+engines, every page has its title, description and canonical address, the
+home page describes the pool as an Organization in JSON-LD, the sitemap lists
+every page, and the 404 page is `noindex`. The build reads its config from
+`SITE_CONFIG`, or `public/config.json`: `{ "regions": [...], "member_site":
+"https://members.example.com", "origin": "https://open-pool.com" }`, where
+`origin` is the site's own, which canonical addresses and the sitemap name. A host
 serves `dist/static` as files, `404.html` with status 404 for any other
 address, and the policy in `dist/content-security-policy.txt` with every
 answer; that policy allows the inline stylesheet by its hash and calls to the
