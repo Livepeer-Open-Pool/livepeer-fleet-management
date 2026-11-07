@@ -81,6 +81,14 @@ describe('servers', () => {
     const done = step(spec, asked.state, { _tag: 'Acted', server: 'gpu-1', issued: { server: server('gpu-1'), credential: 'b'.repeat(64), agent_command: '' } }, props);
     expect(done.state.issued?.credential).toBe('b'.repeat(64));
   });
+
+  it('changes what a server runs, replacing its deployments', () => {
+    const asked = step(spec, listed(), { _tag: 'Act', action: { _tag: 'SetDeployments', server: 'gpu-1', deployments: ['image', 'live'] } }, props);
+    expect(requests(asked.commands)).toEqual([
+      expect.objectContaining({ url: `${api}/v1/servers/gpu-1/deployments`, method: 'PUT', body: { deployments: ['image', 'live'] } }),
+    ]);
+    expect(asked.state.busy).toEqual({ 'gpu-1': true });
+  });
 });
 
 describe("a row's form", () => {
@@ -93,6 +101,12 @@ describe("a row's form", () => {
     expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'out' }))).toEqual({ _tag: 'Hold', server: 'gpu-1', deployment: 'chat', rotation: 'out' });
     expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'release' }))).toEqual({ _tag: 'Release', server: 'gpu-1', deployment: 'chat' });
     expect(parseAction(form({ server: 'gpu-1', deployment: '', action: 'retire' }))).toEqual({ _tag: 'Retire', server: 'gpu-1' });
+    expect(parseAction(form({ server: 'gpu-1', deployment: '', action: 'deployments', deployments: ' image, live ,' }))).toEqual({
+      _tag: 'SetDeployments', server: 'gpu-1', deployments: ['image', 'live'],
+    });
+    expect(parseAction(form({ server: 'gpu-1', deployment: '', action: 'deployments', deployments: ' ' }))).toEqual({
+      _tag: 'SetDeployments', server: 'gpu-1', deployments: [],
+    });
     expect(parseAction(form({ server: 'gpu-1', deployment: '', action: 'in' }))).toBeUndefined();
     expect(parseAction(form({ server: '', deployment: 'chat', action: 'in' }))).toBeUndefined();
     expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'launch' }))).toBeUndefined();

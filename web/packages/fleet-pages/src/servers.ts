@@ -1,6 +1,6 @@
 // The servers page: each server with its relay, sessions and instances; add a
-// server and see its credential once; hold, release, retire and replace
-// credentials, one row never blocking another.
+// server and see its credential once; change what it runs, hold, release,
+// retire and replace credentials, one row never blocking another.
 import { define, type Command } from '@gyral/core';
 import { Instance, Server, ServerCredential, ServerList } from '@lfm/contracts';
 import { call, type Session } from './api.ts';
@@ -31,7 +31,8 @@ export type Action =
   | { readonly _tag: 'Hold'; readonly server: string; readonly deployment: string; readonly rotation: Instance['rotation'] }
   | { readonly _tag: 'Release'; readonly server: string; readonly deployment: string }
   | { readonly _tag: 'Retire'; readonly server: string }
-  | { readonly _tag: 'NewCredential'; readonly server: string };
+  | { readonly _tag: 'NewCredential'; readonly server: string }
+  | { readonly _tag: 'SetDeployments'; readonly server: string; readonly deployments: readonly string[] };
 
 export type Msg =
   | { readonly _tag: 'Refresh' }
@@ -75,6 +76,10 @@ function request(s: Session, a: Action): Command<Msg> {
       return call(s, 'POST', `/v1/servers/${encodeURIComponent(a.server)}/credential`, {
         schema: ServerCredential, onSuccess: (issued) => done(issued), onFailure: failed, key,
       });
+    case 'SetDeployments':
+      return call(s, 'PUT', `/v1/servers/${encodeURIComponent(a.server)}/deployments`, {
+        body: { deployments: a.deployments }, schema: Server, onSuccess: () => done(), onFailure: failed, key,
+      });
   }
 }
 
@@ -82,6 +87,9 @@ const field = (data: FormData | undefined, name: string): string => {
   const v = data?.get(name);
   return typeof v === 'string' ? v : '';
 };
+
+/** Deployment ids as typed: separated by commas, with blanks dropped. */
+const ids = (typed: string): string[] => typed.split(',').map((d) => d.trim()).filter((d) => d !== '');
 
 /** Reads a row's form: which action, on which server and instance. */
 export function parseAction(data: FormData | undefined): Action | undefined {
@@ -103,6 +111,8 @@ export function parseAction(data: FormData | undefined): Action | undefined {
       return { _tag: 'Retire', server };
     case 'credential':
       return { _tag: 'NewCredential', server };
+    case 'deployments':
+      return { _tag: 'SetDeployments', server, deployments: ids(field(data, 'deployments')) };
   }
   return undefined;
 }
@@ -142,7 +152,7 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
       if (s.add.busy) {
         return s;
       }
-      const deployments = s.add.deployments.split(',').map((d) => d.trim()).filter((d) => d !== '');
+      const deployments = ids(s.add.deployments);
       return [
         { ...s, add: { ...s.add, busy: true, error: undefined } },
         [

@@ -137,7 +137,7 @@ test('lists the members, bans one with a reason, and lifts the ban', async ({ pa
   await expect.poll(daveHeld, { timeout: 45_000 }).toEqual([false, false]);
 });
 
-test('retires a member’s server through the pool, which the fleet pages refuse to do', async ({ page }) => {
+test('retires a member’s server through the pool; the fleet pages refuse to retire it or change what it runs', async ({ page }) => {
   const { members } = await asOperator<{ members: { id: string; display_name: string; servers: { id: string; label: string }[] }[] }>(
     'us-east', 'GET', '/v1/members');
   const daves = members.find((m) => m.display_name === 'Dave')!;
@@ -146,6 +146,9 @@ test('retires a member’s server through the pool, which the fleet pages refuse
   const inFleet = page.getByRole('row', { name: new RegExp(loft) });
   await inFleet.getByRole('button', { name: 'Retire' }).click();
   await expect(inFleet.getByRole('alert')).toContainText(`server ${loft} is a member's: retire it on the member's page`);
+  await inFleet.getByRole('textbox', { name: `What ${loft} runs` }).fill('chat');
+  await inFleet.getByRole('button', { name: 'Change what it runs' }).click();
+  await expect(inFleet.getByRole('alert')).toContainText(`server ${loft} is a member's, and the pool keeps what it runs`);
 
   await page.goto(`/members/${daves.id}?region=us-east`);
   await page.getByRole('row', { name: /loft-4090/ }).getByRole('button', { name: 'Retire loft-4090' }).click();

@@ -1,5 +1,5 @@
 import { API_TOKEN } from './stack.ts';
-import { deployment, expect, operator, test } from './console.ts';
+import { deployment, expect, operator, signIn, test } from './console.ts';
 
 test('signs in, adds a server and shows its credential once, holds an instance, and signs out', async ({ page, request }) => {
   await operator(request, 'PUT', '/v1/deployments/servers-chat', deployment('servers-chat'));
@@ -37,4 +37,25 @@ test('signs in, adds a server and shows its credential once, holds an instance, 
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('changes what a server runs, and says why when fleet control refuses', async ({ page, request }) => {
+  await operator(request, 'PUT', '/v1/deployments/move-chat', deployment('move-chat'));
+  await operator(request, 'PUT', '/v1/deployments/move-image', deployment('move-image'));
+  await operator(request, 'POST', '/v1/servers', { id: 'move-gpu-1', owner_id: 'operator', deployments: ['move-chat'] });
+  await signIn(page);
+
+  const row = page.getByRole('row', { name: /move-gpu-1/ });
+  const runs = row.getByRole('textbox', { name: 'What move-gpu-1 runs' });
+  await expect(runs).toHaveValue('move-chat');
+  await runs.fill('move-chat, no-such-app');
+  await row.getByRole('button', { name: 'Change what it runs' }).click();
+  await expect(row.getByRole('alert')).toContainText('no such deployment: no-such-app');
+
+  await runs.fill('move-image');
+  await row.getByRole('button', { name: 'Change what it runs' }).click();
+  await expect(row.getByRole('alert')).toHaveCount(0);
+  await expect(row.locator('.deployment')).toHaveText(['move-image']);
+  await page.reload();
+  await expect(page.getByRole('row', { name: /move-gpu-1/ }).getByRole('textbox', { name: 'What move-gpu-1 runs' })).toHaveValue('move-image');
 });
