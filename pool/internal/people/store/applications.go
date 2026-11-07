@@ -409,3 +409,31 @@ func (s *Store) SetRegistration(ctx context.Context, id, registration, problem s
 	}
 	return types.NotFound{Reason: fmt.Sprintf("no member's server has the id %s", id)}
 }
+
+// RetireServer marks a member's server retired, with what also writes in the
+// same transaction. A server retired already is a types.Conflict.
+func (s *Store) RetireServer(ctx context.Context, id string, also func(*sql.Tx) error) (types.MemberServer, error) {
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		var registration string
+		err := tx.QueryRowContext(ctx, `SELECT registration FROM member_servers WHERE id = ?`, id).Scan(&registration)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return types.NotFound{Reason: fmt.Sprintf("no member's server has the id %s", id)}
+		case err != nil:
+			return err
+		case registration == types.Retired:
+			return types.Conflict{Reason: fmt.Sprintf("the server %s is retired already", id)}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE member_servers SET registration = ?, problem = '' WHERE id = ?`, types.Retired, id); err != nil {
+			return err
+		}
+		if also != nil {
+			return also(tx)
+		}
+		return nil
+	})
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	return s.Server(ctx, id)
+}

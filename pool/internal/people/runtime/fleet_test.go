@@ -120,6 +120,16 @@ func (c *control) handler(t *testing.T) http.Handler {
 	mux.HandleFunc("DELETE /v1/servers/{id}/instances/{deployment}/hold", func(w http.ResponseWriter, r *http.Request) {
 		hold(w, r, func(in *contracts.Instance) { in.Hold, in.Reason = false, "released by the operator" })
 	})
+	mux.HandleFunc("POST /v1/servers/{id}/retire", func(w http.ResponseWriter, r *http.Request) {
+		s, ok := c.servers[r.PathValue("id")]
+		if !ok {
+			answer(w, http.StatusNotFound, contracts.Error{Error: "no server has the id " + r.PathValue("id")})
+			return
+		}
+		s.Retiring = true
+		c.servers[r.PathValue("id")] = s
+		answer(w, http.StatusOK, s)
+	})
 	mux.HandleFunc("GET /v1/servers/{id}/test-results", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := c.servers[r.PathValue("id")]; !ok {
 			answer(w, http.StatusNotFound, contracts.Error{Error: "no server has the id " + r.PathValue("id")})
@@ -285,5 +295,25 @@ func TestTheFleetClientHoldsAnInstanceOutAndReleasesIt(t *testing.T) {
 	}
 	if _, err := fleet.Instances(ctx, "nobody-1"); !errors.As(err, &missing) {
 		t.Fatalf("an unknown server's instances: %v", err)
+	}
+}
+
+func TestTheFleetClientRetiresAServer(t *testing.T) {
+	ctx := context.Background()
+	c, fleet := startControl(t)
+	if err := fleet.AddServer(ctx, "5b0e7d2a91c4-1", "member:5b0e7d2a91c4", []string{"chat"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := fleet.Retire(ctx, "5b0e7d2a91c4-1"); err != nil {
+		t.Fatal(err)
+	}
+	c.set(func(c *control) {
+		if !c.servers["5b0e7d2a91c4-1"].Retiring {
+			t.Error("fleet control was not told to retire it")
+		}
+	})
+	var missing types.NotFound
+	if err := fleet.Retire(ctx, "nobody-1"); !errors.As(err, &missing) {
+		t.Fatalf("an unknown server: %v", err)
 	}
 }

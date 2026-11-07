@@ -1,0 +1,1 @@
+{ "id": "5b0e7d2a91c4-2", "label": "small", "gpus": [{ "model": "NVIDIA RTX 3060", "count": 1 }], "deployments": [], "registration": "retired", "problem": "" }

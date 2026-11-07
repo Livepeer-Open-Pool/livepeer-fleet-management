@@ -90,6 +90,7 @@ type fleetServer struct {
 	deployments []string
 	credentials int               // issued since it was added, the first by adding it
 	holds       map[string]string // each held instance's reason, by deployment; every hold here is out of rotation
+	retiring    bool
 }
 
 var errDown = errors.New("fleet control did not answer")
@@ -179,6 +180,21 @@ func (f *fleet) ServerOwner(_ context.Context, id string) (string, error) {
 		return "", errDown
 	}
 	return f.servers[id].owner, nil
+}
+
+func (f *fleet) Retire(_ context.Context, id string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.servers[id]
+	switch {
+	case f.down || f.addsDown:
+		return errDown
+	case !ok:
+		return types.NotFound{Reason: "fleet control has no server " + id}
+	}
+	s.retiring = true
+	f.servers[id] = s
+	return nil
 }
 
 func (f *fleet) server(id string) fleetServer {
