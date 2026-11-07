@@ -6,4 +6,3 @@ when no plan is active, so the folder does too.
 
 | Plan | Epic |
 | --- | --- |
-| [Usage and the pot](usage-and-the-pot.md) | `lfm-7n7` |

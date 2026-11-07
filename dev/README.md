@@ -23,7 +23,7 @@ agents, can run at once.
 | `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
 | `jaeger` | Traces: OTLP over HTTP in, query API out | the traces port; OTLP on its own |
 
-Fleet control and the pool join the stack as they are built.
+The pool and its redemption reader join the stack with `lfm-clp`.
 
 Four networks stand for where each part runs. `default` is the node's
 private network, which the relay shares; `wan` is the internet between the

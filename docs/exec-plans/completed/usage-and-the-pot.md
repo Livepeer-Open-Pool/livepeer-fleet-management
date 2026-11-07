@@ -1,6 +1,6 @@
 # Usage and the pot
 
-Epic: `lfm-7n7`. Roadmap step 6.
+Epic: `lfm-7n7`. Roadmap step 6. Closed 2026-11-07.
 
 ## Purpose
 
@@ -18,8 +18,8 @@ Approving and sending a batch is roadmap step 7.
 - [A pool member, start to finish](../../product-specs/member-journey.md):
   payday's worked example, 0.5 ETH × 85% × 20% = 0.085 ETH, and "paid it
   exactly once, even across a restart of the pool mid-send".
-- [Fleet console and CLI](../completed/fleet-console.md): fleet control's usage log, read
-  by number with `GET /v1/usage`, each record naming its server's owner.
+- [Fleet console and CLI](fleet-console.md): fleet control's usage log,
+  read by number with `GET /v1/usage`, each record naming its server's owner.
 - The node's payments database, at the pinned commit:
   - `winning_tickets` holds a ticket's `sig` (unique), `face_value` as
     big-endian bytes, and `redeemed_at`, set as RFC 3339 text only once the
@@ -150,4 +150,38 @@ when that one has closed, so a late arrival is paid late rather than lost.
 
 ## Outcome
 
-Written when `lfm-7n7` closes.
+Closed 2026-11-07, with roadmap step 6 done. Seven pull requests (#42, #44
+and #47 to #51), after the plan in #41, give the pool a ledger that knows,
+for every week, what the node redeemed and what each owner's servers served,
+and that closes the week into the batch the settlement rule predicts, to the
+wei:
+
+- **The redemption reader** reads the node's payments database read-only,
+  refuses migrations it was not tested against, and delivers each settled
+  ticket to the pool's API at least once. A contract test has the pinned node
+  create the database with its own migrations.
+- **The ledger** reads fleet control's usage log by number, a page at a
+  time, moving its cursor in the same transaction as the page. It books each
+  record and each ticket once, in the week it ended or settled in, or in the
+  open week once that one has closed, and nothing from before the pool's
+  first day. A contract test runs it against a fleet control built from the
+  checkout, restarted between pages.
+- **Weeks close into batches**, in order and once, ten minutes after they
+  end, each in one transaction: the pot less the commission, shared by what
+  each owner's servers served and rounded down to the wei. The operator's
+  own line is kept rather than paid, and a pot with no usage carries over. A
+  close stopped midway leaves nothing behind.
+- **The operator reads** each week and its batch through the pool's API and
+  `openpool`, with a token of its own.
+
+Open threads, each a bead or a roadmap step:
+
+- Nothing approves or sends a batch, and members have no payout addresses: a
+  batch line names an owner. Both are roadmap step 7.
+- The pool and the redemption reader do not run in `make up` yet
+  (`lfm-clp`).
+- The reader is tested against settled tickets and ones not settled yet, not
+  against each phase of a redemption transaction (`lfm-w09`).
+- After a restart the reader reads and sends every settled ticket again, and
+  the pool keeps one of each. Step 8's load tests say when the node's history
+  makes that too slow.
