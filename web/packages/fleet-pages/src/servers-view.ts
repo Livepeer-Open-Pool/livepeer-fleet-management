@@ -87,13 +87,15 @@ function row(srv: Server, r: RowState): TemplateResult {
 }
 
 function instance(server: string, inst: Instance, busy: boolean): TemplateResult {
-  const state = inst.rotation + (inst.hold ? ', held' : '') + (inst.moving ? ', moving' : '');
+  const state = inst.rotation + (inst.hold ? ', held' : '') + (inst.moving ? ', moving' : '') + (inst.leaving ? ', leaving' : '');
   return html`
     <li>
       <span class="deployment">${inst.deployment_id}</span>
       <span class=${`rotation rotation-${inst.rotation}`} title=${inst.reason}>${state}</span>
       ${
-        inst.hold
+        inst.leaving
+          ? nothing
+          : inst.hold
           ? action(server, inst.deployment_id, 'release', 'Release', busy)
           : html`${action(server, inst.deployment_id, 'in', 'Hold in', busy)}
               ${action(server, inst.deployment_id, 'out', 'Hold out', busy)}`

@@ -1082,9 +1082,13 @@ type Instance struct {
 
 	// Whether a rollout is moving it to its deployment's new spec.
 	Moving bool `json:"moving"`
+
+	// Whether it was taken off its server: it takes no new session, and goes
+	// once its sessions finish.
+	Leaving bool `json:"leaving"`
 }
 
-var instanceKeys = []string{"deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving"}
+var instanceKeys = []string{"deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving", "leaving"}
 
 var instanceDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 

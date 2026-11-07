@@ -168,7 +168,7 @@ func (c *Control) Servers(ctx context.Context) ([]types.Server, error) {
 	return all, err
 }
 func (c *Control) AssignDeployments(ctx context.Context, id string, deployments []string) (types.Server, error) {
-	if err := c.notify(c.store.AssignDeployments(ctx, id, deployments)); err != nil {
+	if err := c.notify(c.store.AssignDeployments(ctx, id, deployments, c.Now())); err != nil {
 		return types.Server{}, err
 	}
 	return c.Server(ctx, id)

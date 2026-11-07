@@ -103,7 +103,7 @@ func TestAssignmentsAreReplacedAndHoldTheirDeployments(t *testing.T) {
 	live.ID = "live"
 	_ = s.PutDeployment(ctx, live)
 	_ = s.AddServer(ctx, "gpu-1", "operator", []string{"chat"}, "h", added)
-	if err := s.AssignDeployments(ctx, "gpu-1", []string{"live", "chat"}); err != nil {
+	if err := s.AssignDeployments(ctx, "gpu-1", []string{"live", "chat"}, added); err != nil {
 		t.Fatal(err)
 	}
 	got, _ := s.Server(ctx, "gpu-1")
@@ -131,7 +131,8 @@ func TestEveryChangeRaisesTheRevision(t *testing.T) {
 	changes := []func() error{
 		func() error { return s.PutDeployment(ctx, chat("0.002")) },
 		func() error { return s.AddServer(ctx, "gpu-1", "operator", []string{"chat"}, "h", added) },
-		func() error { return s.AssignDeployments(ctx, "gpu-1", []string{}) },
+		func() error { return s.AssignDeployments(ctx, "gpu-1", []string{}, added) },
+		func() error { return s.RemoveInstance(ctx, "gpu-1", "chat") },
 		func() error { return s.ReplaceCredential(ctx, "gpu-1", "h2") },
 		func() error { return s.RemoveServer(ctx, "gpu-1") },
 		func() error { return s.DeleteDeployment(ctx, "chat") },

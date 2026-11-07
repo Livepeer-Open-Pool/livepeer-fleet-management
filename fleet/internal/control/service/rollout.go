@@ -123,7 +123,8 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 		var instances []Rolling
 		for _, s := range servers {
 			for _, in := range s.Instances {
-				if in.DeploymentID != d.ID {
+				// One leaving its server only finishes its sessions.
+				if in.DeploymentID != d.ID || in.Leaving() {
 					continue
 				}
 				instances = append(instances, Rolling{ServerID: s.ID, Deployed: in.Deployed, Rotation: in.Rotation, Hold: in.Hold,

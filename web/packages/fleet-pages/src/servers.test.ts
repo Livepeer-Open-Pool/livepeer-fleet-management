@@ -12,7 +12,7 @@ const requests = (commands: Parameters<typeof inputsFor>[0]) => inputsFor(comman
 const server = (id: string): Server => ({
   id, owner_id: 'operator', deployments: ['chat'], retiring: false, relay_id: 'relay-1', sessions: 0,
   created_at: '2026-11-07T10:00:00Z',
-  instances: [{ deployment_id: 'chat', rotation: 'probation', hold: false, reason: '', failures: 0, passes: 0, moving: false }],
+  instances: [{ deployment_id: 'chat', rotation: 'probation', hold: false, reason: '', failures: 0, passes: 0, moving: false, leaving: false }],
 });
 
 const listed = (): State => ({ ...initial(spec, props).state, servers: [server('gpu-1'), server('gpu-2')] });

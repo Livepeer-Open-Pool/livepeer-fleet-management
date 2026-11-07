@@ -353,8 +353,9 @@ func (a *api) logRetired(ids []string) {
 	}
 }
 
-// Maintain, every interval until ctx ends, moves rollouts on and removes
-// the retiring servers no relay reports any more.
+// Maintain, every interval until ctx ends, moves rollouts on, and removes
+// the retiring servers and the instances taken off their servers once they
+// have finished their sessions.
 func (x API) Maintain(ctx context.Context, every time.Duration) {
 	a := &api{c: x.Control, log: x.Log}
 	ticker := time.NewTicker(every)
@@ -376,6 +377,13 @@ func (x API) Maintain(ctx context.Context, every time.Duration) {
 		a.logRetired(removed)
 		if err != nil && ctx.Err() == nil {
 			a.log.Error("finishing retirements failed", "event", "retirements_failed", "error", err)
+		}
+		left, err := a.c.FinishLeaving(ctx)
+		for _, instance := range left {
+			a.log.Info("an instance taken off its server left it", "event", "instance_left", "instance", instance)
+		}
+		if err != nil && ctx.Err() == nil {
+			a.log.Error("finishing instances leaving failed", "event", "leaving_failed", "error", err)
 		}
 	}
 }
