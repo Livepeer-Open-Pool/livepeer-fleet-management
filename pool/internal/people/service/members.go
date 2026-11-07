@@ -68,23 +68,24 @@ func (m *Members) Own(ctx context.Context, address, id string) (types.MemberServ
 }
 
 // IssueCredential has fleet control issue the member's server a new
-// credential, and answers it to be shown once; the pool keeps nothing. The
-// server's previous credential stops working.
-func (m *Members) IssueCredential(ctx context.Context, address, id string) (string, error) {
+// credential, and answers it to be shown once, with the command that starts
+// the fleet agent with it; the pool keeps nothing. The server's previous
+// credential stops working.
+func (m *Members) IssueCredential(ctx context.Context, address, id string) (credential, command string, err error) {
 	s, err := m.Own(ctx, address, id)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if s.Registration != types.Registered {
-		return "", types.Conflict{Reason: fmt.Sprintf("fleet control does not have server %s yet, so it has no credential to give", id)}
+		return "", "", types.Conflict{Reason: fmt.Sprintf("fleet control does not have server %s yet, so it has no credential to give", id)}
 	}
-	credential, err := m.Fleet.ReplaceCredential(ctx, id)
+	credential, command, err = m.Fleet.ReplaceCredential(ctx, id)
 	if err != nil {
 		m.Log.Warn("fleet control did not issue a credential", "event", "credential_not_issued", "server", id, "error", err.Error())
-		return "", types.Unavailable{Reason: "fleet control did not answer, so no credential was issued; try again"}
+		return "", "", types.Unavailable{Reason: "fleet control did not answer, so no credential was issued; try again"}
 	}
 	m.Log.Info("credential issued", "event", "credential_issued", "server", id, "member", s.MemberID)
-	return credential, nil
+	return credential, command, nil
 }
 
 // RequestServer records the member's request to add a server, and mails the
@@ -289,7 +290,7 @@ func (m *Members) apply(ctx context.Context, member types.Member) {
 			}
 		}
 		if err == nil && member.Status == types.Banned {
-			_, err = m.Fleet.ReplaceCredential(ctx, s.ID)
+			_, _, err = m.Fleet.ReplaceCredential(ctx, s.ID)
 		}
 		if err != nil {
 			m.Log.Warn("fleet control did not apply a member's standing; trying again later", "event", "member_standing_waiting",

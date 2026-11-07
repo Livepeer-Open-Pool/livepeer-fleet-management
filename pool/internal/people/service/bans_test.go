@@ -41,7 +41,7 @@ func TestABanTakesTheMembersServersOutOfServiceAndAnUnbanLetsThemBack(t *testing
 	}
 	for name, err := range map[string]error{
 		"a server":   func() error { _, err := f.members.Own(f.ctx, alice.address, big); return err }(),
-		"credential": func() error { _, err := f.members.IssueCredential(f.ctx, alice.address, big); return err }(),
+		"credential": func() error { _, _, err := f.members.IssueCredential(f.ctx, alice.address, big); return err }(),
 		"a request": func() error {
 			_, err := f.members.RequestServer(f.ctx, alice.address, types.ServerSpec{Label: "x", GPUs: third().GPUs})
 			return err
@@ -70,7 +70,7 @@ func TestABanTakesTheMembersServersOutOfServiceAndAnUnbanLetsThemBack(t *testing
 	if _, err := f.members.Unban(f.ctx, "ops@open-pool.com", m.ID); !is[types.Conflict](err) {
 		t.Fatalf("unbanned twice: %v", err)
 	}
-	if _, err := f.members.IssueCredential(f.ctx, alice.address, big); err != nil {
+	if _, _, err := f.members.IssueCredential(f.ctx, alice.address, big); err != nil {
 		t.Fatalf("a credential after the unban: %v", err)
 	}
 	if _, err := f.members.Ban(f.ctx, "ops@open-pool.com", "000000000000", "Why."); !is[types.NotFound](err) {

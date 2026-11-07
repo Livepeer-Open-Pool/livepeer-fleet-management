@@ -41,7 +41,7 @@ func TestAMemberReachesOnlyTheirOwnServers(t *testing.T) {
 	if _, err := f.members.Own(f.ctx, alice.address, his.Servers[0].ID); !is[types.NotFound](err) {
 		t.Fatalf("his server: %v", err)
 	}
-	if _, err := f.members.IssueCredential(f.ctx, alice.address, his.Servers[0].ID); !is[types.NotFound](err) {
+	if _, _, err := f.members.IssueCredential(f.ctx, alice.address, his.Servers[0].ID); !is[types.NotFound](err) {
 		t.Fatalf("a credential for his server: %v", err)
 	}
 	if _, err := f.members.Own(f.ctx, carol.address, his.Servers[0].ID); !is[types.Forbidden](err) {
@@ -56,16 +56,16 @@ func TestACredentialComesFromFleetControlEachTimeItIsAskedFor(t *testing.T) {
 	m := f.member(t, alice)
 	big := m.Servers[0].ID
 
-	first, err := f.members.IssueCredential(f.ctx, alice.address, big)
+	first, _, err := f.members.IssueCredential(f.ctx, alice.address, big)
 	if err != nil || first != fmt.Sprintf("%064x", 2) {
 		t.Fatalf("first: %q, %v", first, err)
 	}
-	second, err := f.members.IssueCredential(f.ctx, alice.address, big)
+	second, _, err := f.members.IssueCredential(f.ctx, alice.address, big)
 	if err != nil || second == first || f.fleet.server(big).credentials != 3 {
 		t.Fatalf("second: %q, %v; fleet control issued %d", second, err, f.fleet.server(big).credentials)
 	}
 	f.fleet.set(func(f *fleet) { f.down = true })
-	if _, err := f.members.IssueCredential(f.ctx, alice.address, big); !is[types.Unavailable](err) {
+	if _, _, err := f.members.IssueCredential(f.ctx, alice.address, big); !is[types.Unavailable](err) {
 		t.Fatalf("fleet control down: %v", err)
 	}
 
@@ -79,7 +79,7 @@ func TestACredentialComesFromFleetControlEachTimeItIsAskedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.fleet.set(func(f *fleet) { f.addsDown = false })
-	if _, err := f.members.IssueCredential(f.ctx, bob.address, his.Servers[0].ID); !is[types.Conflict](err) {
+	if _, _, err := f.members.IssueCredential(f.ctx, bob.address, his.Servers[0].ID); !is[types.Conflict](err) {
 		t.Fatalf("before fleet control has it: %v", err)
 	}
 }

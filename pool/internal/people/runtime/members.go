@@ -83,11 +83,11 @@ func (a API) issueMyCredential(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	credential, err := a.Members.IssueCredential(r.Context(), address, r.PathValue("id"))
+	credential, command, err := a.Members.IssueCredential(r.Context(), address, r.PathValue("id"))
 	if a.failed(w, err) {
 		return
 	}
-	reply(w, contracts.MemberCredential{ServerID: r.PathValue("id"), Credential: credential})
+	reply(w, contracts.MemberCredential{ServerID: r.PathValue("id"), Credential: credential, AgentCommand: command})
 }
 
 func (a API) requestServer(w http.ResponseWriter, r *http.Request) {

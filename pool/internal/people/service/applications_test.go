@@ -156,19 +156,20 @@ func (f *fleet) Release(_ context.Context, id, deployment string) error {
 	return nil
 }
 
-func (f *fleet) ReplaceCredential(_ context.Context, id string) (string, error) {
+func (f *fleet) ReplaceCredential(_ context.Context, id string) (string, string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	s, ok := f.servers[id]
 	switch {
 	case f.down || f.addsDown:
-		return "", errDown
+		return "", "", errDown
 	case !ok:
-		return "", types.NotFound{Reason: "fleet control has no server " + id}
+		return "", "", types.NotFound{Reason: "fleet control has no server " + id}
 	}
 	s.credentials++
 	f.servers[id] = s
-	return fmt.Sprintf("%064x", s.credentials), nil
+	credential := fmt.Sprintf("%064x", s.credentials)
+	return credential, "docker run -e FLEET_CREDENTIAL=" + credential + " fleet-agent", nil
 }
 
 func (f *fleet) ServerOwner(_ context.Context, id string) (string, error) {
