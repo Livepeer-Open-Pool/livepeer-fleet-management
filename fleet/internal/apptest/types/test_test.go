@@ -1,0 +1,94 @@
+package types_test
+
+import (
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+)
+
+func translation(adjust func(*apptest.Test)) apptest.Test {
+	t := apptest.Test{Method: "POST", Path: "/v1/audio/translations", BodyKind: apptest.BodyNone, ExpectStatus: 200, TimeoutMs: 30000}
+	adjust(&t)
+	return t
+}
+
+// Ported from the fork's TestATestsRequestAndChecksAreValidated, without
+// uploads (lfm-6sx.8).
+func TestATestsRequestAndChecksAreValidated(t *testing.T) {
+	bad := map[string]struct {
+		adjust func(*apptest.Test)
+		reason string
+	}{
+		"unknown method":         {func(t *apptest.Test) { t.Method = "TRACE" }, "method must be GET, POST, PUT, PATCH or DELETE"},
+		"a path that is not one": {func(t *apptest.Test) { t.Path = "v1/x" }, "path must start with /"},
+		"a status that is not":   {func(t *apptest.Test) { t.ExpectStatus = 600 }, "must expect an HTTP status between 100 and 599"},
+		"no time to answer":      {func(t *apptest.Test) { t.TimeoutMs = 0 }, "time limit must be from 1 ms to 5 minutes"},
+		"too long to wait":       {func(t *apptest.Test) { t.TimeoutMs = 300001 }, "time limit must be from 1 ms to 5 minutes"},
+		"unknown body kind":      {func(t *apptest.Test) { t.BodyKind = "xml" }, "body must be none, json or text"},
+		"an upload, for now":     {func(t *apptest.Test) { t.BodyKind = "form" }, "body must be none, json or text"},
+		"JSON that is not":       {func(t *apptest.Test) { t.BodyKind, t.Body = apptest.BodyJSON, `{"model": ` }, "body is not valid JSON"},
+		"a body too big": {func(t *apptest.Test) { t.BodyKind, t.Body = apptest.BodyText, strings.Repeat("x", apptest.MaxBody+1) },
+			"body must be at most 256 kB"},
+		"a header with no name": {func(t *apptest.Test) { t.Headers = []apptest.Header{{Name: "", Value: "x"}} }, "every header needs a name"},
+		"a header name with a space": {func(t *apptest.Test) { t.Headers = []apptest.Header{{Name: "X Model", Value: "x"}} },
+			`header "X Model" is not a header name`},
+		"a header value across lines": {func(t *apptest.Test) { t.Headers = []apptest.Header{{Name: "X-Model", Value: "a\r\nb"}} },
+			`header "X-Model" has a control character in its value`},
+		"a path into JSON that is not one": {func(t *apptest.Test) { t.ExpectJSON = []apptest.ValueCheck{{Path: "data[x]", Is: apptest.Present}} },
+			`JSON check "data[x]": a position is a number in brackets, as in [0]`},
+		"an unknown JSON check": {func(t *apptest.Test) { t.ExpectJSON = []apptest.ValueCheck{{Path: "text", Is: "matches"}} },
+			`JSON check "text" must ask for present, not_empty or equal`},
+		"too many checks":   {func(t *apptest.Test) { t.ExpectContains = make([]string, apptest.MaxChecks+1) }, "at most 20 checks of a kind"},
+		"a negative size":   {func(t *apptest.Test) { t.ExpectMinBytes = -1 }, "least size must not be negative"},
+		"a negative stream": {func(t *apptest.Test) { t.ExpectStream.MinEvents = -1 }, "events must not be negative"},
+	}
+	for name, tc := range bad {
+		t.Run(name, func(t *testing.T) {
+			_, err := translation(tc.adjust).Normalize()
+			if !errors.Is(err, apptest.ErrInvalid) || !strings.Contains(err.Error(), tc.reason) {
+				t.Fatalf("want an invalid test saying %q, got %v", tc.reason, err)
+			}
+		})
+	}
+}
+
+func TestATestIsKeptInOneForm(t *testing.T) {
+	got, err := apptest.Test{
+		Method: " post ", Path: "/v1/chat/completions", BodyKind: apptest.BodyNone, Body: "left over from a JSON test",
+		Headers:           []apptest.Header{{Name: "x-model", Value: " qwen "}},
+		ExpectStatus:      200,
+		ExpectContentType: " Text/Event-Stream ",
+		ExpectJSON:        []apptest.ValueCheck{{Path: " text ", Is: apptest.NotEmpty, Value: "ignored"}},
+		ExpectStream:      apptest.StreamCheck{LastContains: "[DONE]"},
+		TimeoutMs:         1000,
+	}.Normalize()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := apptest.Test{
+		Method: "POST", Path: "/v1/chat/completions", BodyKind: apptest.BodyNone,
+		Headers:           []apptest.Header{{Name: "X-Model", Value: "qwen"}},
+		ExpectStatus:      200,
+		ExpectContentType: "text/event-stream",
+		ExpectContains:    []string{},
+		ExpectJSON:        []apptest.ValueCheck{{Path: "text", Is: apptest.NotEmpty}},
+		ExpectStream:      apptest.StreamCheck{MinEvents: 1, LastContains: "[DONE]"},
+		TimeoutMs:         1000,
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("want %+v\n got %+v", want, got)
+	}
+
+	// A test with no method asks with GET; one with a body and no kind sends it as text.
+	got, err = apptest.Test{Path: "/health", Body: "ping", ExpectStatus: 200, TimeoutMs: 1000}.Normalize()
+	if err != nil || got.Method != "GET" || got.BodyKind != apptest.BodyText || got.Body != "ping" {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+	got, err = apptest.Test{Path: "/health", ExpectStatus: 200, TimeoutMs: 1000}.Normalize()
+	if err != nil || got.BodyKind != apptest.BodyNone {
+		t.Fatalf("got %+v, %v", got, err)
+	}
+}
