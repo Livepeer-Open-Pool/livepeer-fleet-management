@@ -40,9 +40,11 @@ revoking a credential disconnects the server at once.
 | Fleet control: deployments, servers and credentials through the Control API | `lfm-6sx.1` | — |
 | Relays take their config from fleet control | `lfm-6sx.2` | `lfm-6sx.1` |
 | Signed desired state: servers run what fleet control assigns them | `lfm-6sx.3` | `lfm-6sx.2` |
-| Tests and rotation | `lfm-6sx.4` | `lfm-6sx.2` |
+| A deployment's test, ported from the fork | `lfm-6sx.4` | `lfm-6sx.2` |
+| Rotation from test results | `lfm-6sx.7` | `lfm-6sx.4` |
+| Tests that upload files | `lfm-6sx.8` | `lfm-6sx.4` |
 | Rollouts: a new version reaches servers a few at a time | `lfm-6sx.5` | `lfm-6sx.3` |
-| Retire a server gracefully | `lfm-6sx.6` | `lfm-6sx.4` |
+| Retire a server gracefully | `lfm-6sx.6` | `lfm-6sx.7` |
 
 ## Decision log
 
@@ -88,3 +90,13 @@ revoking a credential disconnects the server at once.
 ## Outcome
 
 Written when `lfm-6sx` closes.
+
+- **2026-11-06. A deployment's test is a resource of its own**
+  (`lfm-6sx.4`), at `/v1/deployments/{id}/test`, because every field of a
+  contract is required and a deployment may have no test. Relays get the
+  tests as a list beside the deployments. The test and its checks live in
+  `fleet/internal/apptest/types`, which fleet control and relays both import.
+- **2026-11-06. A test's contract has no maps and no optional parts**: its
+  headers are a list of names and values, and its stream check is always
+  there, asking nothing while `min_events` is 0. A test may wait at most five
+  minutes for its answer; the fork set no limit.

@@ -1,0 +1,10 @@
+{
+  "title": "RelayTest",
+  "description": "A deployment's test, as a relay sends it to the deployment's servers.",
+  "type": "object",
+  "required": ["deployment_id", "test"],
+  "properties": {
+    "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "test": { "$ref": "deployment-test.schema.json" }
+  }
+}

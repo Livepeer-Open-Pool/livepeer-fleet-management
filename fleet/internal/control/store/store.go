@@ -338,6 +338,9 @@ func (s *Store) RelayView(ctx context.Context) (types.RelayView, error) {
 			view.Deployments = append(view.Deployments, d)
 		}
 		rows.Close()
+		if view.Tests, err = tests(tx); err != nil {
+			return err
+		}
 		rows, err = tx.Query(`SELECT s.id, s.credential_sha256, coalesce(group_concat(a.deployment_id, ','), '')
 			FROM servers s LEFT JOIN assignments a ON a.server_id = s.id GROUP BY s.id ORDER BY s.id`)
 		if err != nil {

@@ -28,7 +28,11 @@ func toServer(s types.Server) contracts.Server {
 func toRelayConfig(view types.RelayView) contracts.RelayConfig {
 	out := contracts.RelayConfig{Revision: view.Revision,
 		Deployments: make([]contracts.RelayDeployment, 0, len(view.Deployments)),
+		Tests:       make([]contracts.RelayTest, 0, len(view.Tests)),
 		Servers:     make([]contracts.RelayServer, 0, len(view.Servers))}
+	for _, t := range view.Tests {
+		out.Tests = append(out.Tests, contracts.RelayTest{DeploymentID: t.DeploymentID, Test: t.Test.Contract()})
+	}
 	for _, d := range view.Deployments {
 		out.Deployments = append(out.Deployments, contracts.RelayDeployment{ID: d.ID, Capability: d.Capability, Mode: d.Mode,
 			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath})

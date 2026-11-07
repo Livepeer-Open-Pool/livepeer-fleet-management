@@ -1,0 +1,10 @@
+{
+  "title": "TestHeader",
+  "description": "One header of a deployment test's request.",
+  "type": "object",
+  "required": ["name", "value"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$", "description": "The header's name, such as Authorization." },
+    "value": { "type": "string", "pattern": "^[^\\x00-\\x08\\x0A-\\x1F\\x7F]*$", "description": "The header's value, on one line." }
+  }
+}

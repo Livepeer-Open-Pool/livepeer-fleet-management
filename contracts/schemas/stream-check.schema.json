@@ -1,0 +1,10 @@
+{
+  "title": "StreamCheck",
+  "description": "What a deployment test asks of an answer that is a stream of server-sent events.",
+  "type": "object",
+  "required": ["min_events", "last_contains"],
+  "properties": {
+    "min_events": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "The fewest events the stream has; 0 asks for no stream." },
+    "last_contains": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "Text the stream's last event contains, such as [DONE]; empty asks nothing of it." }
+  }
+}

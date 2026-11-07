@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
 )
@@ -49,6 +50,9 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("GET /v1/deployments/{id}", a.getDeployment)
 	v1.HandleFunc("PUT /v1/deployments/{id}", a.putDeployment)
 	v1.HandleFunc("DELETE /v1/deployments/{id}", a.deleteDeployment)
+	v1.HandleFunc("GET /v1/deployments/{id}/test", a.getTest)
+	v1.HandleFunc("PUT /v1/deployments/{id}/test", a.putTest)
+	v1.HandleFunc("DELETE /v1/deployments/{id}/test", a.deleteTest)
 	v1.HandleFunc("GET /v1/servers", a.listServers)
 	v1.HandleFunc("POST /v1/servers", a.addServer)
 	v1.HandleFunc("GET /v1/servers/{id}", a.getServer)
@@ -147,6 +151,33 @@ func (a *api) deleteDeployment(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (a *api) getTest(w http.ResponseWriter, r *http.Request) {
+	t, err := a.c.Test(r.Context(), r.PathValue("id"))
+	if a.failed(w, err, "deployment") {
+		return
+	}
+	reply(w, http.StatusOK, t.Contract())
+}
+
+func (a *api) putTest(w http.ResponseWriter, r *http.Request) {
+	var body contracts.DeploymentTest
+	if !parse(w, r, &body) {
+		return
+	}
+	t, err := a.c.PutTest(r.Context(), r.PathValue("id"), apptest.FromContract(body))
+	if a.failed(w, err, "deployment") {
+		return
+	}
+	reply(w, http.StatusOK, t.Contract())
+}
+
+func (a *api) deleteTest(w http.ResponseWriter, r *http.Request) {
+	if a.failed(w, a.c.DeleteTest(r.Context(), r.PathValue("id")), "deployment") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 func (a *api) listServers(w http.ResponseWriter, r *http.Request) {
 	all, err := a.c.Servers(r.Context())
 	if a.failed(w, err, "") {
@@ -235,8 +266,10 @@ func (a *api) failed(w http.ResponseWriter, err error, what string) bool {
 		fail(w, http.StatusConflict, "a "+what+" already has this id")
 	case errors.Is(err, store.ErrInUse):
 		fail(w, http.StatusConflict, "servers are still assigned this deployment; assign them others first")
-	case errors.Is(err, store.ErrUnknownDeployment):
+	case errors.Is(err, store.ErrUnknownDeployment), errors.Is(err, apptest.ErrInvalid):
 		fail(w, http.StatusBadRequest, err.Error())
+	case errors.Is(err, store.ErrNoTest):
+		fail(w, http.StatusNotFound, err.Error())
 	default:
 		a.log.Error("a request failed", "event", "request_failed", "error", err)
 		fail(w, http.StatusInternalServerError, "fleet control could not do this; see its log")

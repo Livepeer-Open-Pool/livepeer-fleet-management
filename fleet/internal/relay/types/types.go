@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"net/url"
 	"regexp"
+
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 )
 
 // Modes a deployment runs in, as the node names them.
@@ -37,10 +39,13 @@ type Deployment struct {
 	Capability string `json:"capability"` // the node's App: what the deployment does
 	Mode       string `json:"mode"`
 	Capacity   int    `json:"capacity"`
-	PriceUSD   string `json:"price_usd"`  // a decimal string, never a float
-	PriceUnit  string `json:"price_unit"` // hour or request
-	Metadata   string `json:"metadata"`
-	EventsPath string `json:"events_path"` // where on its app the session events go; empty sends none   // the live runner standard's envelope, passed through
+	PriceUSD   string `json:"price_usd"`   // a decimal string, never a float
+	PriceUnit  string `json:"price_unit"`  // hour or request
+	Metadata   string `json:"metadata"`    // the live runner standard's envelope, passed through
+	EventsPath string `json:"events_path"` // where on its app the session events go; empty sends none
+	// Test is what the relay sends each server of the deployment to see
+	// that it serves it; a test that is not Defined asks nothing.
+	Test apptest.Test `json:"-"`
 }
 
 // Validate reports the first way d cannot be registered.

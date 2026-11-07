@@ -104,6 +104,198 @@ func (v *DeploymentList) Validate() error {
 	)
 }
 
+// TestHeader is one header of a deployment test's request.
+type TestHeader struct {
+	// The header's name, such as Authorization.
+	Name string `json:"name"`
+
+	// The header's value, on one line.
+	Value string `json:"value"`
+}
+
+var testHeaderKeys = []string{"name", "value"}
+
+var testHeaderNamePattern = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+var testHeaderValuePattern = regexp.MustCompile("^[^\\x00-\\x08\\x0A-\\x1F\\x7F]*$")
+
+// UnmarshalJSON decodes a TestHeader strictly: every field must be present and valid.
+func (v *TestHeader) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "TestHeader", testHeaderKeys); err != nil {
+		return err
+	}
+	type plain TestHeader
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *TestHeader) Validate() error {
+	return firstError(
+		checkPattern("TestHeader.name", v.Name, testHeaderNamePattern),
+		checkPattern("TestHeader.value", v.Value, testHeaderValuePattern),
+	)
+}
+
+// ValueCheck is something a deployment test asks of one value in a JSON
+// answer.
+type ValueCheck struct {
+	// Leads to the value: names joined by dots, positions in brackets, as in
+	// data[0].embedding.
+	Path string `json:"path"`
+
+	// There and not null; also not "", [] or {}; or equal to value.
+	Is string `json:"is"`
+
+	// For equal: the text, number or true/false the value is, written as text.
+	// Empty otherwise.
+	Value string `json:"value"`
+}
+
+var valueCheckKeys = []string{"path", "is", "value"}
+
+var valueCheckPathPattern = regexp.MustCompile("^[^\\x00-\\x1F\\x7F]+$")
+
+var valueCheckValuePattern = regexp.MustCompile("^[\\s\\S]*$")
+
+// UnmarshalJSON decodes a ValueCheck strictly: every field must be present and valid.
+func (v *ValueCheck) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ValueCheck", valueCheckKeys); err != nil {
+		return err
+	}
+	type plain ValueCheck
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ValueCheck) Validate() error {
+	return firstError(
+		checkPattern("ValueCheck.path", v.Path, valueCheckPathPattern),
+		checkEnum("ValueCheck.is", v.Is, "present", "not_empty", "equal"),
+		checkPattern("ValueCheck.value", v.Value, valueCheckValuePattern),
+	)
+}
+
+// StreamCheck is what a deployment test asks of an answer that is a stream of
+// server-sent events.
+type StreamCheck struct {
+	// The fewest events the stream has; 0 asks for no stream.
+	MinEvents int64 `json:"min_events"`
+
+	// Text the stream's last event contains, such as [DONE]; empty asks nothing
+	// of it.
+	LastContains string `json:"last_contains"`
+}
+
+var streamCheckKeys = []string{"min_events", "last_contains"}
+
+var streamCheckLastContainsPattern = regexp.MustCompile("^[\\s\\S]*$")
+
+// UnmarshalJSON decodes a StreamCheck strictly: every field must be present and valid.
+func (v *StreamCheck) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "StreamCheck", streamCheckKeys); err != nil {
+		return err
+	}
+	type plain StreamCheck
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *StreamCheck) Validate() error {
+	return firstError(
+		checkRange("StreamCheck.min_events", v.MinEvents, 0, 1000000),
+		checkPattern("StreamCheck.last_contains", v.LastContains, streamCheckLastContainsPattern),
+	)
+}
+
+// DeploymentTest is a request every server of a deployment is sent, and what
+// a good answer to it looks like. A server whose answers fail its
+// deployment's test is taken out of rotation.
+type DeploymentTest struct {
+	Method string `json:"method"`
+
+	// The request's path on the app, with its query if it has one.
+	Path string `json:"path"`
+
+	Headers []TestHeader `json:"headers"`
+
+	// No body; body as application/json; or body as it is, its type set by
+	// headers.
+	BodyKind string `json:"body_kind"`
+
+	// The request's body, at most 256 kB; empty when body_kind is none.
+	Body string `json:"body"`
+
+	// The status a good answer has.
+	ExpectStatus int64 `json:"expect_status"`
+
+	// What a good answer's media type starts with, such as audio/ or
+	// application/json; empty asks nothing of it.
+	ExpectContentType string `json:"expect_content_type"`
+
+	// Text a good answer's body contains; at most 20.
+	ExpectContains []string `json:"expect_contains"`
+
+	// Checks on values in a good answer, which is JSON; at most 20.
+	ExpectJSON []ValueCheck `json:"expect_json"`
+
+	// The least a good answer's body is long.
+	ExpectMinBytes int64 `json:"expect_min_bytes"`
+
+	ExpectStream StreamCheck `json:"expect_stream"`
+
+	// How long a good answer may take, in milliseconds.
+	TimeoutMs int64 `json:"timeout_ms"`
+}
+
+var deploymentTestKeys = []string{"method", "path", "headers", "body_kind", "body", "expect_status", "expect_content_type", "expect_contains", "expect_json", "expect_min_bytes", "expect_stream", "timeout_ms"}
+
+var deploymentTestPathPattern = regexp.MustCompile("^/[\\x21-\\x7E]*$")
+
+var deploymentTestBodyPattern = regexp.MustCompile("^[\\s\\S]*$")
+
+var deploymentTestExpectContentTypePattern = regexp.MustCompile("^[A-Za-z0-9!#$&^_.+-]*(/[A-Za-z0-9!#$&^_.+-]*)?$")
+
+var deploymentTestExpectContainsPattern = regexp.MustCompile("^[\\s\\S]+$")
+
+// UnmarshalJSON decodes a DeploymentTest strictly: every field must be present and valid.
+func (v *DeploymentTest) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "DeploymentTest", deploymentTestKeys); err != nil {
+		return err
+	}
+	type plain DeploymentTest
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *DeploymentTest) Validate() error {
+	return firstError(
+		checkEnum("DeploymentTest.method", v.Method, "GET", "POST", "PUT", "PATCH", "DELETE"),
+		checkPattern("DeploymentTest.path", v.Path, deploymentTestPathPattern),
+		checkList("DeploymentTest.headers", v.Headers),
+		checkEnum("DeploymentTest.body_kind", v.BodyKind, "none", "json", "text"),
+		checkPattern("DeploymentTest.body", v.Body, deploymentTestBodyPattern),
+		checkRange("DeploymentTest.expect_status", v.ExpectStatus, 100, 599),
+		checkPattern("DeploymentTest.expect_content_type", v.ExpectContentType, deploymentTestExpectContentTypePattern),
+		checkStrings("DeploymentTest.expect_contains", v.ExpectContains, deploymentTestExpectContainsPattern),
+		checkList("DeploymentTest.expect_json", v.ExpectJSON),
+		checkRange("DeploymentTest.expect_min_bytes", v.ExpectMinBytes, 0, 1000000000000),
+		checkNested("DeploymentTest.expect_stream", &v.ExpectStream),
+		checkRange("DeploymentTest.timeout_ms", v.TimeoutMs, 1, 300000),
+	)
+}
+
 // Error is why a request failed, in a sentence a person can act on.
 type Error struct {
 	// What went wrong and what to do about it.
@@ -288,6 +480,38 @@ func (v *RelayDeployment) Validate() error {
 	)
 }
 
+// RelayTest is a deployment's test, as a relay sends it to the deployment's
+// servers.
+type RelayTest struct {
+	DeploymentID string `json:"deployment_id"`
+
+	Test DeploymentTest `json:"test"`
+}
+
+var relayTestKeys = []string{"deployment_id", "test"}
+
+var relayTestDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a RelayTest strictly: every field must be present and valid.
+func (v *RelayTest) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RelayTest", relayTestKeys); err != nil {
+		return err
+	}
+	type plain RelayTest
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RelayTest) Validate() error {
+	return firstError(
+		checkPattern("RelayTest.deployment_id", v.DeploymentID, relayTestDeploymentIDPattern),
+		checkNested("RelayTest.test", &v.Test),
+	)
+}
+
 // RelayServer is a server as a relay knows it: by its credential's SHA-256,
 // and what it serves.
 type RelayServer struct {
@@ -329,18 +553,22 @@ func (v *RelayServer) Validate() error {
 	)
 }
 
-// RelayConfig is what a relay serves: the operator's deployments and the
-// servers allowed to serve them, as of a revision of fleet control's state.
+// RelayConfig is what a relay serves: the operator's deployments, their tests
+// and the servers allowed to serve them, as of a revision of fleet control's
+// state.
 type RelayConfig struct {
 	// Raised by every change; ask after it to wait for the next.
 	Revision int64 `json:"revision"`
 
 	Deployments []RelayDeployment `json:"deployments"`
 
+	// The deployments' tests; at most one per deployment.
+	Tests []RelayTest `json:"tests"`
+
 	Servers []RelayServer `json:"servers"`
 }
 
-var relayConfigKeys = []string{"revision", "deployments", "servers"}
+var relayConfigKeys = []string{"revision", "deployments", "tests", "servers"}
 
 // UnmarshalJSON decodes a RelayConfig strictly: every field must be present and valid.
 func (v *RelayConfig) UnmarshalJSON(data []byte) error {
@@ -359,6 +587,7 @@ func (v *RelayConfig) Validate() error {
 	return firstError(
 		checkMin("RelayConfig.revision", v.Revision, 0),
 		checkList("RelayConfig.deployments", v.Deployments),
+		checkList("RelayConfig.tests", v.Tests),
 		checkList("RelayConfig.servers", v.Servers),
 	)
 }
