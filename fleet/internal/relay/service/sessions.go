@@ -15,6 +15,8 @@ type Sessions struct {
 	// OnEvent is told of each event for a session bound to a server, with
 	// that server, after the session is bound and before it is freed.
 	OnEvent func(deployment, server string, e nodetypes.SessionEvent)
+	// Meter, when set, turns the sessions bound here into usage.
+	Meter *Meter
 
 	fleet  *Fleet
 	prefix string // the relay's app ids are prefix + deployment id
@@ -41,11 +43,17 @@ func (s *Sessions) Observe(e nodetypes.SessionEvent) {
 			// A request finding no server answers for itself.
 			if server, _, err := s.fleet.Bind(deployment, e.Session, e.Token); err == nil {
 				s.tell(deployment, server, e)
+				if s.Meter != nil {
+					s.Meter.Reserved(deployment, e.Session, server, e.At)
+				}
 			}
 		}
 	case nodetypes.Released:
 		if server, ok := s.fleet.ServerOf(e.Session); ok && ours {
 			s.tell(deployment, server, e)
+		}
+		if s.Meter != nil {
+			s.Meter.Released(e.Session, e.At)
 		}
 		s.fleet.Release(e.Session)
 	}

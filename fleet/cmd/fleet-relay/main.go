@@ -117,6 +117,12 @@ func run(ctx context.Context, path string) error {
 
 	sessions := service.NewSessions(fleet, cfg.RelayID, log)
 	sessions.OnEvent = runtime.SessionEvents(fleet, log)
+	// Usage: metered from the node's session events, kept in the outbox in the
+	// state directory, and delivered to fleet control at least once.
+	meter := &service.Meter{Fleet: fleet, RelayID: cfg.RelayID}
+	sessions.Meter = meter
+	go (&service.UsageDelivery{Meter: meter, Outbox: relaystore.NewOutbox(cfg.StateDir), Reporter: control, Log: log,
+		Now: time.Now}).Run(runCtx, time.Second)
 	registrar := service.NewRegistrar(cfg, node, fleet, sessions, relaystore.NewCredential(cfg.StateDir), log)
 	_ = registrar.Run(runCtx) // waits for a catalog; unregisters before returning
 

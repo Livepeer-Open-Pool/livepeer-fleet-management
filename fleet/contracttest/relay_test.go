@@ -146,6 +146,31 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	t.Run("a session through the node becomes usage in fleet control", func(t *testing.T) {
+		session, _ := reserve(t, stack, "relay-1-live")
+		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
+		})
+		stop(t, stack, "relay-1-live", session)
+		var record contracts.UsageRecord
+		waitFor(t, "fleet control to have the session's usage", 15*time.Second, func() bool {
+			var page contracts.UsageFeedPage
+			stack.operator(t, http.MethodGet, "/v1/usage?limit=1000", "", &page)
+			for _, e := range page.Entries {
+				if e.Record.SessionID == session {
+					record = e.Record
+					return true
+				}
+			}
+			return false
+		})
+		if record.RecordID != "relay-1:"+session || record.Kind != "session" || record.DeploymentID != "live" ||
+			record.ServerID != "gpu-1" || record.OwnerID != "operator" || record.PriceUSD != "0.60" || record.PriceUnit != "hour" ||
+			record.DurationMs <= 0 || record.ValueUSD == "0" {
+			t.Fatalf("want the session at 0.60 an hour, worth its time on gpu-1: %+v", record)
+		}
+	})
+
 	t.Run("tunnels over QUIC", func(t *testing.T) {
 		if !hasField(stack.logs("agent", time.Time{}), "tunnel_open", "transport", "quic") {
 			t.Fatalf("the agent did not tunnel over QUIC:\n%s", stack.logs("agent", time.Time{}))

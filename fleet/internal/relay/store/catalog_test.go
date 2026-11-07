@@ -208,3 +208,23 @@ func TestAStatusIsReportedToFleetControlWithTheRelayToken(t *testing.T) {
 		t.Fatalf("before any catalog, with no server: %q, %v", got, err)
 	}
 }
+
+func TestUsageIsReportedToFleetControlWithTheRelayToken(t *testing.T) {
+	var got string
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.Path + " " + r.Header.Get("Authorization") + " " + strings.TrimSpace(string(body))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer control.Close()
+	c, _ := store.NewControl(control.URL, "relay-token", control.Client())
+	if err := c.ReportUsage(context.Background(), []types.UsageRecord{usage("relay-1:s1")}); err != nil {
+		t.Fatal(err)
+	}
+	want := `POST /v1/relay/usage Bearer relay-token {"records":[{"record_id":"relay-1:s1","kind":"session","relay_id":"relay-1",` +
+		`"server_id":"gpu-1","deployment_id":"live","owner_id":"operator","session_id":"relay-1:s1","started_at":"2026-11-07T10:00:00Z",` +
+		`"ended_at":"2026-11-07T10:30:00Z","duration_ms":1800000,"requests":0,"price_usd":"0.60","price_unit":"hour","value_usd":"0.3"}]}`
+	if got != want {
+		t.Fatalf("fleet control got\n  %s\nwant\n  %s", got, want)
+	}
+}
