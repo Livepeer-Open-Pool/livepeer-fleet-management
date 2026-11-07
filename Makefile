@@ -68,9 +68,10 @@ journey: web-deps ## The member journey through the member and admin sites, paid
 # A cold build fetches and compiles the protocol, which takes minutes, so the
 # devnet is not part of check; the end-to-end run builds and uses it nightly.
 DEVNET_IMAGE ?= lfm-devnet:local
-devnet: ## Build the devnet image, Livepeer's contracts on anvil, and read it with the pinned node (needs Docker)
+devnet: ## Build the devnet image, Livepeer's contracts on anvil; read it with the pinned node, and run the node paid on it (needs Docker)
 	@docker build -q -f dev/devnet/Dockerfile -t $(DEVNET_IMAGE) . >/dev/null
 	@LFM_DEVNET_IMAGE=$(DEVNET_IMAGE) go test -tags devnet -count=1 ./tools/devnet/
+	@go test -tags contract,devnet -count=1 -timeout 20m -run TestAPaidNodeOnTheDevnet ./fleet/contracttest/
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .

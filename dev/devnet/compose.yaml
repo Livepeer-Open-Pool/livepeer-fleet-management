@@ -1,0 +1,80 @@
+# The devnet, laid over dev/compose.yaml: Livepeer's contracts on anvil
+# (dev/devnet/Dockerfile), a setup job that makes the node a paid
+# orchestrator and gives a signer a TicketBroker deposit, the signer, and the
+# node paid on the devnet.
+#
+#   docker compose -f dev/compose.yaml -f dev/devnet/compose.yaml up ...
+#
+# Relative paths resolve from dev/, the first file's folder.
+services:
+  # The devnet's chain, from the image make devnet builds: Compose does not
+  # build it, so a down with --rmi local leaves it, as its build takes minutes.
+  chain:
+    image: lfm-devnet:local
+    user: "0:0"
+    # The setup job reads the contracts' addresses from the shared volume.
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        cp /devnet/addresses.json /shared/addresses.json &&
+        exec anvil --load-state /devnet/state.json --host 0.0.0.0 --port 8545 --chain-id 31337 --block-time 1
+    volumes:
+      - devnet:/shared
+
+  devnet-setup:
+    build:
+      context: ..
+      dockerfile: dev/devnet/setup.Dockerfile
+    volumes:
+      - devnet:/shared
+    depends_on:
+      chain: {condition: service_started}
+    restart: "no"
+
+  # The customers' signer: it signs their payments from its TicketBroker
+  # deposit, within its price limits. Without Kafka settings it keeps no
+  # accounting events, which a clearinghouse would read.
+  signer:
+    image: ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command: [". /shared/signer.env && exec /usr/local/bin/livepeer signer --config="]
+    environment:
+      LIVEPEER_SIGNER_LISTEN: unsafe@0.0.0.0:8937
+      LIVEPEER_SIGNER_METRICS_LISTEN: unsafe@0.0.0.0:8938
+      LIVEPEER_SIGNER_MAX_HOURLY_PRICE: "10"
+      LIVEPEER_SIGNER_MAX_FIXED_PRICE: "1"
+      LIVEPEER_SIGNER_ORCHESTRATORS: https://node-public:8443
+      LIVEPEER_SIGNER_DISCOVERY_GRANTS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
+      # It discovers the node at its public address, whose certificate the
+      # stack signed itself.
+      SSL_CERT_FILE: /etc/fleet/node-ca.pem
+    configs:
+      - source: node_public_tls_cert
+        target: /etc/fleet/node-ca.pem
+    volumes:
+      - devnet:/shared:ro
+      - signer:/data
+    depends_on:
+      devnet-setup: {condition: service_completed_successfully}
+
+  # The node, paid on the devnet: it prices in USD through the stand-in feed,
+  # and redeems winning tickets into the payments database the reader reads.
+  # Root, as the payments database is the payments-db job's, owner-only.
+  node:
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command: [". /shared/orchestrator.env && exec /usr/local/bin/livepeer orchestrator --config="]
+    environment:
+      LIVEPEER_ORCHESTRATOR_TICKET_FACE_VALUE: "400000000000"
+      LIVEPEER_ORCHESTRATOR_TICKET_WIN_PROB: "57896044618658097711785492504343953926634992332820282019728792003956564819967"
+    volumes:
+      - devnet:/shared:ro
+      - payments:/data
+    depends_on:
+      devnet-setup: {condition: service_completed_successfully}
+      payments-db: {condition: service_completed_successfully}
+
+volumes:
+  devnet: {}
+  signer: {}
