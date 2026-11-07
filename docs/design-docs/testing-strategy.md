@@ -21,8 +21,9 @@ upgrade.
 | Web | Gyral components without a DOM; pages in a browser; the public site's prerendered HTML through the HTML validator | Every PR |
 
 The contract tests with the node live in `fleet/contracttest` and run with
-`make contract`. Each run starts its own Compose project from
-`dev/compose.yaml` on free ports. So far they cover:
+`make contract`, with the agent's Docker driver against the real Docker
+daemon (`fleet/internal/agent/store`). Each run starts its own Compose project
+from `dev/compose.yaml` on free ports. So far they cover:
 
 - registration, o2r events and the headers on proxied requests;
 - a request reaching an app only through an agent's tunnel, with capacity

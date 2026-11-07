@@ -176,6 +176,11 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		stack.must("kill", "relay") // SIGKILL: no chance to unregister
 		restarted := time.Now()
 		stack.must("start", "relay")
+		// Once, the restarted relay never ran and printed nothing (lfm-kfz):
+		// say what Docker saw, should it happen again.
+		if out, _ := stack.run(time.Minute, "ps", "--all", "--format", "{{.Service}} {{.State}} {{.Status}}", "relay"); !strings.Contains(out, "running") {
+			t.Fatalf("the relay did not start again: %s", out)
+		}
 		waitFor(t, "the restarted relay to re-attach", 15*time.Second, func() bool {
 			return hasEvent(stack.logs("relay", restarted), "reattached")
 		})
