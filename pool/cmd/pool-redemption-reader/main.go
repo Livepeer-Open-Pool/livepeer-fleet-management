@@ -51,5 +51,8 @@ func run(ctx context.Context, path string) error {
 	ticker := time.NewTicker(cfg.PollEvery)
 	defer ticker.Stop()
 	pool := runtime.Pool{API: cfg.PoolAPI, Token: cfg.PoolToken, NodeID: cfg.NodeID, HTTP: &http.Client{Timeout: 30 * time.Second}}
-	return runtime.Run(ctx, service.NewReader(payments), pool, ticker.C, logging.New(os.Stdout, "pool-redemption-reader"))
+	log := logging.New(os.Stdout, "pool-redemption-reader")
+	log.Info("reading the node's payments database", "event", "start", "node", cfg.NodeID, "pool", cfg.PoolAPI,
+		"every", cfg.PollEvery.String())
+	return runtime.Run(ctx, service.NewReader(payments), pool, ticker.C, log)
 }
