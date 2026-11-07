@@ -119,6 +119,33 @@ nothing. The relay and the agents read their secrets from Compose secret
 files, never from their environment.
 Every port listens on 127.0.0.1 only.
 
+## The devnet
+
+`make devnet` builds `dev/devnet`: anvil with Livepeer's protocol contracts,
+deployed by the protocol's own scripts from a pinned commit of its `delta`
+branch, then checks it with the pinned node's chain commands. The image keeps
+anvil's state once deployed, so it starts in seconds; a cold build fetches and
+compiles the protocol, which takes minutes, so `make check` leaves it out.
+
+- `/devnet/addresses.json` in the image names every contract, the Controller
+  among them: the node and its signer reach the rest through it.
+- `DevnetPriceFeed` stands in for Chainlink's ETH/USD feed at 2,000 USD an
+  ether. Anvil mines a block a second, so its answer is never stale.
+- The protocol's `DummyL2LPTDataCache` is deployed and registered: the Minter
+  reads L1's circulating supply from it, and without it no round initializes.
+- Rounds are the local deployment's `AdjustableRoundsManager`: 5,760 blocks
+  each, or set directly.
+- The chain id is 31337, and anvil's test accounts are funded; the first
+  deployed the contracts and owns them.
+
+Point the node's chain commands at it as a custom network:
+
+```sh
+docker run --rm --network <its network> -e LIVEPEER_CHAIN_RPC_URL=http://devnet:8545 \
+  --entrypoint livepeer ghcr.io/livepeer/node:<pinned> chain --config= --network devnet \
+  --chain-id 31337 --controller-address <Controller> protocol get
+```
+
 ## Requirements and known differences
 
 - Docker with Compose 2.23 or later. Rootless Docker works: the scripts take
