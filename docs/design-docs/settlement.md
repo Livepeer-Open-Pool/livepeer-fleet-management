@@ -144,6 +144,16 @@ included or excluded, never left pending:
 What an excluded line would have paid stays with the operator, in the payout
 wallet; it is not carried into the next week's pot.
 
+The payout wallet then pays each included line of approved payouts, one at a
+time, the oldest week first, with a plain transfer on the payout chain. Each
+payment's transaction is kept before it is broadcast, at a nonce no other
+payment holds, and sent again, never signed anew, until its receipt shows. A
+transaction left unmined is replaced at the same nonce with a higher fee, so
+whichever is mined pays the line once. A payment fails only when nothing
+signed for it can ever pay: its transaction was mined and reverted, or the
+transfer was refused before signing. The operator puts failed payments back
+in line.
+
 ## What changed from the go-livepeer pool
 
 | Input | Then | Now |

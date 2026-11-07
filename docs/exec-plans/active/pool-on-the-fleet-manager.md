@@ -238,6 +238,20 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   pool approves each payout itself, as `pool` in the audit log. These fix
   two defects listed under Surprises: bans checked only when the window
   closed, and an excluded line left pending.
+- **2026-11-07. The payout wallet pays one payment at a time, and never
+  fails one that may be paid** (`lfm-xnk.8`). The `payouts` config section
+  names the chain's JSON-RPC, its chain id, apart from sign-in's, and the
+  keystore and password files; without it, payouts are approved and not
+  sent. Transfers are legacy transactions, at the market's price with a
+  quarter's headroom. Each is kept before it is broadcast, and the
+  database holds each payment's nonce for that payment alone. A payment
+  waits until its predecessor is paid or failed, so nonces never gap. A
+  spent nonce with no receipt means one of the payment's own transactions
+  was mined, since the wallet is the pool's alone: the payment waits for
+  the receipt, closing the fork's way of paying twice. A transaction
+  unmined after `replace_after` is replaced at its nonce, closing the
+  fork's stuck transaction that blocked every payment. A pass runs every
+  ten seconds, so a payout of a hundred lines takes about twenty minutes.
 
 ## Surprises
 
