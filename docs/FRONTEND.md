@@ -85,7 +85,7 @@ and shows each region's answer under its name. Its pages:
 | `/` | Each region's health, and what waits for the operator there |
 | `/applications`, `/applications/<id>?region=<region>` | Applications, approved with the deployments each server runs or rejected with a reason |
 | `/server-requests`, `/server-requests/<id>?region=<region>` | Members' requests for another server, approved or declined the same way |
-| `/members`, `/members/<id>?region=<region>` | Members, and one member's servers, each retired through the pool, and their ban and lifted ban |
+| `/members`, `/members/<id>?region=<region>` | Members, and one member's servers, each changed or retired through the pool, and their ban and lifted ban |
 | `/payouts`, `/payouts/<monday>?region=<region>` | Each region's weeks and payout wallet; a week's payout, its lines included or left out, approved, and its failed payments put back in line |
 | `/terms`, `/settings`, `/audit` | Terms in force and publishing them; commission and approval; the audit log |
 | `/fleet/servers`, `/fleet/deployments`, `/fleet/usage`, each with `?region=` | The fleet console's pages, for one region's fleet control, through that region's pool |

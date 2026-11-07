@@ -194,3 +194,9 @@ func (f Fleet) Retire(ctx context.Context, id string) error {
 	var s contracts.Server
 	return f.serverCall(ctx, http.MethodPost, id, "/retire", "retiring", struct{}{}, &s)
 }
+
+// AssignDeployments replaces the deployments the server runs.
+func (f Fleet) AssignDeployments(ctx context.Context, id string, deployments []string) error {
+	var s contracts.Server
+	return f.serverCall(ctx, http.MethodPut, id, "/deployments", "assigning deployments", contracts.ServerDeployments{Deployments: deployments}, &s)
+}

@@ -30,6 +30,8 @@ var peopleCommands = []command{
 	{name: "unban", args: "<id>", about: "lift a member's ban", min: 1, max: 1, run: unban},
 	{name: "retire-server", args: "<member> <server>", about: "retire a member's server: it finishes its sessions, then leaves the fleet",
 		min: 2, max: 2, run: retireServer},
+	{name: "set-server-deployments", args: "<member> <server> <deployments>", about: "change what a member's server runs: its deployments as a,b or -",
+		min: 3, max: 3, run: setServerDeployments},
 }
 
 func terms(ctx context.Context, env Env, _ []string, asJSON bool) error {
@@ -254,5 +256,16 @@ func retireServer(ctx context.Context, env Env, args []string, asJSON bool) erro
 	return show(env, asJSON, s, func(out io.Writer, s contracts.MemberServer) error {
 		_, err := fmt.Fprintf(out, "%s %s %s\n", s.ID, s.Label, s.Registration)
 		return err
+	})
+}
+
+func setServerDeployments(ctx context.Context, env Env, args []string, asJSON bool) error {
+	var s contracts.MemberServer
+	path := "/v1/members/" + url.PathEscape(args[0]) + "/servers/" + url.PathEscape(args[1]) + "/deployments"
+	if err := env.Client.Do(ctx, "PUT", path, contracts.ServerDeployments{Deployments: deployments(args[2])}, &s); err != nil {
+		return err
+	}
+	return show(env, asJSON, s, func(out io.Writer, s contracts.MemberServer) error {
+		return servers(out, []contracts.MemberServer{s})
 	})
 }

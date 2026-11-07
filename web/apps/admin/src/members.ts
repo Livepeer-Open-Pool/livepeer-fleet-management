@@ -1,12 +1,13 @@
 // The members: every region's, and one member's page, with their servers,
-// where the operator bans them with a reason or lifts the ban. A ban holds
-// the member's servers out of rotation in fleet control, which the pool does
-// shortly after; the page says whether it has yet.
+// where the operator changes what a server runs or retires it, and bans the
+// member with a reason or lifts the ban. A ban holds the member's servers out
+// of rotation in fleet control, which the pool does shortly after; the page
+// says whether it has yet.
 import { define, html, intentsOf, nothing, prop, type Command, type TemplateResult } from '@gyral/core';
-import { Member, MemberList, MemberServer } from '@lfm/contracts';
+import { DeploymentList, Member, MemberList, MemberServer, type Deployment } from '@lfm/contracts';
 import { z } from 'zod';
 import { pages } from './routes.ts';
-import { alert, reasonDialog } from './decide.ts';
+import { alert, choices, reasonDialog } from './decide.ts';
 import {
   answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, when, type Answers, type Ctx, type PageOut,
   type PageProps, type Region,
@@ -77,6 +78,10 @@ export interface OneState {
   readonly member: Answers<Member>;
   readonly banning: string | undefined; // the reason being written
   readonly retiring: MemberServer | undefined; // the server the operator is about to retire
+  /** The server whose deployments the operator is choosing, and what they have chosen so far. */
+  readonly moving: { readonly server: MemberServer; readonly chosen: readonly string[] } | undefined;
+  /** The region's deployments, once asked for: what a server may run. */
+  readonly deployments: readonly Deployment[] | undefined;
   readonly busy: boolean;
   readonly error: string | undefined;
 }
@@ -93,6 +98,13 @@ export type OneMsg =
   | { readonly _tag: 'CancelRetire' }
   | { readonly _tag: 'Retire' }
   | { readonly _tag: 'Retired' }
+  | { readonly _tag: 'StartMove'; readonly server: string }
+  | { readonly _tag: 'DeploymentsListed'; readonly deployments: readonly Deployment[] }
+  | { readonly _tag: 'Choose'; readonly deployment: string; readonly checked: boolean }
+  | { readonly _tag: 'CancelMove' }
+  | { readonly _tag: 'Move' }
+  | { readonly _tag: 'Moved' }
+  | { readonly _tag: 'MoveFailed'; readonly reason: string; readonly status: number }
   | { readonly _tag: 'Changed'; readonly member: Member }
   | { readonly _tag: 'ChangeFailed'; readonly reason: string; readonly status: number };
 
@@ -108,6 +120,15 @@ const change = (p: OneProps, more: string, body: unknown): Command<OneMsg> =>
     key: 'change',
   });
 
+/** The region's deployments, through its pool: what a member's server may run. */
+const listDeployments = (p: OneProps): Command<OneMsg> =>
+  call(regionAt(p), p.ctx.token, 'GET', '/fleet/v1/deployments', {
+    schema: DeploymentList,
+    onSuccess: (l): OneMsg => ({ _tag: 'DeploymentsListed', deployments: l.deployments }),
+    onFailure: (reason, status): OneMsg => ({ _tag: 'MoveFailed', reason, status }),
+    key: 'deployments',
+  });
+
 const get = (p: OneProps): Command<OneMsg> =>
   call(regionAt(p), p.ctx.token, 'GET', path(p), {
     schema: Member,
@@ -119,7 +140,10 @@ const get = (p: OneProps): Command<OneMsg> =>
 export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-member', {
   shadow: false,
   props: { ...pageProps, at: prop.value(At, { required: true }) },
-  init: (p) => [{ member: asking([regionAt(p)]), banning: undefined, retiring: undefined, busy: false, error: undefined }, [get(p)]],
+  init: (p) => [
+    { member: asking([regionAt(p)]), banning: undefined, retiring: undefined, moving: undefined, deployments: undefined, busy: false, error: undefined },
+    [get(p)],
+  ],
   intent: {
     StartBan: true,
     ReasonEdited: ({ value }) => ({ _tag: 'ReasonEdited', value: value ?? '' }),
@@ -132,6 +156,16 @@ export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-me
     },
     CancelRetire: true,
     Retire: true,
+    StartMove: ({ target }) => {
+      const server = target.getAttribute('data-server');
+      return server === null ? undefined : { _tag: 'StartMove', server };
+    },
+    Choose: ({ target, checked }) => {
+      const deployment = target.getAttribute('data-deployment');
+      return deployment === null || checked === undefined ? undefined : { _tag: 'Choose', deployment, checked };
+    },
+    CancelMove: true,
+    Move: true,
   },
   update: {
     Got: (s, m, { props: p }) => ({ ...s, busy: false, member: answered(s.member, p.at.region, m.member) }),
@@ -150,6 +184,40 @@ export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-me
       return server === undefined ? s : { ...s, retiring: server, error: undefined };
     },
     CancelRetire: (s) => ({ ...s, retiring: undefined }),
+    StartMove: (s, m, { props: p }) => {
+      const a = s.member[p.at.region];
+      const server = a?._tag === 'Answered' ? a.value.servers.find((x) => x.id === m.server) : undefined;
+      return server === undefined
+        ? s
+        : [{ ...s, moving: { server, chosen: server.deployments }, error: undefined }, s.deployments === undefined ? [listDeployments(p)] : []];
+    },
+    DeploymentsListed: (s, m) => ({ ...s, deployments: m.deployments }),
+    Choose: (s, m) => {
+      if (s.moving === undefined) {
+        return s;
+      }
+      const others = s.moving.chosen.filter((d) => d !== m.deployment);
+      return { ...s, moving: { ...s.moving, chosen: m.checked ? [...others, m.deployment] : others } };
+    },
+    CancelMove: (s) => ({ ...s, moving: undefined }),
+    Move: (s, _m, { props: p }) =>
+      s.busy || s.moving === undefined
+        ? s
+        : [
+            { ...s, busy: true, error: undefined },
+            [
+              call(regionAt(p), p.ctx.token, 'PUT', path(p, `/servers/${encodeURIComponent(s.moving.server.id)}/deployments`), {
+                body: { deployments: s.moving.chosen },
+                schema: MemberServer,
+                onSuccess: (): OneMsg => ({ _tag: 'Moved' }),
+                onFailure: (reason, status): OneMsg => ({ _tag: 'MoveFailed', reason, status }),
+                key: 'change',
+              }),
+            ],
+          ],
+    // The member as the pool now holds them, with the server's new deployments.
+    Moved: (s, _m, { props: p }) => [{ ...s, moving: undefined }, [get(p)]],
+    MoveFailed: (s, m) => [{ ...s, busy: false, error: m.reason }, unauthorized(m.status)],
     Retire: (s, _m, { props: p }) =>
       s.busy || s.retiring === undefined
         ? s
@@ -214,7 +282,10 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
             <td>${x.registration === 'retired' ? 'retired: it finishes its sessions, then leaves the fleet' : x.registration}${x.problem === '' ? '' : `: ${x.problem}`}</td>
             <td>${x.registration === 'retired'
               ? nothing
-              : html`<button type="button" class="danger" data-intent=${one.StartRetire} data-server=${x.id} ?disabled=${s.busy}>Retire ${x.label}</button>`}</td>
+              : html`<div class="buttons">
+                  <button type="button" data-intent=${one.StartMove} data-server=${x.id} ?disabled=${s.busy}>Change what ${x.label} runs</button>
+                  <button type="button" class="danger" data-intent=${one.StartRetire} data-server=${x.id} ?disabled=${s.busy}>Retire ${x.label}</button>
+                </div>`}</td>
           </tr>`,
         )}
       </tbody>
@@ -229,7 +300,20 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
       ? nothing
       : reasonDialog(`Ban ${m.display_name}`, s.banning, s.busy, { edited: one.ReasonEdited, confirm: one.Ban, cancel: one.CancelBan }, 'Ban member')}
     ${s.retiring === undefined ? nothing : retireDialog(m, s.retiring, s.busy)}
+    ${s.moving === undefined ? nothing : moveDialog(s.moving.server, s.moving.chosen, s.deployments, s.busy)}
   `;
+}
+
+function moveDialog(x: MemberServer, chosen: readonly string[], deployments: readonly Deployment[] | undefined, busy: boolean): TemplateResult {
+  return html`<dialog open aria-labelledby="move-title">
+    <h3 id="move-title">Change what ${x.label} runs</h3>
+    ${choices(one.Choose, 'move', 0, x, deployments, chosen, busy)}
+    <p class="muted">What it newly runs starts on probation, and enters rotation once its tests pass.</p>
+    <div class="buttons">
+      <button type="button" data-intent=${one.Move} aria-busy=${busy} ?disabled=${busy || deployments === undefined}>Save what it runs</button>
+      <button type="button" data-intent=${one.CancelMove}>Cancel</button>
+    </div>
+  </dialog>`;
 }
 
 function retireDialog(m: Member, x: MemberServer, busy: boolean): TemplateResult {

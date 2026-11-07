@@ -354,7 +354,7 @@ export const MemberServer = z.object({
   /** The member's name for it. */
   label: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]{1,40}$")),
   gpus: z.array(DeclaredGpu),
-  /** The deployments assigned when the application was approved. */
+  /** What it runs: the deployments assigned when the application was approved, or as the operator changed them since. */
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
   /** Waiting for fleet control to take it, which the pool keeps trying; taken, owned by the member; refused, for the reason in problem; or retired through the pool, by the operator or the member: it finishes its sessions, then leaves the fleet. */
   registration: z.enum(["registering", "registered", "refused", "retired"]),

@@ -437,3 +437,35 @@ func (s *Store) RetireServer(ctx context.Context, id string, also func(*sql.Tx) 
 	}
 	return s.Server(ctx, id)
 }
+
+// SetServerDeployments records the deployments a member's server runs now,
+// running also in the same transaction: types.Conflict for a retired server.
+func (s *Store) SetServerDeployments(ctx context.Context, id string, deployments []string, also func(*sql.Tx) error) (types.MemberServer, error) {
+	assigned, err := json.Marshal(deployments)
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	err = s.tx(ctx, func(tx *sql.Tx) error {
+		var registration string
+		err := tx.QueryRowContext(ctx, `SELECT registration FROM member_servers WHERE id = ?`, id).Scan(&registration)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return types.NotFound{Reason: fmt.Sprintf("no member's server has the id %s", id)}
+		case err != nil:
+			return err
+		case registration == types.Retired:
+			return types.Conflict{Reason: fmt.Sprintf("the server %s is retired, so it runs nothing", id)}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE member_servers SET deployments = ? WHERE id = ?`, string(assigned), id); err != nil {
+			return err
+		}
+		if also != nil {
+			return also(tx)
+		}
+		return nil
+	})
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	return s.Server(ctx, id)
+}

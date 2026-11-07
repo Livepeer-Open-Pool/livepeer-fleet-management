@@ -1236,6 +1236,71 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/members/{id}/servers/{server}/deployments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+      - name: server
+        in: path
+        required: true
+        schema:
+          type: string
+    put:
+      operationId: setMemberServerDeployments
+      summary: The operator changes what a member's server runs
+      description: >
+        Replaces its deployments, in fleet control and then in the pool,
+        audited. The pool keeps what it assigned each member's server: the
+        fleet pages it forwards refuse to change it, so the pool always
+        knows.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/server-deployments.schema.json"
+      responses:
+        "200":
+          description: The server, with what it runs now.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-server.schema.json"
+        "400":
+          description: Fleet control has no such deployment, or one is named twice.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: The member has no server with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The server is retired, or fleet control no longer has it.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer, so nothing was changed.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/members/{id}/unban:
     parameters:
       - name: id

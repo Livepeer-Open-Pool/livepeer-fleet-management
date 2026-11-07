@@ -368,6 +368,20 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   to another deployment, waits for the fleet pages to change what a server
   runs (`lfm-xnk.18`).
 
+- **2026-11-07. What a member's server runs changes through the pool**
+  (`lfm-xnk.18`, `lfm-xnk.19`). Fleet control could replace a server's
+  deployments, but no page called it. The fleet pages now do, for the
+  operator's own servers. The pool keeps the deployments it assigned each
+  member's server, so, as with retiring (`lfm-lc8`), the pool makes the
+  change: on the member's page in the admin site, or with `openpool
+  set-server-deployments`, audited; it checks the deployments against
+  fleet control's, has fleet control assign them, then records them. The
+  fleet pages it forwards refuse the change for a member's server, naming
+  the member's page. The journey's operator now moves Alice's server from
+  chat to image. Fleet control takes an instance off a server at once,
+  without letting its sessions finish (`lfm-0go`), which the journey's
+  step 7 asks for.
+
 ## Surprises
 
 - **2026-11-07.** A survey of the fork's pool, made for this plan, found

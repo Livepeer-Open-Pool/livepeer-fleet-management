@@ -130,6 +130,21 @@ func (c *control) handler(t *testing.T) http.Handler {
 		c.servers[r.PathValue("id")] = s
 		answer(w, http.StatusOK, s)
 	})
+	mux.HandleFunc("PUT /v1/servers/{id}/deployments", func(w http.ResponseWriter, r *http.Request) {
+		var body contracts.ServerDeployments
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			answer(w, http.StatusBadRequest, contracts.Error{Error: err.Error()})
+			return
+		}
+		s, ok := c.servers[r.PathValue("id")]
+		if !ok {
+			answer(w, http.StatusNotFound, contracts.Error{Error: "no server has the id " + r.PathValue("id")})
+			return
+		}
+		s.Deployments = body.Deployments
+		c.servers[r.PathValue("id")] = s
+		answer(w, http.StatusOK, s)
+	})
 	mux.HandleFunc("GET /v1/servers/{id}/test-results", func(w http.ResponseWriter, r *http.Request) {
 		if _, ok := c.servers[r.PathValue("id")]; !ok {
 			answer(w, http.StatusNotFound, contracts.Error{Error: "no server has the id " + r.PathValue("id")})

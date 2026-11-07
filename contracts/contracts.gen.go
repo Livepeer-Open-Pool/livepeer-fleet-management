@@ -1305,7 +1305,8 @@ type MemberServer struct {
 
 	GPUs []DeclaredGpu `json:"gpus"`
 
-	// The deployments assigned when the application was approved.
+	// What it runs: the deployments assigned when the application was approved,
+	// or as the operator changed them since.
 	Deployments []string `json:"deployments"`
 
 	// Waiting for fleet control to take it, which the pool keeps trying; taken,
