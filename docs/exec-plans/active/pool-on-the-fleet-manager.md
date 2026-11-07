@@ -209,6 +209,18 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   the deployments with fleet control and registers the server as the
   member's next, as an application's servers are. A wallet that is not a
   member gets 403 on every member endpoint.
+- **2026-11-07. Settings are a domain of their own, and the audit log is a
+  provider** (`lfm-xnk.6`). The settings domain keeps the commission and
+  whether batches need approval in one row. Config's new `settings` section
+  gives only their first values, and the ledger's config now refuses
+  `commission`. The ledger reads the commission in force at each close.
+  The audit log is one table that every domain writes. A domain's store
+  runs a hook, which its service builds with the audit provider, inside the
+  transaction that makes the change, so stores import no provider and an
+  action never commits without its entry. Writes that change nothing, such
+  as terms already in force or settings already set, write no entry. The
+  settings' API also serves the log, since no domain owns it. This closes
+  the earlier decision that terms were not audited yet.
 
 ## Surprises
 
