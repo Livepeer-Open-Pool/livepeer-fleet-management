@@ -66,6 +66,12 @@ journey's order; the CLI wraps the same calls.
   relay, the instance, the minute and the price, so a server that moves to
   another relay, or a price that changes within the minute, never collides.
   Values are exact rationals, rounded down to 18 decimal places.
+- **2026-11-07. Usage summaries are computed when asked** (`lfm-qrh.2`), from
+  the records that ended in the range, summed exactly in Go: the log keeps
+  each record's end in a fixed-width column, indexed, since relays write
+  times with varying precision and text order must be time order. An hourly
+  summary reaches 31 days and a daily one 366; precomputed totals wait until
+  the log is large enough to need them.
 - **2026-11-07. The console signs in with an API token** for now, as the CLI
   does; operator accounts wait until more than one person runs a fleet.
 
