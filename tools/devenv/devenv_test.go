@@ -140,3 +140,18 @@ func TestAWorktreeHasItsOwnTokensForFleetControl(t *testing.T) {
 		t.Fatalf("an older file should gain the tokens and the port: %+v, %v", older, err)
 	}
 }
+
+// The registry the local stack pushes the fake app to, so a desired state
+// can pin its image by digest, takes the block's last port.
+func TestAWorktreeHasARegistryPort(t *testing.T) {
+	env, _ := devenv.Allocate("/work/one", allFree)
+	if env.RegistryPort != env.NodePort+9 {
+		t.Fatalf("the registry's port should be the block's tenth: %+v", env)
+	}
+	file := filepath.Join(t.TempDir(), "env")
+	_ = os.WriteFile(file, []byte("LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_BOOTSTRAP_SECRET=abc\n"), 0o600)
+	older, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
+	if err != nil || older.RegistryPort != 23659 {
+		t.Fatalf("an older file gains the port from its block: %+v, %v", older, err)
+	}
+}

@@ -1,12 +1,14 @@
 // Package devseed puts the local stack's fixture into fleet control, through
-// the Control API, as an operator would: the deployments the fake apps serve,
-// and the servers gpu-1 (which reaches the node directly) and gpu-2 (which
-// reaches it only through its tunnel), and a test for each deployment, which
-// relays send to its instances: the fake apps pass every test but broken's,
-// whose instance therefore never enters rotation. Each server's credential is
-// written to the state folder, where its agent's container reads it, and so
-// is the operator's public key, which agents verify their desired state by. Seeding again changes nothing, and issues a credential
-// only for a server whose file is gone.
+// the Control API, as an operator would: the deployments the fake apps serve;
+// the servers gpu-1 (which reaches the node directly), gpu-2 (which reaches it
+// only through its tunnel) and gpu-3 (whose agent runs the fake app from its
+// desired state); and a test for each deployment, which relays send to its
+// instances. The fake apps pass every test but broken's, whose instance
+// therefore never enters rotation. Each server's credential is written to the
+// state folder, where its agent's container reads it, and so is the
+// operator's public key, which agents verify their desired state by. Seeding
+// again changes nothing, and issues a credential only for a server whose file
+// is gone.
 package devseed
 
 import (
@@ -48,6 +50,7 @@ var tests = map[string]map[string]any{
 	"live":     healthy,
 	"live-far": healthy,
 	"broken":   test("/v1/models", map[string]any{"path": "data[0].id", "is": "not_empty", "value": ""}),
+	"applied":  healthy,
 }
 
 // test is a GET of path that wants a 200 and passes the JSON value checks.
@@ -60,13 +63,30 @@ func test(path string, checks ...map[string]any) map[string]any {
 		"expect_min_bytes": 0, "expect_stream": map[string]any{"min_events": 0, "last_contains": ""}, "timeout_ms": 5000}
 }
 
-// servers are the stack's servers and what each serves.
-var servers = []struct {
+// server is one of the stack's servers and what it serves.
+type server struct {
 	id          string
 	deployments []string
-}{
-	{"gpu-1", []string{"broken", "echo", "live"}},
-	{"gpu-2", []string{"live-far"}},
+}
+
+// fixture is the stack's deployments and servers. gpu-3's agent runs the
+// fake app from its desired state, so with the fake app's image, pinned, the
+// stack gains deployment "applied", which gpu-3 serves; without it, gpu-3
+// serves nothing.
+func fixture(fakeappImage string) ([]map[string]any, []server) {
+	all := append([]map[string]any{}, deployments...)
+	gpu3 := []string{}
+	if fakeappImage != "" {
+		all = append(all, map[string]any{"id": "applied", "capability": "echo", "image": fakeappImage,
+			"command": []string{"-name", "applied"}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "",
+			"mode": "single-shot", "capacity": 2, "price_usd": "0.001", "price_unit": "request", "events_path": ""})
+		gpu3 = []string{"applied"}
+	}
+	return all, []server{
+		{"gpu-1", []string{"broken", "echo", "live"}},
+		{"gpu-2", []string{"live-far"}},
+		{"gpu-3", gpu3},
+	}
 }
 
 // OperatorKeyFile is where the operator's public key, which agents verify
@@ -80,9 +100,11 @@ func CredentialFile(stateDir, server string) string {
 }
 
 // Seed puts the fixture into fleet control at controlURL, as the operator
-// whose API token is given.
-func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir string) error {
+// whose API token is given. fakeappImage is the fake app's image, pinned by
+// digest, for gpu-3 to run; empty, gpu-3 runs nothing.
+func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir, fakeappImage string) error {
 	api := api{client: client, base: strings.TrimRight(controlURL, "/"), token: token}
+	deployments, servers := fixture(fakeappImage)
 	for _, d := range deployments {
 		if _, err := api.call(ctx, http.MethodPut, "/v1/deployments/"+d["id"].(string), d, http.StatusOK); err != nil {
 			return err

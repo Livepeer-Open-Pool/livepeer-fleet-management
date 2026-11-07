@@ -39,7 +39,7 @@ const appID = "relay-1-echo"
 // the session the node opened and closed. Then it checks what happens when
 // the agent leaves and when the relay is killed.
 func TestARelayWithThePinnedNode(t *testing.T) {
-	stack := start(t, "node", "nodeproxy", "relay", "agent", "fakeapp", "agent2", "fakeapp2")
+	stack := start(t, "node", "nodeproxy", "relay", "agent", "fakeapp", "agent2", "fakeapp2", "agent3", "registry")
 
 	t.Run("serves the node", func(t *testing.T) {
 		waitForDiscovery(t, stack, true, 90*time.Second)
@@ -60,6 +60,29 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 			waitFor(t, a.service+" to accept it, verified by the operator's key", 15*time.Second, func() bool {
 				return hasField(stack.logs(a.service, time.Time{}), "desired_state_accepted", "generation", generation)
 			})
+		}
+	})
+
+	t.Run("an agent runs the apps its desired state names, and they serve", func(t *testing.T) {
+		waitFor(t, "gpu-3's agent to start the fake app and the node to offer it", 3*time.Minute, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-applied/app")
+		})
+		resp, err := http.Get(stack.node + "/apps/relay-1-applied/app/v1/echo")
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		var echo struct {
+			App  string `json:"app"`
+			Path string `json:"path"`
+		}
+		if resp.StatusCode != http.StatusOK || json.Unmarshal(body, &echo) != nil || echo.App != "applied" || echo.Path != "/v1/echo" {
+			t.Fatalf("want the fake app named applied, at /v1/echo: %d %s", resp.StatusCode, body)
+		}
+		if !hasEvent(stack.logs("agent3", time.Time{}), "desired_state_applied") {
+			t.Error("agent3 logged no applied state")
 		}
 	})
 
@@ -379,6 +402,7 @@ type stack struct {
 	node     string // the node's base URL
 	fakeapp  string // gpu-1's fake app, on the port the stack publishes for poking it
 	control  string // fleet control's API
+	registry string // the stack's registry, host:port
 	apiToken string
 	state    string // the state folder: certificates and credentials
 	root     string // the repository
@@ -399,7 +423,7 @@ func start(t *testing.T, services ...string) *stack {
 	s.apiToken = randomHex(t, 32)
 	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\nLFM_API_TOKEN=%s\nLFM_RELAY_TOKEN=%s\n",
 		s.project, randomHex(t, 32), s.apiToken, randomHex(t, 32))
-	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP", "CONTROL"} {
+	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP", "CONTROL", "REGISTRY"} {
 		ports[key] = freePort(t)
 		fmt.Fprintf(&env, "LFM_%s_PORT=%d\n", key, ports[key])
 	}
@@ -410,12 +434,19 @@ func start(t *testing.T, services ...string) *stack {
 	for _, name := range []string{"relay", "node-public"} {
 		selfSigned(t, s.state, name)
 	}
-	for _, server := range []string{"gpu-1", "gpu-2"} { // devseed writes them; Compose wants them at once
+	for _, server := range []string{"gpu-1", "gpu-2", "gpu-3"} { // devseed writes them; Compose wants them at once
 		if err := os.WriteFile(filepath.Join(s.state, server+".credential"), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
 	fmt.Fprintf(&env, "LFM_STATE_DIR=%s\n", s.state)
+	// gpu-3's agent drives this Docker: rootless Docker names its socket in
+	// DOCKER_HOST, as dev/lib.sh reads it.
+	socket := "/var/run/docker.sock"
+	if host, ok := strings.CutPrefix(os.Getenv("DOCKER_HOST"), "unix://"); ok {
+		socket = host
+	}
+	fmt.Fprintf(&env, "LFM_DOCKER_SOCKET=%s\n", socket)
 	s.envFile = filepath.Join(t.TempDir(), "env")
 	if err := os.WriteFile(s.envFile, []byte(env.String()), 0o600); err != nil {
 		t.Fatal(err)
@@ -423,6 +454,7 @@ func start(t *testing.T, services ...string) *stack {
 	s.node = fmt.Sprintf("http://127.0.0.1:%d", ports["NODE"])
 	s.fakeapp = fmt.Sprintf("http://127.0.0.1:%d", ports["FAKEAPP"])
 	s.control = fmt.Sprintf("http://127.0.0.1:%d", ports["CONTROL"])
+	s.registry = fmt.Sprintf("127.0.0.1:%d", ports["REGISTRY"])
 	s.root = root
 
 	t.Cleanup(func() {
@@ -430,9 +462,14 @@ func start(t *testing.T, services ...string) *stack {
 			t.Logf("logs of %s:\n%s", s.project, s.compose(time.Minute, "logs", "--no-color"))
 		}
 		s.compose(3*time.Minute, "down", "--volumes", "--remove-orphans", "--rmi", "local")
-		if left, _ := exec.Command("docker", "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.project="+s.project).Output(); len(left) > 0 {
-			t.Errorf("compose down left containers of %s behind: %s", s.project, left)
-			_ = exec.Command("docker", append([]string{"rm", "--force"}, strings.Fields(string(left))...)...).Run()
+		// What gpu-3's agent ran from its desired state, and the fake app pushed for it.
+		_ = exec.Command("docker", "compose", "-p", s.project+"-gpu-3", "down", "--volumes", "--remove-orphans").Run()
+		_ = exec.Command("docker", "image", "rm", s.registry+"/fakeapp:dev").Run()
+		for _, project := range []string{s.project, s.project + "-gpu-3"} {
+			if left, _ := exec.Command("docker", "ps", "--all", "--quiet", "--filter", "label=com.docker.compose.project="+project).Output(); len(left) > 0 {
+				t.Errorf("compose down left containers of %s behind: %s", project, left)
+				_ = exec.Command("docker", append([]string{"rm", "--force"}, strings.Fields(string(left))...)...).Run()
+			}
 		}
 	})
 	// The agents read the credentials fleet control issues: start everything
@@ -446,9 +483,33 @@ func start(t *testing.T, services ...string) *stack {
 		}
 	}
 	s.up(others...)
-	s.seed()
+	s.seed(s.pushFakeApp())
 	s.up(agents...)
 	return s
+}
+
+// pushFakeApp pushes the stack's fake app to its registry, as dev/up.sh
+// does, and returns its reference pinned by digest, which gpu-3's desired
+// state runs.
+func (s *stack) pushFakeApp() string {
+	s.t.Helper()
+	ref := s.registry + "/fakeapp:dev"
+	for _, args := range [][]string{{"tag", s.project + "-fakeapp", ref}, {"push", "--quiet", ref}} {
+		if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
+			s.t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out)
+		}
+	}
+	out, err := exec.Command("docker", "image", "inspect", "--format", `{{range .RepoDigests}}{{println .}}{{end}}`, ref).Output()
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	for _, digest := range strings.Fields(string(out)) {
+		if strings.HasPrefix(digest, s.registry+"/fakeapp@") {
+			return digest
+		}
+	}
+	s.t.Fatalf("the pushed fake app has no digest from %s: %s", s.registry, out)
+	return ""
 }
 
 func (s *stack) up(services ...string) {
@@ -461,9 +522,9 @@ func (s *stack) up(services ...string) {
 
 // seed puts the stack's deployments and servers into fleet control with
 // tools/cmd/devseed, which writes each server's credential for its agent.
-func (s *stack) seed() {
+func (s *stack) seed(fakeappImage string) {
 	s.t.Helper()
-	cmd := exec.Command("go", "run", "./tools/cmd/devseed", "-control", s.control, "-state", s.state)
+	cmd := exec.Command("go", "run", "./tools/cmd/devseed", "-control", s.control, "-state", s.state, "-fakeapp-image", fakeappImage)
 	cmd.Dir = s.root
 	cmd.Env = append(os.Environ(), "LFM_API_TOKEN="+s.apiToken)
 	if out, err := cmd.CombinedOutput(); err != nil {

@@ -10,6 +10,8 @@ COPY fleet/ ./
 RUN CGO_ENABLED=0 GOWORK=off go build -trimpath -o /fleet-agent ./cmd/fleet-agent
 
 FROM alpine:3.24.3
+# An agent that runs its desired state drives Docker with Compose.
+RUN apk add --no-cache docker-cli docker-cli-compose
 COPY --from=build /fleet-agent /usr/local/bin/fleet-agent
 # Where the agent keeps the last desired state it accepted.
 RUN mkdir -p /var/lib/fleet-agent && chown 65532:65532 /var/lib/fleet-agent
