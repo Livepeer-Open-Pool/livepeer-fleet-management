@@ -42,6 +42,7 @@ var decoders = map[string]func([]byte) (any, error){
 	"usage-feed-page":    decode[UsageFeedPage],
 	"usage-record":       decode[UsageRecord],
 	"usage-report":       decode[UsageReport],
+	"redemption-report":  decode[RedemptionReport],
 	"usage-summary":      decode[UsageSummary],
 	"usage-summary-row":  decode[UsageSummaryRow],
 	"value-check":        decode[ValueCheck],

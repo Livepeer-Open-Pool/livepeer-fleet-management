@@ -671,6 +671,34 @@ func (v *Redemption) Validate() error {
 	)
 }
 
+// RedemptionReport is redemptions the redemption reader delivers to the
+// pool's ledger. Delivery is at least once: a redemption whose ticket_id the
+// ledger holds is not added again.
+type RedemptionReport struct {
+	Redemptions []Redemption `json:"redemptions"`
+}
+
+var redemptionReportKeys = []string{"redemptions"}
+
+// UnmarshalJSON decodes a RedemptionReport strictly: every field must be present and valid.
+func (v *RedemptionReport) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RedemptionReport", redemptionReportKeys); err != nil {
+		return err
+	}
+	type plain RedemptionReport
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RedemptionReport) Validate() error {
+	return firstError(
+		checkList("RedemptionReport.redemptions", v.Redemptions),
+	)
+}
+
 // RelayDeployment is a deployment as a relay registers and serves it.
 type RelayDeployment struct {
 	ID string `json:"id"`
