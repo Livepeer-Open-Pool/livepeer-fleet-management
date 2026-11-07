@@ -1,0 +1,9 @@
+{
+  "title": "TestFileList",
+  "description": "The files tests can upload: the samples first, then uploads, newest first. An upload no test names is dropped a day after it was uploaded.",
+  "type": "object",
+  "required": ["files"],
+  "properties": {
+    "files": { "type": "array", "items": { "$ref": "test-file.schema.json" } }
+  }
+}

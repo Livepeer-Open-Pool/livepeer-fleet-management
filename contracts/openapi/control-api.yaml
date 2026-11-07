@@ -581,6 +581,130 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/test-files:
+    get:
+      operationId: listTestFiles
+      summary: The files tests can upload
+      description: >
+        The samples fleet control comes with, then the files uploaded,
+        newest first. An upload no test names is dropped a day after it was
+        uploaded.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The files.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/test-file-list.schema.json"
+        "401":
+          description: The request carries no valid operator token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    post:
+      operationId: uploadTestFile
+      summary: The operator uploads a file a test can send
+      description: >
+        Sent as field "file" of a multipart form, at most 5 MB. It is named
+        by its content, sha256 and its hex, so the same file uploaded again is
+        the same file, keeping the name it was first uploaded with; only the
+        file's own name and its media type are kept.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: The file, kept.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/test-file.schema.json"
+        "400":
+          description: The file is empty, too big, nameless or of no media type.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid operator token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/test-files/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: getTestFile
+      summary: What is in a file a test can upload
+      description: As the type it was uploaded as, its name in Content-Disposition.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The file's content.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: No file has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/relay/test-files/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      operationId: relayTestFile
+      summary: A relay fetches a file a test uploads
+      description: >
+        As /v1/test-files/{id}. A relay keeps what it fetched: a file never
+        changes. Relays authenticate with the relay token.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The file's content.
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "401":
+          description: The request carries no valid relay token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No file has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/relay/config:
     get:
       operationId: relayConfig

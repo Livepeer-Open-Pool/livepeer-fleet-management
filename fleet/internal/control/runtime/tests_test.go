@@ -11,7 +11,7 @@ import (
 // chatTest is a deployment's test as an operator might write it: names and
 // types in any case, and a value given to a check that takes none.
 const chatTest = `{"method":"POST","path":"/v1/chat/completions","headers":[{"name":"x-model","value":"qwen"}],
- "body_kind":"json","body":"{\"stream\":true}","expect_status":200,"expect_content_type":"Text/Event-Stream",
+ "body_kind":"json","body":"{\"stream\":true}","parts":[],"expect_status":200,"expect_content_type":"Text/Event-Stream",
  "expect_contains":[],"expect_json":[{"path":"id","is":"present","value":"ignored"}],"expect_min_bytes":0,
  "expect_stream":{"min_events":0,"last_contains":"[DONE]"},"timeout_ms":30000}`
 
@@ -28,7 +28,7 @@ func TestADeploymentsTestIsPutReadAndRemoved(t *testing.T) {
 	}
 	want := contracts.DeploymentTest{Method: "POST", Path: "/v1/chat/completions",
 		Headers:  []contracts.TestHeader{{Name: "X-Model", Value: "qwen"}},
-		BodyKind: "json", Body: `{"stream":true}`, ExpectStatus: 200, ExpectContentType: "text/event-stream",
+		BodyKind: "json", Body: `{"stream":true}`, Parts: []contracts.TestPart{}, ExpectStatus: 200, ExpectContentType: "text/event-stream",
 		ExpectContains: []string{}, ExpectJSON: []contracts.ValueCheck{{Path: "id", Is: "present", Value: ""}},
 		ExpectStream: contracts.StreamCheck{MinEvents: 1, LastContains: "[DONE]"}, TimeoutMs: 30000}
 	if !reflect.DeepEqual(put, want) {

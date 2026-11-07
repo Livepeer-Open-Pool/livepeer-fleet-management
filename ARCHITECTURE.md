@@ -57,7 +57,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 
 | Path | What it is | Status |
 | --- | --- | --- |
-| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, their tests, servers, credentials, each instance's rotation, rollouts of new specs, retiring servers and the usage log through the Control API, on SQLite; relays follow it, test the instances connected to them, count only instances in rotation and report the servers connected to them; agents do not use it yet |
+| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, their tests and the files tests upload, servers, credentials, each instance's rotation, rollouts of new specs, retiring servers and the usage log through the Control API, on SQLite; relays follow it, test the instances connected to them, fetching the files a test uploads, count only instances in rotation and report the servers connected to them; agents do not use it yet |
 | `fleet/internal/control` | Fleet control's domain: its values, config, SQLite store and migrations, service, and the Control API's handlers | exists |
 | `fleet/internal/desired` | A server's desired state: its Docker Compose file, generated, checked against the agent's allowlist, and signed. Fleet control and the agent both import it | exists: fleet control signs it, relays carry it, agents verify, keep and run it |
 | `fleet/internal/apptest` | A deployment's test: the request, the checks on its answer, and its contract shape. Fleet control and relays both import it | exists |

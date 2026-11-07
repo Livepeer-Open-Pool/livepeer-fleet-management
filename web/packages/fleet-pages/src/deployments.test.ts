@@ -17,7 +17,7 @@ const chat: Deployment = {
 };
 
 const test: DeploymentTest = {
-  method: 'POST', path: '/v1/chat', headers: [], body_kind: 'json', body: '{"prompt":"hi"}', expect_status: 200,
+  method: 'POST', path: '/v1/chat', headers: [], body_kind: 'json', body: '{"prompt":"hi"}', parts: [], expect_status: 200,
   expect_content_type: 'application/json', expect_contains: [], expect_json: [], expect_min_bytes: 0,
   expect_stream: { min_events: 0, last_contains: '' }, timeout_ms: 30000,
 };

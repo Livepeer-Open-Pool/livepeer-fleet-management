@@ -221,8 +221,8 @@ local registry.
 
 Open threads, each a bead or noted here:
 
-- Tests that upload files (`lfm-6sx.8`) wait: they need test files stored in
-  fleet control and carried to relays.
+- Tests that upload files (`lfm-6sx.8`) came after the epic closed: fleet
+  control keeps the files, by their content, and relays fetch them.
 - The stack's first two servers still serve the apps their config names; the
   agent's `apps` goes once nothing needs it.
 - An agent outside a container cannot reach its apps by name yet, and apps

@@ -109,7 +109,7 @@ func run(ctx context.Context, path string) error {
 	}
 
 	go func() { _ = (&service.Sync{Control: control, Cache: cache, Fleet: fleet, Log: log}).Run(runCtx) }()
-	tester := &service.Tester{Fleet: fleet, Prober: runtime.Prober{}, Reporter: control, Log: log,
+	tester := &service.Tester{Fleet: fleet, Prober: runtime.Prober{Files: runtime.KeepFiles(control)}, Reporter: control, Log: log,
 		Interval: testInterval, Retry: testRetry, Now: time.Now, NewID: newResultID}
 	go tester.Run(runCtx, time.Second)
 	go (&service.Status{Fleet: fleet, Reporter: control, RelayID: cfg.RelayID, Log: log}).Run(runCtx, statusInterval)

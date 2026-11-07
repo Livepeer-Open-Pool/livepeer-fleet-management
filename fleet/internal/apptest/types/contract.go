@@ -18,6 +18,9 @@ func FromContract(t contracts.DeploymentTest) Test {
 	for _, c := range t.ExpectJSON {
 		out.ExpectJSON = append(out.ExpectJSON, ValueCheck{Path: c.Path, Is: c.Is, Value: c.Value})
 	}
+	for _, p := range t.Parts {
+		out.Parts = append(out.Parts, Part{Name: p.Name, Value: p.Value, File: p.File})
+	}
 	return out
 }
 
@@ -25,6 +28,7 @@ func FromContract(t contracts.DeploymentTest) Test {
 func (t Test) Contract() contracts.DeploymentTest {
 	out := contracts.DeploymentTest{Method: t.Method, Path: t.Path, Headers: make([]contracts.TestHeader, 0, len(t.Headers)),
 		BodyKind: t.BodyKind, Body: t.Body, ExpectStatus: int64(t.ExpectStatus), ExpectContentType: t.ExpectContentType,
+		Parts:          make([]contracts.TestPart, 0, len(t.Parts)),
 		ExpectContains: append([]string{}, t.ExpectContains...), ExpectJSON: make([]contracts.ValueCheck, 0, len(t.ExpectJSON)),
 		ExpectMinBytes: t.ExpectMinBytes, TimeoutMs: int64(t.TimeoutMs),
 		ExpectStream: contracts.StreamCheck{MinEvents: int64(t.ExpectStream.MinEvents), LastContains: t.ExpectStream.LastContains}}
@@ -33,6 +37,9 @@ func (t Test) Contract() contracts.DeploymentTest {
 	}
 	for _, c := range t.ExpectJSON {
 		out.ExpectJSON = append(out.ExpectJSON, contracts.ValueCheck{Path: c.Path, Is: c.Is, Value: c.Value})
+	}
+	for _, p := range t.Parts {
+		out.Parts = append(out.Parts, contracts.TestPart{Name: p.Name, Value: p.Value, File: p.File})
 	}
 	return out
 }
