@@ -1,0 +1,26 @@
+{
+  "name": "@lfm/fleet-pages",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@gyral/core": "0.3.10",
+    "@gyral/http": "0.3.10",
+    "@gyral/time": "0.3.10",
+    "@lfm/contracts": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@gyral/testing": "0.3.10",
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2",
+    "vite": "8.3.6",
+    "vitest": "4.1.12"
+  }
+}

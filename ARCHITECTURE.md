@@ -88,6 +88,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `pool/internal/redemption` | The reader's domain: the node's payments database, the migration guard and the polling | exists |
 | `contracts/` | Go module: the schemas, the Control API (OpenAPI), examples, and the generated Go types | exists |
 | `web/packages/contracts` | `@lfm/contracts`: the generated Zod schemas | exists |
+| `web/packages/fleet-pages` | `@lfm/fleet-pages`: the fleet's servers, deployments and usage pages, each a component on the Control API, shown by the fleet console and the pool's admin site | exists |
 | `web/apps/fleet-console` | The operator's fleet console | started: sign-in; servers, with their instances, holds, credentials and retirement; deployments, with their prices, containers and tests; usage, by server or deployment, by hour or day |
 | `web/apps/{marketing,member,admin}` | Open Pool's sites | planned |
 | `tools/archlint`, `tools/cmd/archlint` | The layers, logging and filesize analyzers | exists |
