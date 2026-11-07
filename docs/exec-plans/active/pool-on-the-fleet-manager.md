@@ -325,6 +325,15 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   closed week, pays them. The leaderboard names members by display name
   and payout address, as the fork's did, so the public site can add a
   member up across regions; banned members are left out.
+- **2026-11-07. The public site is prerendered files, with live parts**
+  (`lfm-xnk.13`). `@gyral/ssr` renders each page at build time; a host
+  serves the files, a 404 page and one policy, which allows the inline
+  stylesheet by hash. The live parts read `/config.json` and each region's
+  public API once scripts run, and say before then what they will show.
+  The fork's apps page is the deployments page; its GPU list and runner
+  counts become each deployment's GPUs and servers in rotation. Its install
+  command is not on the public site: the member site shows the real one
+  with each credential.
 
 ## Surprises
 
