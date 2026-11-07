@@ -13,6 +13,7 @@ import type { MemberCtx } from './ctx.ts';
 import { pages, titleOf, type Route } from './routes.ts';
 import { PoolSignIn, type SignInOut } from './sign-in.ts';
 import { MemberOverview } from './overview.ts';
+import { MemberApply } from './apply.ts';
 
 const Unauthorized = z.object({ _tag: z.literal('Unauthorized') });
 
@@ -141,9 +142,12 @@ function page(route: Route, ctx: MemberCtx, search: string, said: string): Templ
   switch (route?.name) {
     case 'overview':
       return html`<member-overview .ctx=${ctx} data-intent=${said}></member-overview>`;
+    case 'apply': {
+      const region = regionOf(ctx.regions, search)?.id;
+      // Each region the address names starts the form afresh.
+      return html`${each([region ?? ''], (k) => k, () => html`<member-apply .ctx=${ctx} .region=${region} data-intent=${said}></member-apply>`)}`;
+    }
     default:
-      void regionOf;
-      void each;
       return html`
         <h1>There is no page at this address</h1>
         <p><a href=${pages.href('overview', {})}>See your overview.</a></p>
@@ -152,4 +156,4 @@ function page(route: Route, ctx: MemberCtx, search: string, said: string): Templ
 }
 
 // The pages' modules register their elements when imported.
-void [MemberOverview];
+void [MemberOverview, MemberApply];
