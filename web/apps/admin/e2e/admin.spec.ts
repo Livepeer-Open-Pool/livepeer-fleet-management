@@ -171,3 +171,31 @@ test('leaves a member out of a payout, puts them back, and approves it', async (
   // EU West has no payout wallet, so the payment waits.
   await expect(alice()).toContainText('to pay');
 });
+
+test('finds the page of every link the pool mailed the operator', async ({ page }) => {
+  const links = (await mailbox()).flatMap((m) => {
+    const link = /Review it: (\S+)/.exec(m.text)?.[1];
+    return link === undefined ? [] : [{ link, mail: m }];
+  });
+  // Alice's and Dave's applications in both regions, Dave's two requests, and both regions' payouts.
+  expect(links.filter((l) => l.link.includes('/applications/'))).toHaveLength(4);
+  expect(links.filter((l) => l.link.includes('/server-requests/'))).toHaveLength(2);
+  expect(links.filter((l) => l.link.includes('/payouts/'))).toHaveLength(2);
+  await signInAsOperator(page);
+  for (const { link, mail } of links) {
+    const url = new URL(link);
+    expect(url.origin, link).toBe('http://127.0.0.1:18481');
+    const region = url.searchParams.get('region') === 'us-east' ? 'US East' : 'EU West';
+    await page.goto(url.pathname + url.search);
+    if (url.pathname.startsWith('/applications/')) {
+      const name = /application from (\S+) needs approval/.exec(mail.subject)?.[1] ?? '';
+      await expect(card(page, region, name), link).toBeVisible();
+    } else if (url.pathname.startsWith('/server-requests/')) {
+      const label = /^- ([^:]+):/m.exec(mail.text)?.[1] ?? '';
+      await expect(card(page, region, label), link).toBeVisible();
+    } else {
+      await expect(page.getByRole('heading', { level: 1 }), link).toHaveText(`The week of ${url.pathname.slice('/payouts/'.length)} in ${region}`);
+      await expect(page.getByRole('row', { name: /Alice/ }), link).toBeVisible();
+    }
+  }
+});
