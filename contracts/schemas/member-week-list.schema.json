@@ -1,0 +1,9 @@
+{
+  "title": "MemberWeekList",
+  "description": "A member's earnings, newest week first: each week their servers served something, or the pool owes or paid them.",
+  "type": "object",
+  "required": ["weeks"],
+  "properties": {
+    "weeks": { "type": "array", "items": { "$ref": "member-week.schema.json" } }
+  }
+}

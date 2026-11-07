@@ -1,0 +1,16 @@
+{
+  "title": "MemberWeek",
+  "description": "One week of a member's earnings: what their servers served, what the week's batch pays them once it closes, and where that payment stands.",
+  "type": "object",
+  "required": ["window_start", "closed_at", "usage_usd", "payment_wei", "line", "reason", "payment", "tx_hash"],
+  "properties": {
+    "window_start": { "type": "string", "format": "date-time", "description": "The Monday the week starts, 00:00 UTC." },
+    "closed_at": { "type": "string", "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$", "description": "When the week closed into its batch, UTC; empty while it is open." },
+    "usage_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$", "description": "What their servers served, at the operator's prices: so far, while the week is open." },
+    "payment_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)?$", "description": "What the week's batch pays them; empty while it is open." },
+    "line": { "type": "string", "enum": ["none", "included", "excluded"], "description": "Their line in the week's payout: none until the payout is made." },
+    "reason": { "type": "string", "pattern": "^[\\s\\S]{0,500}$", "description": "Why their line is excluded; empty otherwise." },
+    "payment": { "type": "string", "enum": ["none", "to_pay", "sending", "paid", "failed"], "description": "Where the payment stands once the payout is approved." },
+    "tx_hash": { "type": "string", "pattern": "^(0x[0-9a-f]{64})?$", "description": "The transaction that paid them, once paid." }
+  }
+}

@@ -381,6 +381,33 @@ export const MemberServerStateList = z.object({
 });
 export type MemberServerStateList = z.infer<typeof MemberServerStateList>;
 
+/** One week of a member's earnings: what their servers served, what the week's batch pays them once it closes, and where that payment stands. */
+export const MemberWeek = z.object({
+  /** The Monday the week starts, 00:00 UTC. */
+  window_start: z.iso.datetime({ offset: true }),
+  /** When the week closed into its batch, UTC; empty while it is open. */
+  closed_at: z.string().regex(new RegExp("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")),
+  /** What their servers served, at the operator's prices: so far, while the week is open. */
+  usage_usd: z.string().regex(new RegExp("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")),
+  /** What the week's batch pays them; empty while it is open. */
+  payment_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)?$")),
+  /** Their line in the week's payout: none until the payout is made. */
+  line: z.enum(["none", "included", "excluded"]),
+  /** Why their line is excluded; empty otherwise. */
+  reason: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
+  /** Where the payment stands once the payout is approved. */
+  payment: z.enum(["none", "to_pay", "sending", "paid", "failed"]),
+  /** The transaction that paid them, once paid. */
+  tx_hash: z.string().regex(new RegExp("^(0x[0-9a-f]{64})?$")),
+});
+export type MemberWeek = z.infer<typeof MemberWeek>;
+
+/** A member's earnings, newest week first: each week their servers served something, or the pool owes or paid them. */
+export const MemberWeekList = z.object({
+  weeks: z.array(MemberWeek),
+});
+export type MemberWeekList = z.infer<typeof MemberWeekList>;
+
 /** An application: the draft, and the applicant's signature over the message the pool gave for it. */
 export const NewApplication = z.object({
   /** The name the pool shows for them. */

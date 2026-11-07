@@ -1404,6 +1404,37 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/me/earnings:
+    get:
+      operationId: myEarnings
+      summary: A member reads their earnings, newest week first
+      description: >
+        Each week their servers served something, or the pool owes or paid
+        them: their usage, at the operator's prices, from the ledger; what
+        the week's batch pays them once it closes; their line in the week's
+        payout, and its payment, with the transaction once paid. A member
+        reads only their own.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: Their weeks.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-week-list.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here, or the member is banned.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:
