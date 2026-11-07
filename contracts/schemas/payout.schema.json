@@ -2,15 +2,17 @@
   "title": "Payout",
   "description": "What a closed week's batch pays members, and the operator's approval of it. Lines change only before approval; approval fixes them.",
   "type": "object",
-  "required": ["window_start", "status", "payable_wei", "paying_wei", "created_at", "approved_at", "approved_by", "lines"],
+  "required": ["window_start", "status", "payable_wei", "paying_wei", "created_at", "approved_at", "approved_by", "paid_at", "problem", "lines"],
   "properties": {
     "window_start": { "type": "string", "format": "date-time", "description": "The Monday the week starts, 00:00 UTC." },
-    "status": { "type": "string", "enum": ["waiting", "approved", "empty"], "description": "Waiting for the operator's approval, approved, or empty: the week paid no member." },
+    "status": { "type": "string", "enum": ["waiting", "approved", "paid", "empty"], "description": "Waiting for the operator's approval; approved, its included lines being paid; paid, every included line; or empty: the week paid no member." },
     "payable_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "What the batch pays every owner, the operator's own line included." },
     "paying_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "What the included lines add up to." },
     "created_at": { "type": "string", "format": "date-time" },
     "approved_at": { "type": "string", "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$", "description": "When it was approved, UTC; empty until then." },
     "approved_by": { "type": "string", "pattern": "^[\\s\\S]{0,254}$", "description": "Who approved it: the operator, api token, or pool when batches need no approval; empty until then." },
+    "paid_at": { "type": "string", "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$", "description": "When its last included line was paid, UTC; empty until then." },
+    "problem": { "type": "string", "pattern": "^[\\s\\S]{0,500}$", "description": "What holds its payments up, such as a payout wallet that cannot cover them; empty otherwise." },
     "lines": { "type": "array", "items": { "$ref": "payout-line.schema.json" }, "description": "One per owner the batch pays, by owner." }
   }
 }

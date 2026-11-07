@@ -1335,6 +1335,75 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/payouts/{monday}/retry:
+    parameters:
+      - name: monday
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    post:
+      operationId: retryPayout
+      summary: The operator puts a payout's failed payments back in line
+      description: >
+        Only a payment that can never be paid by what was signed for it
+        fails: its transaction was mined and reverted, or the transfer was
+        refused before anything was signed. So trying again cannot pay
+        twice. A payment waiting for its transaction's receipt is never
+        failed, however long the chain's index lags.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The payout, its failed payments to be paid again.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/payout.schema.json"
+        "400":
+          description: The Monday is not a date.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No payout starts this Monday.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The payout has no failed payment.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/payout-wallet:
+    get:
+      operationId: payoutWallet
+      summary: The operator reads the payout wallet
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The wallet, its balance and what approved payouts owe.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/payout-wallet.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:

@@ -1,0 +1,14 @@
+{
+  "title": "PayoutWallet",
+  "description": "The region's payout wallet, which sends approved payouts: where it pays from, on which chain, what it holds and what it owes.",
+  "type": "object",
+  "required": ["configured", "address", "chain_id", "balance_wei", "owed_wei", "problem"],
+  "properties": {
+    "configured": { "type": "boolean", "description": "Whether the pool has a payout wallet; without one, payouts are approved and not sent." },
+    "address": { "type": "string", "pattern": "^(0x[0-9a-fA-F]{40})?$", "description": "Where it pays from; empty without a wallet." },
+    "chain_id": { "type": "integer", "minimum": 0, "description": "The chain it pays on; 0 without a wallet." },
+    "balance_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)?$", "description": "What it holds; empty when the chain did not answer." },
+    "owed_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$", "description": "What approved payouts still have to pay, gas not counted." },
+    "problem": { "type": "string", "pattern": "^[\\s\\S]{0,500}$", "description": "Why the balance is unknown, or why sending stopped; empty otherwise." }
+  }
+}

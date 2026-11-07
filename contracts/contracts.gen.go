@@ -1662,9 +1662,21 @@ type PayoutLine struct {
 	// Whether the operator chose the state; approval then keeps it, where it
 	// would otherwise exclude a member banned by then.
 	SetByOperator bool `json:"set_by_operator"`
+
+	// None until an included line is approved; then to be paid, sending (a
+	// transaction is stored and may be on chain), paid, or failed (never paid,
+	// and safe to try again).
+	Payment string `json:"payment"`
+
+	// The transaction that paid it, once paid; else the latest one sent for it,
+	// while sending.
+	TxHash string `json:"tx_hash"`
+
+	// Why the payment failed, or what it waits for; empty otherwise.
+	Problem string `json:"problem"`
 }
 
-var payoutLineKeys = []string{"owner_id", "member_id", "display_name", "address", "amount_wei", "state", "reason", "set_by_operator"}
+var payoutLineKeys = []string{"owner_id", "member_id", "display_name", "address", "amount_wei", "state", "reason", "set_by_operator", "payment", "tx_hash", "problem"}
 
 var payoutLineOwnerIDPattern = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
 
@@ -1677,6 +1689,10 @@ var payoutLineAddressPattern = regexp.MustCompile("^(0x[0-9a-fA-F]{40})?$")
 var payoutLineAmountWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
 
 var payoutLineReasonPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
+
+var payoutLineTxHashPattern = regexp.MustCompile("^(0x[0-9a-f]{64})?$")
+
+var payoutLineProblemPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
 
 // UnmarshalJSON decodes a PayoutLine strictly: every field must be present and valid.
 func (v *PayoutLine) UnmarshalJSON(data []byte) error {
@@ -1700,6 +1716,9 @@ func (v *PayoutLine) Validate() error {
 		checkPattern("PayoutLine.amount_wei", v.AmountWei, payoutLineAmountWeiPattern),
 		checkEnum("PayoutLine.state", v.State, "included", "excluded"),
 		checkPattern("PayoutLine.reason", v.Reason, payoutLineReasonPattern),
+		checkEnum("PayoutLine.payment", v.Payment, "none", "to_pay", "sending", "paid", "failed"),
+		checkPattern("PayoutLine.tx_hash", v.TxHash, payoutLineTxHashPattern),
+		checkPattern("PayoutLine.problem", v.Problem, payoutLineProblemPattern),
 	)
 }
 
@@ -1709,8 +1728,8 @@ type Payout struct {
 	// The Monday the week starts, 00:00 UTC.
 	WindowStart string `json:"window_start"`
 
-	// Waiting for the operator's approval, approved, or empty: the week paid no
-	// member.
+	// Waiting for the operator's approval; approved, its included lines being
+	// paid; paid, every included line; or empty: the week paid no member.
 	Status string `json:"status"`
 
 	// What the batch pays every owner, the operator's own line included.
@@ -1728,11 +1747,18 @@ type Payout struct {
 	// approval; empty until then.
 	ApprovedBy string `json:"approved_by"`
 
+	// When its last included line was paid, UTC; empty until then.
+	PaidAt string `json:"paid_at"`
+
+	// What holds its payments up, such as a payout wallet that cannot cover
+	// them; empty otherwise.
+	Problem string `json:"problem"`
+
 	// One per owner the batch pays, by owner.
 	Lines []PayoutLine `json:"lines"`
 }
 
-var payoutKeys = []string{"window_start", "status", "payable_wei", "paying_wei", "created_at", "approved_at", "approved_by", "lines"}
+var payoutKeys = []string{"window_start", "status", "payable_wei", "paying_wei", "created_at", "approved_at", "approved_by", "paid_at", "problem", "lines"}
 
 var payoutPayableWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
 
@@ -1741,6 +1767,10 @@ var payoutPayingWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
 var payoutApprovedAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
 
 var payoutApprovedByPattern = regexp.MustCompile("^[\\s\\S]{0,254}$")
+
+var payoutPaidAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
+
+var payoutProblemPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
 
 // UnmarshalJSON decodes a Payout strictly: every field must be present and valid.
 func (v *Payout) UnmarshalJSON(data []byte) error {
@@ -1758,12 +1788,14 @@ func (v *Payout) UnmarshalJSON(data []byte) error {
 func (v *Payout) Validate() error {
 	return firstError(
 		checkDateTime("Payout.window_start", v.WindowStart),
-		checkEnum("Payout.status", v.Status, "waiting", "approved", "empty"),
+		checkEnum("Payout.status", v.Status, "waiting", "approved", "paid", "empty"),
 		checkPattern("Payout.payable_wei", v.PayableWei, payoutPayableWeiPattern),
 		checkPattern("Payout.paying_wei", v.PayingWei, payoutPayingWeiPattern),
 		checkDateTime("Payout.created_at", v.CreatedAt),
 		checkPattern("Payout.approved_at", v.ApprovedAt, payoutApprovedAtPattern),
 		checkPattern("Payout.approved_by", v.ApprovedBy, payoutApprovedByPattern),
+		checkPattern("Payout.paid_at", v.PaidAt, payoutPaidAtPattern),
+		checkPattern("Payout.problem", v.Problem, payoutProblemPattern),
 		checkList("Payout.lines", v.Lines),
 	)
 }
@@ -1791,6 +1823,62 @@ func (v *PayoutList) UnmarshalJSON(data []byte) error {
 func (v *PayoutList) Validate() error {
 	return firstError(
 		checkList("PayoutList.payouts", v.Payouts),
+	)
+}
+
+// PayoutWallet is the region's payout wallet, which sends approved payouts:
+// where it pays from, on which chain, what it holds and what it owes.
+type PayoutWallet struct {
+	// Whether the pool has a payout wallet; without one, payouts are approved
+	// and not sent.
+	Configured bool `json:"configured"`
+
+	// Where it pays from; empty without a wallet.
+	Address string `json:"address"`
+
+	// The chain it pays on; 0 without a wallet.
+	ChainID int64 `json:"chain_id"`
+
+	// What it holds; empty when the chain did not answer.
+	BalanceWei string `json:"balance_wei"`
+
+	// What approved payouts still have to pay, gas not counted.
+	OwedWei string `json:"owed_wei"`
+
+	// Why the balance is unknown, or why sending stopped; empty otherwise.
+	Problem string `json:"problem"`
+}
+
+var payoutWalletKeys = []string{"configured", "address", "chain_id", "balance_wei", "owed_wei", "problem"}
+
+var payoutWalletAddressPattern = regexp.MustCompile("^(0x[0-9a-fA-F]{40})?$")
+
+var payoutWalletBalanceWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)?$")
+
+var payoutWalletOwedWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var payoutWalletProblemPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
+
+// UnmarshalJSON decodes a PayoutWallet strictly: every field must be present and valid.
+func (v *PayoutWallet) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "PayoutWallet", payoutWalletKeys); err != nil {
+		return err
+	}
+	type plain PayoutWallet
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *PayoutWallet) Validate() error {
+	return firstError(
+		checkPattern("PayoutWallet.address", v.Address, payoutWalletAddressPattern),
+		checkMin("PayoutWallet.chain_id", v.ChainID, 0),
+		checkPattern("PayoutWallet.balance_wei", v.BalanceWei, payoutWalletBalanceWeiPattern),
+		checkPattern("PayoutWallet.owed_wei", v.OwedWei, payoutWalletOwedWeiPattern),
+		checkPattern("PayoutWallet.problem", v.Problem, payoutWalletProblemPattern),
 	)
 }
 

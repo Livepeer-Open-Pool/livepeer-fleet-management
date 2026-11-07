@@ -453,6 +453,12 @@ export const PayoutLine = z.object({
   reason: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
   /** Whether the operator chose the state; approval then keeps it, where it would otherwise exclude a member banned by then. */
   set_by_operator: z.boolean(),
+  /** None until an included line is approved; then to be paid, sending (a transaction is stored and may be on chain), paid, or failed (never paid, and safe to try again). */
+  payment: z.enum(["none", "to_pay", "sending", "paid", "failed"]),
+  /** The transaction that paid it, once paid; else the latest one sent for it, while sending. */
+  tx_hash: z.string().regex(new RegExp("^(0x[0-9a-f]{64})?$")),
+  /** Why the payment failed, or what it waits for; empty otherwise. */
+  problem: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
 });
 export type PayoutLine = z.infer<typeof PayoutLine>;
 
@@ -460,8 +466,8 @@ export type PayoutLine = z.infer<typeof PayoutLine>;
 export const Payout = z.object({
   /** The Monday the week starts, 00:00 UTC. */
   window_start: z.iso.datetime({ offset: true }),
-  /** Waiting for the operator's approval, approved, or empty: the week paid no member. */
-  status: z.enum(["waiting", "approved", "empty"]),
+  /** Waiting for the operator's approval; approved, its included lines being paid; paid, every included line; or empty: the week paid no member. */
+  status: z.enum(["waiting", "approved", "paid", "empty"]),
   /** What the batch pays every owner, the operator's own line included. */
   payable_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)$")),
   /** What the included lines add up to. */
@@ -471,6 +477,10 @@ export const Payout = z.object({
   approved_at: z.string().regex(new RegExp("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")),
   /** Who approved it: the operator, api token, or pool when batches need no approval; empty until then. */
   approved_by: z.string().regex(new RegExp("^[\\s\\S]{0,254}$")),
+  /** When its last included line was paid, UTC; empty until then. */
+  paid_at: z.string().regex(new RegExp("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")),
+  /** What holds its payments up, such as a payout wallet that cannot cover them; empty otherwise. */
+  problem: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
   /** One per owner the batch pays, by owner. */
   lines: z.array(PayoutLine),
 });
@@ -481,6 +491,23 @@ export const PayoutList = z.object({
   payouts: z.array(Payout),
 });
 export type PayoutList = z.infer<typeof PayoutList>;
+
+/** The region's payout wallet, which sends approved payouts: where it pays from, on which chain, what it holds and what it owes. */
+export const PayoutWallet = z.object({
+  /** Whether the pool has a payout wallet; without one, payouts are approved and not sent. */
+  configured: z.boolean(),
+  /** Where it pays from; empty without a wallet. */
+  address: z.string().regex(new RegExp("^(0x[0-9a-fA-F]{40})?$")),
+  /** The chain it pays on; 0 without a wallet. */
+  chain_id: z.int().min(0),
+  /** What it holds; empty when the chain did not answer. */
+  balance_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)?$")),
+  /** What approved payouts still have to pay, gas not counted. */
+  owed_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)$")),
+  /** Why the balance is unknown, or why sending stopped; empty otherwise. */
+  problem: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
+});
+export type PayoutWallet = z.infer<typeof PayoutWallet>;
 
 /** A winning ticket the node redeemed, read from its payments database by the redemption reader. Its face value adds to the pot of the payout window it settled in. */
 export const Redemption = z.object({
