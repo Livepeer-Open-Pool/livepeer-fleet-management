@@ -12,13 +12,14 @@ import { call, type Session } from './api.ts';
 import { FleetDeployments } from './deployments.ts';
 import type { PageOut } from './page.ts';
 import { FleetServers } from './servers.ts';
+import { FleetUsage } from './usage.ts';
 
 /** The console's pages, each at its own address. */
-export const pages = routes({ servers: '/', deployments: '/deployments' });
+export const pages = routes({ servers: '/', deployments: '/deployments', usage: '/usage' });
 
 type Route = RouteMatch<typeof pages.table> | undefined;
 
-const titles: Record<NonNullable<Route>['name'], string> = { servers: 'Servers', deployments: 'Deployments' };
+const titles: Record<NonNullable<Route>['name'], string> = { servers: 'Servers', deployments: 'Deployments', usage: 'Usage' };
 
 const titleOf = (route: Route): string => (route === undefined ? 'No such page' : titles[route.name]);
 
@@ -92,6 +93,7 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
     SignOut: true,
     ServersSaid: child(FleetServers, (out) => ({ _tag: 'PageSaid', out })),
     DeploymentsSaid: child(FleetDeployments, (out) => ({ _tag: 'PageSaid', out })),
+    UsageSaid: child(FleetUsage, (out) => ({ _tag: 'PageSaid', out })),
   },
   update: {
     ConfigLoaded: (s, m) => withToken({ ...s, api: m.api, configError: undefined }, s.token),
@@ -140,7 +142,7 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
       <h1>Fleet console</h1>
       ${s.session === undefined ? nothing : html`${nav(s.route)}<button type="button" data-intent=${i.SignOut}>Sign out</button>`}
     </header>
-    <main>${s.session === undefined ? signedOut(s, i.SignIn, i.TokenEdited) : page(s.route, s.session, i.ServersSaid, i.DeploymentsSaid)}</main>
+    <main>${s.session === undefined ? signedOut(s, i.SignIn, i.TokenEdited) : page(s.route, s.session, i)}</main>
   `,
 });
 
@@ -148,16 +150,25 @@ function nav(route: Route): TemplateResult {
   const link = (name: NonNullable<Route>['name']) => html`
     <a href=${pages.href(name, {})} aria-current=${route?.name === name ? 'page' : nothing}>${titles[name]}</a>
   `;
-  return html`<nav aria-label="Pages">${link('servers')}${link('deployments')}</nav>`;
+  return html`<nav aria-label="Pages">${link('servers')}${link('deployments')}${link('usage')}</nav>`;
+}
+
+/** What each page says to the shell, by the intent that hears it. */
+interface Said {
+  readonly ServersSaid: string;
+  readonly DeploymentsSaid: string;
+  readonly UsageSaid: string;
 }
 
 /** The page the address names, acting in the session. */
-function page(route: Route, session: Session, serversSaid: string, deploymentsSaid: string): TemplateResult {
+function page(route: Route, session: Session, i: Said): TemplateResult {
   switch (route?.name) {
     case 'servers':
-      return html`<fleet-servers .session=${session} data-intent=${serversSaid}></fleet-servers>`;
+      return html`<fleet-servers .session=${session} data-intent=${i.ServersSaid}></fleet-servers>`;
     case 'deployments':
-      return html`<fleet-deployments .session=${session} data-intent=${deploymentsSaid}></fleet-deployments>`;
+      return html`<fleet-deployments .session=${session} data-intent=${i.DeploymentsSaid}></fleet-deployments>`;
+    case 'usage':
+      return html`<fleet-usage .session=${session} data-intent=${i.UsageSaid}></fleet-usage>`;
     case undefined:
       return html`<p>The console has no page at this address. <a href=${pages.href('servers', {})}>See the servers.</a></p>`;
   }

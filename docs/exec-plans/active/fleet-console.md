@@ -100,6 +100,13 @@ journey's order; the CLI wraps the same calls.
   document `fleet deployment test put` takes, starting from an example when
   there is none. Its lists of checks would need a form each; a test is written
   once per deployment, by someone reading the contract.
+- **2026-11-07. The usage page asks in whole UTC days** (`lfm-qrh.6`), first
+  to last, as the summaries count: by deployment, by day, over the last seven
+  days until the operator chooses otherwise. Today comes from the clock, read
+  once by a subscription, so the page's reducers stay pure. Totals over the
+  range are summed in the browser, exactly, in integers of 10⁻¹⁸ dollars, from
+  the rows fleet control sent. The rows download as a CSV file from a `data:`
+  link, so the export needs neither a driver nor a request of its own.
 
 ## Surprises
 

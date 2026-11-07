@@ -84,6 +84,9 @@
     gap: var(--space);
     margin-inline-end: auto;
   }
+  fleet-console a {
+    color: var(--accent);
+  }
   fleet-console nav a {
     padding-block: 0.25rem;
     border-block-end: 2px solid transparent;
@@ -203,11 +206,20 @@
     display: grid;
     gap: 0.25rem;
   }
-  fleet-console small {
-    color: var(--muted);
-  }
   fleet-console .notice {
     color: var(--good);
+  }
+  fleet-console .number {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  fleet-console caption {
+    padding-block: 0.5rem;
+    font-weight: 600;
+    text-align: start;
+  }
+  fleet-console :is(.hint, small) {
+    color: var(--muted);
   }
   fleet-console .price {
     font-variant-numeric: tabular-nums;
