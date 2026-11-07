@@ -39,12 +39,14 @@ revoking a credential disconnects the server at once.
 | --- | --- | --- |
 | Fleet control: deployments, servers and credentials through the Control API | `lfm-6sx.1` | — |
 | Relays take their config from fleet control | `lfm-6sx.2` | `lfm-6sx.1` |
-| Signed desired state: servers run what fleet control assigns them | `lfm-6sx.3` | `lfm-6sx.2` |
+| A server's Compose file, generated, checked and signed | `lfm-6sx.3` | `lfm-6sx.2` |
+| Fleet control signs each server's desired state; relays hand it to the agent | `lfm-6sx.10` | `lfm-6sx.3` |
+| The agent runs what fleet control assigns it | `lfm-6sx.11` | `lfm-6sx.10` |
 | A deployment's test, ported from the fork | `lfm-6sx.4` | `lfm-6sx.2` |
 | Rotation per instance: the fork's rules, holds and test results | `lfm-6sx.7` | `lfm-6sx.4` |
 | Relays test the instances connected to them | `lfm-6sx.9` | `lfm-6sx.7` |
 | Tests that upload files | `lfm-6sx.8` | `lfm-6sx.4` |
-| Rollouts: a new version reaches servers a few at a time | `lfm-6sx.5` | `lfm-6sx.3` |
+| Rollouts: a new version reaches servers a few at a time | `lfm-6sx.5` | `lfm-6sx.11` |
 | Retire a server gracefully | `lfm-6sx.6` | `lfm-6sx.9` |
 
 ## Decision log
@@ -137,3 +139,10 @@ Written when `lfm-6sx` closes.
   session on it; a server no relay has reported for 20 seconds since then is
   connected to none and is removed too. Removal revokes its credential, so
   the relay closes its tunnel at once.
+- **2026-11-06. A server's Compose file holds only its apps** (`lfm-6sx.3`).
+  The fork ran a tunnel container beside each app; here the agent holds the
+  server's one tunnel, so each app runs alone on a network of its own, and
+  labels name its deployment and port, inside the signature, for the agent
+  to route by. The signature covers `lfm-desired-state-v1`, the server id,
+  the issue time and the file. Keeping the signing key is fleet control's
+  (`lfm-6sx.10`), so the shared package does no I/O.
