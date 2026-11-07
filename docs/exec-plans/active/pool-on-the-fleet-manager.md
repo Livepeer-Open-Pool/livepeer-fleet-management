@@ -188,6 +188,27 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
 - **2026-11-07. The CLI's commands for terms and applications are a bead
   of their own** (`lfm-xnk.14`), so `lfm-xnk.3` stays the API. Until then
   the operator decides applications with `curl` and the API token.
+- **2026-11-07. A member's servers are read from fleet control when asked
+  for, not copied** (`lfm-xnk.4`). The pool keeps what the member declared,
+  the deployments assigned and the registration. Their tunnel, sessions,
+  rotation and test results come from the Control API on each request, so
+  they are never stale, and the page fails (503) when fleet control does
+  not answer. A server the operator removes in fleet control shows no
+  instances, and stays registered in the pool (`lfm-lc8`).
+- **2026-11-07. A credential is fleet control's, passed through once**
+  (`lfm-xnk.4`). Taking one has fleet control issue a new credential,
+  which replaces the one relays hold and so disconnects a server connected
+  with the old. The pool keeps and logs nothing of it. The command that
+  starts the fleet agent with it is not designed yet, for operators or
+  members (`lfm-03u`).
+- **2026-11-07. Asking for another server works as applying does, without
+  a signature** (`lfm-xnk.4`). The member accepted the terms when they
+  applied. The operator is mailed a link to
+  `/server-requests/<id>?region=<region>`, the database holds one waiting
+  request per label, and a member has at most 20 waiting. Approval checks
+  the deployments with fleet control and registers the server as the
+  member's next, as an application's servers are. A wallet that is not a
+  member gets 403 on every member endpoint.
 
 ## Surprises
 

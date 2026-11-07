@@ -112,16 +112,50 @@ func (f Fleet) AddServer(ctx context.Context, id, owner string, deployments []st
 
 // ServerOwner answers who owns the server with this id.
 func (f Fleet) ServerOwner(ctx context.Context, id string) (string, error) {
-	status, data, err := f.do(ctx, http.MethodGet, "/v1/servers/"+url.PathEscape(id), nil)
+	s, err := f.Server(ctx, id)
+	return s.OwnerID, err
+}
+
+// serverCall sends a request about the server with this id and decodes
+// fleet control's 200 answer into out: a types.NotFound when it has no such
+// server.
+func (f Fleet) serverCall(ctx context.Context, method, id, path, what string, out any) error {
+	status, data, err := f.do(ctx, method, "/v1/servers/"+url.PathEscape(id)+path, nil)
 	if err != nil {
-		return "", err
+		return err
 	}
-	if status != http.StatusOK {
-		return "", unexpected("server "+id, status, data)
+	switch status {
+	case http.StatusOK:
+	case http.StatusNotFound:
+		return types.NotFound{Reason: fmt.Sprintf("fleet control has no server %s", id)}
+	default:
+		return unexpected(what+" of server "+id, status, data)
 	}
+	if err := json.Unmarshal(data, out); err != nil {
+		return fmt.Errorf("fleet control, %s of server %s: %w", what, id, err)
+	}
+	return nil
+}
+
+// Server answers the server with this id as fleet control sees it now.
+func (f Fleet) Server(ctx context.Context, id string) (contracts.Server, error) {
 	var s contracts.Server
-	if err := json.Unmarshal(data, &s); err != nil {
-		return "", fmt.Errorf("fleet control, server %s: %w", id, err)
-	}
-	return s.OwnerID, nil
+	err := f.serverCall(ctx, http.MethodGet, id, "", "the state", &s)
+	return s, err
+}
+
+// TestResults answers the server's latest test results, newest first.
+func (f Fleet) TestResults(ctx context.Context, id string) (contracts.TestResultList, error) {
+	var list contracts.TestResultList
+	err := f.serverCall(ctx, http.MethodGet, id, "/test-results", "the test results", &list)
+	return list, err
+}
+
+// ReplaceCredential has fleet control issue the server a new credential and
+// answers it; the old one stops working, and a server connected with it is
+// disconnected.
+func (f Fleet) ReplaceCredential(ctx context.Context, id string) (string, error) {
+	var c contracts.ServerCredential
+	err := f.serverCall(ctx, http.MethodPost, id, "/credential", "a new credential", &c)
+	return c.Credential, err
 }

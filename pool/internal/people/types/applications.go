@@ -58,35 +58,46 @@ func CheckDraft(d Draft) (Draft, error) {
 	servers := make([]ServerSpec, len(d.Servers))
 	labels := map[string]bool{}
 	for i, s := range d.Servers {
-		if s.Label, ok = name(s.Label); !ok {
-			return d, Refusal{fmt.Sprintf("a server's label is 1 to %d characters on one line", MaxName)}
+		s, err := CheckServer(s)
+		if err != nil {
+			return d, err
 		}
 		if labels[s.Label] {
 			return d, Refusal{fmt.Sprintf("two servers are both labelled %q", s.Label)}
 		}
 		labels[s.Label] = true
-		if len(s.GPUs) == 0 || len(s.GPUs) > MaxModels {
-			return d, Refusal{fmt.Sprintf("server %q lists 1 to %d GPU models", s.Label, MaxModels)}
-		}
-		gpus := make([]GPU, len(s.GPUs))
-		models := map[string]bool{}
-		for j, g := range s.GPUs {
-			if g.Model, ok = name(g.Model); !ok {
-				return d, Refusal{fmt.Sprintf("server %q: a GPU model is 1 to %d characters on one line", s.Label, MaxName)}
-			}
-			if models[g.Model] {
-				return d, Refusal{fmt.Sprintf("server %q lists %s twice; give its count once", s.Label, g.Model)}
-			}
-			models[g.Model] = true
-			if g.Count < 1 || g.Count > MaxGPUs {
-				return d, Refusal{fmt.Sprintf("server %q: a server has 1 to %d of a GPU model", s.Label, MaxGPUs)}
-			}
-			gpus[j] = g
-		}
-		servers[i] = ServerSpec{Label: s.Label, GPUs: gpus}
+		servers[i] = s
 	}
 	d.Servers = servers
 	return d, nil
+}
+
+// CheckServer tidies a declared server's names and says, as a Refusal, why
+// the pool cannot take it.
+func CheckServer(s ServerSpec) (ServerSpec, error) {
+	var ok bool
+	if s.Label, ok = name(s.Label); !ok {
+		return s, Refusal{fmt.Sprintf("a server's label is 1 to %d characters on one line", MaxName)}
+	}
+	if len(s.GPUs) == 0 || len(s.GPUs) > MaxModels {
+		return s, Refusal{fmt.Sprintf("server %q lists 1 to %d GPU models", s.Label, MaxModels)}
+	}
+	gpus := make([]GPU, len(s.GPUs))
+	models := map[string]bool{}
+	for j, g := range s.GPUs {
+		if g.Model, ok = name(g.Model); !ok {
+			return s, Refusal{fmt.Sprintf("server %q: a GPU model is 1 to %d characters on one line", s.Label, MaxName)}
+		}
+		if models[g.Model] {
+			return s, Refusal{fmt.Sprintf("server %q lists %s twice; give its count once", s.Label, g.Model)}
+		}
+		models[g.Model] = true
+		if g.Count < 1 || g.Count > MaxGPUs {
+			return s, Refusal{fmt.Sprintf("server %q: a server has 1 to %d of a GPU model", s.Label, MaxGPUs)}
+		}
+		gpus[j] = g
+	}
+	return ServerSpec{Label: s.Label, GPUs: gpus}, nil
 }
 
 // ApplicationMessage is the text an applicant signs to apply in region with
@@ -210,3 +221,25 @@ func (u Unavailable) Error() string { return u.Reason }
 // ErrServerExists is fleet control answering that it has a server with the
 // id given already.
 var ErrServerExists = errors.New("fleet control has a server with this id already")
+
+// Declined is a member's request for a server the operator turned down.
+const Declined = "declined"
+
+// ServerRequest is a member asking to add a server, and the operator's
+// decision on it.
+type ServerRequest struct {
+	ID        string
+	MemberID  string
+	Server    ServerSpec
+	Status    string // Pending, Approved or Declined
+	Reason    string // why it was declined
+	ServerID  string // the server's id in fleet control, once approved
+	CreatedAt time.Time
+	DecidedAt time.Time // zero while pending
+}
+
+// Forbidden is a request from someone the pool does not let make it, such
+// as a wallet that is not a member asking for a member's page.
+type Forbidden struct{ Reason string }
+
+func (f Forbidden) Error() string { return f.Reason }

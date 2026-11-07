@@ -1,0 +1,16 @@
+{
+  "title": "ServerRequest",
+  "description": "A member asks to add a server; the operator approves it, assigning its deployments, or declines it, saying why.",
+  "type": "object",
+  "required": ["id", "member_id", "server", "status", "reason", "server_id", "created_at", "decided_at"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "member_id": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "server": { "$ref": "declared-server.schema.json" },
+    "status": { "type": "string", "enum": ["pending", "approved", "declined"], "description": "Waiting for the operator, or decided." },
+    "reason": { "type": "string", "pattern": "^[\\s\\S]{0,500}$", "description": "Why the operator declined it, for the member to read; empty otherwise." },
+    "server_id": { "type": "string", "pattern": "^([a-z0-9][a-z0-9_-]{0,62})?$", "description": "The server's id in fleet control once approved; empty otherwise." },
+    "created_at": { "type": "string", "format": "date-time" },
+    "decided_at": { "type": "string", "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$", "description": "When the operator decided, UTC; empty while it is pending." }
+  }
+}

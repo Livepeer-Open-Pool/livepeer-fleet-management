@@ -1,0 +1,172 @@
+package service
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
+)
+
+// Members serves members their servers, issues credentials for them through
+// fleet control, and takes their requests for more servers, which the
+// operator decides.
+type Members struct {
+	Store         *store.Store
+	Mail          mail.Mailer
+	Fleet         Fleet
+	Region        string
+	RegionName    string
+	AdminSite     string
+	OperatorEmail string
+	Now           func() time.Time
+	NewID         func() string
+	Log           *slog.Logger
+}
+
+// Member answers the member who signs in with address, or a
+// types.Forbidden when the wallet is not one.
+func (m *Members) Member(ctx context.Context, address string) (types.Member, error) {
+	member, ok, err := m.Store.MemberByAddress(ctx, address)
+	if err == nil && !ok {
+		err = types.Forbidden{Reason: "this wallet is not a member here"}
+	}
+	return member, err
+}
+
+// Own answers the member's server with this id, or a types.NotFound when
+// it is not theirs.
+func (m *Members) Own(ctx context.Context, address, id string) (types.MemberServer, error) {
+	member, err := m.Member(ctx, address)
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	for _, s := range member.Servers {
+		if s.ID == id {
+			return s, nil
+		}
+	}
+	return types.MemberServer{}, types.NotFound{Reason: fmt.Sprintf("you have no server %s", id)}
+}
+
+// IssueCredential has fleet control issue the member's server a new
+// credential, and answers it to be shown once; the pool keeps nothing. The
+// server's previous credential stops working.
+func (m *Members) IssueCredential(ctx context.Context, address, id string) (string, error) {
+	s, err := m.Own(ctx, address, id)
+	if err != nil {
+		return "", err
+	}
+	if s.Registration != types.Registered {
+		return "", types.Conflict{Reason: fmt.Sprintf("fleet control does not have server %s yet, so it has no credential to give", id)}
+	}
+	credential, err := m.Fleet.ReplaceCredential(ctx, id)
+	if err != nil {
+		m.Log.Warn("fleet control did not issue a credential", "event", "credential_not_issued", "server", id, "error", err.Error())
+		return "", types.Unavailable{Reason: "fleet control did not answer, so no credential was issued; try again"}
+	}
+	m.Log.Info("credential issued", "event", "credential_issued", "server", id, "member", s.MemberID)
+	return credential, nil
+}
+
+// RequestServer records the member's request to add a server, and mails the
+// operator. The server reaches fleet control only once the operator
+// approves it.
+func (m *Members) RequestServer(ctx context.Context, address string, spec types.ServerSpec) (types.ServerRequest, error) {
+	member, err := m.Member(ctx, address)
+	if err != nil {
+		return types.ServerRequest{}, err
+	}
+	if spec, err = types.CheckServer(spec); err != nil {
+		return types.ServerRequest{}, err
+	}
+	for _, s := range member.Servers {
+		if s.Label == spec.Label {
+			return types.ServerRequest{}, types.Conflict{Reason: fmt.Sprintf("you have a server labelled %q already", spec.Label)}
+		}
+	}
+	waiting, err := m.Store.ServerRequests(ctx, types.Pending, member.ID)
+	if err != nil {
+		return types.ServerRequest{}, err
+	}
+	if len(waiting) >= types.MaxServers {
+		return types.ServerRequest{}, types.Conflict{Reason: fmt.Sprintf("you have %d requests waiting already; wait for the operator to decide them", len(waiting))}
+	}
+	r := types.ServerRequest{ID: m.NewID(), MemberID: member.ID, Server: spec, Status: types.Pending, CreatedAt: m.Now().UTC()}
+	if err := m.Store.AddServerRequest(ctx, r); err != nil {
+		return types.ServerRequest{}, err
+	}
+	m.Log.Info("server requested", "event", "server_requested", "request", r.ID, "member", member.ID)
+	subject := fmt.Sprintf("Open Pool %s: %s asks to add a server", m.RegionName, member.DisplayName)
+	text := fmt.Sprintf("%s (%s) asks to add a server to Open Pool in %s:\n- %s\n\nReview it: %s/server-requests/%s?region=%s\n",
+		member.DisplayName, member.Address, m.RegionName, describe(spec), strings.TrimRight(m.AdminSite, "/"), r.ID, m.Region)
+	tellOperator(ctx, m.Mail, m.OperatorEmail, subject, text, m.Log, "request", r.ID)
+	return m.Store.ServerRequest(ctx, r.ID)
+}
+
+// MyRequests answers the member's requests for servers, newest first.
+func (m *Members) MyRequests(ctx context.Context, address string) ([]types.ServerRequest, error) {
+	member, err := m.Member(ctx, address)
+	if err != nil {
+		return nil, err
+	}
+	return m.Store.ServerRequests(ctx, "", member.ID)
+}
+
+// Requests answers members' requests for servers, newest first, of status,
+// or of every status when it is empty.
+func (m *Members) Requests(ctx context.Context, status string) ([]types.ServerRequest, error) {
+	switch status {
+	case "", types.Pending, types.Approved, types.Declined:
+		return m.Store.ServerRequests(ctx, status, "")
+	}
+	return nil, types.Refusal{Reason: fmt.Sprintf("a request for a server is %s, %s or %s, not %s", types.Pending, types.Approved,
+		types.Declined, status)}
+}
+
+// ApproveRequest adds the server a pending request asks for to the member's
+// servers, with deployments assigned, and registers it with fleet control
+// as an application's servers are. The deployments are checked with fleet
+// control first, so a refused approval changes nothing.
+func (m *Members) ApproveRequest(ctx context.Context, id string, deployments []string) (types.MemberServer, error) {
+	r, err := m.Store.ServerRequest(ctx, id)
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	if r.Status != types.Pending {
+		return types.MemberServer{}, types.Conflict{Reason: fmt.Sprintf("request %s was %s already", id, r.Status)}
+	}
+	known, err := knownDeployments(ctx, m.Fleet, m.Log)
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	if err := checkAssigned(known, r.Server.Label, deployments); err != nil {
+		return types.MemberServer{}, err
+	}
+	s, err := m.Store.ApproveServerRequest(ctx, id, append([]string{}, deployments...), m.Now())
+	if err != nil {
+		return types.MemberServer{}, err
+	}
+	m.Log.Info("server request approved", "event", "server_request_approved", "request", id, "server", s.ID, "member", s.MemberID)
+	register(ctx, m.Store, m.Fleet, m.Log, []types.MemberServer{s})
+	return m.Store.Server(ctx, s.ID)
+}
+
+// DeclineRequest turns a pending request down; the member reads the reason
+// and may ask again.
+func (m *Members) DeclineRequest(ctx context.Context, id, reason string) (types.ServerRequest, error) {
+	reason = strings.TrimSpace(reason)
+	if reason == "" || utf8.RuneCountInString(reason) > types.MaxReason {
+		return types.ServerRequest{}, types.Refusal{Reason: fmt.Sprintf("declining needs a reason, of at most %d characters, which the member reads", types.MaxReason)}
+	}
+	r, err := m.Store.DeclineServerRequest(ctx, id, reason, m.Now())
+	if err == nil {
+		m.Log.Info("server request declined", "event", "server_request_declined", "request", id)
+	}
+	return r, err
+}

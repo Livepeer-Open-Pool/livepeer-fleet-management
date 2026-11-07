@@ -307,6 +307,34 @@ export const Member = z.object({
 });
 export type Member = z.infer<typeof Member>;
 
+/** A new credential for one of a member's servers, shown this once. The server's previous credential stops working, and a server connected with it is disconnected. */
+export const MemberCredential = z.object({
+  server_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** What the server's fleet agent presents to its relay, from the file its config names as credential_file. */
+  credential: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+});
+export type MemberCredential = z.infer<typeof MemberCredential>;
+
+/** One of a member's servers as the pool holds it, and as fleet control sees it now: whether a relay holds its tunnel, its sessions, and each instance's rotation. */
+export const MemberServerState = z.object({
+  server: MemberServer,
+  /** Whether a relay holds its tunnel; false until fleet control has the server. */
+  connected: z.boolean(),
+  /** Sessions it is serving, as its relay last reported. */
+  sessions: z.int().min(0),
+  /** Whether it is being retired: it finishes its sessions, then fleet control removes it. */
+  retiring: z.boolean(),
+  /** Each deployment assigned to it and its rotation, in deployment id order; empty until fleet control has the server. */
+  instances: z.array(Instance),
+});
+export type MemberServerState = z.infer<typeof MemberServerState>;
+
+/** A member's servers, in the order they were added, each as fleet control sees it now. */
+export const MemberServerStateList = z.object({
+  servers: z.array(MemberServerState),
+});
+export type MemberServerStateList = z.infer<typeof MemberServerStateList>;
+
 /** An application: the draft, and the applicant's signature over the message the pool gave for it. */
 export const NewApplication = z.object({
   /** The name the pool shows for them. */
@@ -494,6 +522,29 @@ export const ServerList = z.object({
   servers: z.array(Server),
 });
 export type ServerList = z.infer<typeof ServerList>;
+
+/** A member asks to add a server; the operator approves it, assigning its deployments, or declines it, saying why. */
+export const ServerRequest = z.object({
+  id: z.string().regex(new RegExp("^[0-9a-f]{12}$")),
+  member_id: z.string().regex(new RegExp("^[0-9a-f]{12}$")),
+  server: DeclaredServer,
+  /** Waiting for the operator, or decided. */
+  status: z.enum(["pending", "approved", "declined"]),
+  /** Why the operator declined it, for the member to read; empty otherwise. */
+  reason: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
+  /** The server's id in fleet control once approved; empty otherwise. */
+  server_id: z.string().regex(new RegExp("^([a-z0-9][a-z0-9_-]{0,62})?$")),
+  created_at: z.iso.datetime({ offset: true }),
+  /** When the operator decided, UTC; empty while it is pending. */
+  decided_at: z.string().regex(new RegExp("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")),
+});
+export type ServerRequest = z.infer<typeof ServerRequest>;
+
+/** Requests for servers, newest first. */
+export const ServerRequestList = z.object({
+  requests: z.array(ServerRequest),
+});
+export type ServerRequestList = z.infer<typeof ServerRequestList>;
 
 /** A signed-in session: a token sent as a bearer token with each call, and who it names until when. Every region that shares the session secret accepts it. */
 export const Session = z.object({

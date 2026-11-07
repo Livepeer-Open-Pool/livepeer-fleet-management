@@ -157,10 +157,12 @@ func (s *Store) Applications(ctx context.Context, status, address string) ([]typ
 	return out, rows.Err()
 }
 
-// decide moves a pending application to status within tx, or says why it
-// cannot: a types.NotFound, or a types.Conflict once it is decided.
-func decide(ctx context.Context, tx *sql.Tx, id, status, reason string, at time.Time) error {
-	res, err := tx.ExecContext(ctx, `UPDATE applications SET status = ?, reason = ?, decided_at = ? WHERE id = ? AND status = ?`,
+// decide moves a pending application, or request for a server, to status
+// within tx, or says why it cannot: a types.NotFound, or a types.Conflict
+// once it is decided. table is applications or server_requests, and what
+// names one of its rows for people.
+func decide(ctx context.Context, tx *sql.Tx, table, what, id, status, reason string, at time.Time) error {
+	res, err := tx.ExecContext(ctx, `UPDATE `+table+` SET status = ?, reason = ?, decided_at = ? WHERE id = ? AND status = ?`,
 		status, reason, at.UTC().Format(stamp), id, types.Pending)
 	if err != nil {
 		return err
@@ -169,19 +171,21 @@ func decide(ctx context.Context, tx *sql.Tx, id, status, reason string, at time.
 		return err
 	}
 	var was string
-	err = tx.QueryRowContext(ctx, `SELECT status FROM applications WHERE id = ?`, id).Scan(&was)
+	err = tx.QueryRowContext(ctx, `SELECT status FROM `+table+` WHERE id = ?`, id).Scan(&was)
 	if errors.Is(err, sql.ErrNoRows) {
-		return types.NotFound{Reason: fmt.Sprintf("no application has the id %s", id)}
+		return types.NotFound{Reason: fmt.Sprintf("no %s has the id %s", what, id)}
 	}
 	if err != nil {
 		return err
 	}
-	return types.Conflict{Reason: fmt.Sprintf("application %s was %s already", id, was)}
+	return types.Conflict{Reason: fmt.Sprintf("%s %s was %s already", what, id, was)}
 }
 
 // Reject turns a pending application down for reason.
 func (s *Store) Reject(ctx context.Context, id, reason string, at time.Time) (types.Application, error) {
-	err := s.tx(ctx, func(tx *sql.Tx) error { return decide(ctx, tx, id, types.Rejected, reason, at) })
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		return decide(ctx, tx, "applications", "application", id, types.Rejected, reason, at)
+	})
 	if err != nil {
 		return types.Application{}, err
 	}
@@ -193,7 +197,7 @@ func (s *Store) Reject(ctx context.Context, id, reason string, at time.Time) (ty
 // member for an address, as a types.Conflict, and then nothing changes.
 func (s *Store) Approve(ctx context.Context, id string, m types.Member, at time.Time) (types.Member, error) {
 	err := s.tx(ctx, func(tx *sql.Tx) error {
-		if err := decide(ctx, tx, id, types.Approved, "", at); err != nil {
+		if err := decide(ctx, tx, "applications", "application", id, types.Approved, "", at); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO members (id, address, display_name, status, application_id, created_at)

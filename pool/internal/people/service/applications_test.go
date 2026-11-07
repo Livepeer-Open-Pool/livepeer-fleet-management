@@ -87,6 +87,7 @@ type fleet struct {
 type fleetServer struct {
 	owner       string
 	deployments []string
+	credentials int // issued since it was added, the first by adding it
 }
 
 var errDown = errors.New("fleet control did not answer")
@@ -111,8 +112,23 @@ func (f *fleet) AddServer(_ context.Context, id, owner string, deployments []str
 	case f.servers[id].owner != "":
 		return types.ErrServerExists
 	}
-	f.servers[id] = fleetServer{owner: owner, deployments: deployments}
+	f.servers[id] = fleetServer{owner: owner, deployments: deployments, credentials: 1}
 	return nil
+}
+
+func (f *fleet) ReplaceCredential(_ context.Context, id string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	s, ok := f.servers[id]
+	switch {
+	case f.down || f.addsDown:
+		return "", errDown
+	case !ok:
+		return "", types.NotFound{Reason: "fleet control has no server " + id}
+	}
+	s.credentials++
+	f.servers[id] = s
+	return fmt.Sprintf("%064x", s.credentials), nil
 }
 
 func (f *fleet) ServerOwner(_ context.Context, id string) (string, error) {
@@ -131,13 +147,14 @@ func (f *fleet) server(id string) fleetServer {
 }
 
 type fixture struct {
-	ctx   context.Context
-	store *store.Store
-	terms *service.Terms
-	apps  *service.Applications
-	mail  *mailbox
-	fleet *fleet
-	ids   []string
+	ctx     context.Context
+	store   *store.Store
+	terms   *service.Terms
+	apps    *service.Applications
+	members *service.Members
+	mail    *mailbox
+	fleet   *fleet
+	ids     []string
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -162,6 +179,8 @@ func newFixture(t *testing.T) *fixture {
 			return id
 		},
 	}
+	f.members = &service.Members{Store: s, Mail: f.mail, Fleet: f.fleet, Now: clock, Log: f.apps.Log, Region: "us-east",
+		RegionName: "US East", AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", NewID: f.apps.NewID}
 	return f
 }
 

@@ -546,6 +546,379 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/me/member:
+    get:
+      operationId: myMembership
+      summary: A signed-in wallet reads its membership, with its servers
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The member, with each server's registration with fleet control.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/me/servers:
+    get:
+      operationId: myServers
+      summary: A member reads their servers as fleet control sees them now
+      description: >
+        Each server the pool holds for the member, with whether a relay
+        holds its tunnel, its sessions, and each instance's rotation, read
+        from fleet control. A member reads only their own servers.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The member's servers.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-server-state-list.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    post:
+      operationId: requestServer
+      summary: A member asks to add a server
+      description: >
+        The operator is mailed a link to the request. The server reaches
+        fleet control only once the operator approves it.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/declared-server.schema.json"
+      responses:
+        "201":
+          description: The request, waiting for the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server-request.schema.json"
+        "400":
+          description: The server is not one the pool takes, such as one with no GPUs.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The member has a server, or a waiting request, with this label, or too many requests waiting.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/me/servers/{id}/test-results:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    get:
+      operationId: myServerTestResults
+      summary: A member reads their server's latest test results, newest first
+      description: The latest 100, from the last two weeks, as fleet control keeps them; none until fleet control has the server.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The results.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/test-result-list.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: The member has no server with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/me/servers/{id}/credential:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    post:
+      operationId: issueMyCredential
+      summary: A member takes a new credential for their server, shown once
+      description: >
+        Fleet control issues it and keeps only its SHA-256; the pool keeps
+        nothing. The server's previous credential stops working, and a
+        server connected with it is disconnected at once.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The credential, shown this once.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-credential.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: The member has no server with this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: Fleet control does not have the server yet.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/me/server-requests:
+    get:
+      operationId: myServerRequests
+      summary: A member reads the servers they asked for, newest first
+      description: Each shows its status and, once declined, the operator's reason.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The member's requests.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server-request-list.schema.json"
+        "401":
+          description: The caller has no wallet session.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The wallet is not a member here.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/server-requests:
+    get:
+      operationId: listServerRequests
+      summary: The operator lists members' requests for servers, newest first
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, approved, declined]
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The requests, of the status asked for or of every status.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server-request-list.schema.json"
+        "400":
+          description: The status is not one a request has.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/server-requests/{id}/approve:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    post:
+      operationId: approveServerRequest
+      summary: The operator approves a member's request, and the pool registers the server
+      description: >
+        The server joins the member's servers with the deployments given,
+        and is registered with fleet control, owned by member:<id>, as an
+        application's servers are. The deployments are checked with fleet
+        control before anything is written.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/server-deployments.schema.json"
+      responses:
+        "200":
+          description: The member's new server, with its registration.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/member-server.schema.json"
+        "400":
+          description: A deployment is named twice, or fleet control does not have it.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No request has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The request was decided already, or the member has a server with its label.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "503":
+          description: Fleet control did not answer, so nothing was approved.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/server-requests/{id}/decline:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[0-9a-f]{12}$"
+    post:
+      operationId: declineServerRequest
+      summary: The operator declines a member's request, saying why
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/rejection.schema.json"
+      responses:
+        "200":
+          description: The request, declined.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server-request.schema.json"
+        "400":
+          description: The reason is blank.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The caller is not the operator.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No request has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: The request was decided already.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:
