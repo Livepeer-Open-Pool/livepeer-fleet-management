@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { eth, regionOf, unanswered, when } from './regions.ts';
+import { Region, eth, regionOf, txURL, unanswered, when } from './regions.ts';
 import { fanOut, fanOutDone, fanOutFailed, names } from './fanout.ts';
 
 const regions = [
@@ -51,5 +51,20 @@ describe('a change made in several regions', () => {
     expect(f.waiting).toEqual(['us-east']);
     f = fanOutFailed(f, 'us-east', 'US East did not answer.');
     expect(f).toEqual({ what: 'Saved', waiting: [], done: ['eu-west'], failed: [['us-east', 'US East did not answer.']] });
+  });
+});
+
+describe('a transaction, where people can look it up', () => {
+  const hash = `0x${'c'.repeat(64)}`;
+  it('is on the block explorer the region names, at the address it gives with {tx} for the hash', () => {
+    const arbitrum = Region.parse({ id: 'us-east', name: 'US East', api: 'https://us-east.pool.example', tx_url: 'https://arbiscan.io/tx/{tx}' });
+    expect(txURL(arbitrum, hash)).toBe(`https://arbiscan.io/tx/${hash}`);
+    expect(txURL(regions[0]!, hash)).toBeUndefined();
+  });
+
+  it('refuses an explorer that is not a web address with a place for the hash', () => {
+    for (const tx_url of ['https://arbiscan.io/tx/', 'javascript:alert(1)//{tx}', 'arbiscan.io/tx/{tx}']) {
+      expect(Region.safeParse({ ...regions[0], tx_url }).success, tx_url).toBe(false);
+    }
   });
 });

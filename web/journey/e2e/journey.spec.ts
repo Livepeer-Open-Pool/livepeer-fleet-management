@@ -11,7 +11,7 @@ import { expect, test, type Browser, type Locator, type Page } from '@playwright
 import { Wallet, api } from '@lfm/test-regions';
 import {
   ADMIN_ORIGIN, ALICE_KEY, ANVIL, HARNESS, MEMBER_ORIGIN, OPERATOR_EMAIL, PAYOUT_KEY, READER_TOKEN, asOperator, deliverUsage, lastMonday,
-  poolURL, toFleet,
+  poolURL, toFleet, TX_URL,
 } from './stack.ts';
 
 const alice = new Wallet(ALICE_KEY);
@@ -229,6 +229,11 @@ test('Alice applies, is approved, serves, is paid her share once though the pool
   expect((await line())?.tx_hash).toBe(sent);
   await member.reload();
   await expect(week).toContainText(`paid in ${sent}`);
+  // Both sites link it on US East's block explorer.
+  const onExplorer = TX_URL.replace('{tx}', sent);
+  await expect(week.getByRole('link', { name: sent })).toHaveAttribute('href', onExplorer);
+  await admin.reload();
+  await expect(admin.getByRole('row', { name: /Alice/ }).getByRole('link', { name: sent })).toHaveAttribute('href', onExplorer);
   expect((await chain<{ status: string }>('eth_getTransactionReceipt', [sent])).status).toBe('0x1');
   expect((await balance(alice.address)) - startingBalance).toBe(85_000_000_000_000_000n);
   expect(BigInt(await chain<string>('eth_getTransactionCount', [payoutWallet.address, 'latest']))).toBe(1n);

@@ -96,7 +96,10 @@ link the pool mails. A host serving the site must:
 
 - serve `/config.json` listing the regions in the order the site asks them,
   as `{ "regions": [{ "id": "us-east", "name": "US East", "api":
-  "https://us-east.pool.example.com" }] }`;
+  "https://us-east.pool.example.com", "tx_url": "https://arbiscan.io/tx/{tx}"
+  }] }`, where `tx_url`, if the region's chain has a block explorer, is where
+  it shows a transaction, with `{tx}` for the hash: the member and admin sites
+  link each payment there;
 - serve the page at each of the addresses above, so a reload or a mailed link
   opens the page it names;
 - send the console's Content-Security-Policy, with every region's pool origin
