@@ -108,7 +108,7 @@ func (s *Sender) Send(ctx context.Context) {
 func (s *Sender) settle(ctx context.Context, p types.Payment) (bool, error) {
 	for _, t := range p.Txs {
 		receipt, err := s.Chain.TransactionReceipt(ctx, common.HexToHash(t.Hash))
-		if errors.Is(err, ethereum.NotFound) {
+		if errors.Is(err, ethereum.NotFound) || indexing(err) {
 			continue
 		}
 		if err != nil {
@@ -295,6 +295,15 @@ func (s *Sender) short(ctx context.Context, p types.Payment, amount, price *big.
 	s.Log.Warn("the payout wallet cannot cover the next payment", "event", "payout_wallet_short", "week", p.WindowStart.Format(day),
 		"balance_wei", balance.String(), "needs_wei", need.String())
 	return s.Store.SetPayoutProblem(ctx, p.WindowStart, problem)
+}
+
+// indexing says whether a node could not answer for a receipt because it
+// is still indexing its transactions, as a node does for a while after it
+// starts. That is no receipt yet: sending the kept transaction again, or
+// replacing it at its nonce, cannot pay twice, and a spent nonce still waits
+// for the receipt.
+func indexing(err error) bool {
+	return err != nil && strings.Contains(strings.ToLower(err.Error()), "indexing is in progress")
 }
 
 // known says whether a node refused a transaction because it has it

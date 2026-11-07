@@ -31,6 +31,7 @@ type chain struct {
 	simulated.Client
 	mu           sync.Mutex
 	hideReceipts bool                    // the node's receipt index lags behind its blocks
+	indexing     bool                    // the node is still indexing transactions, and says so for every receipt
 	dropSends    bool                    // a broadcast never leaves: the pool stopped before it, or the network lost it
 	lost         map[common.Hash]bool    // these transactions vanish when sent: never mined
 	price        *big.Int                // when set, the price the node suggests
@@ -88,9 +89,12 @@ func (c *chain) SendTransaction(ctx context.Context, tx *ethtypes.Transaction) e
 
 func (c *chain) TransactionReceipt(ctx context.Context, hash common.Hash) (*ethtypes.Receipt, error) {
 	c.mu.Lock()
-	hide := c.hideReceipts
+	hide, indexing := c.hideReceipts, c.indexing
 	c.mu.Unlock()
-	if hide {
+	switch {
+	case indexing:
+		return nil, errors.New("transaction indexing is in progress")
+	case hide:
 		return nil, ethereum.NotFound
 	}
 	return c.Client.TransactionReceipt(ctx, hash)
@@ -219,6 +223,36 @@ func (p *paying) pass() {
 	p.backend.Commit()
 }
 
+// until runs sending passes, mining a block after each when mine is set,
+// until the owner's payment is in state. A node can answer a receipt a pass
+// late, while it indexes it ("transaction indexing is in progress"), and the
+// pool's passes simply try again.
+func (p *paying) until(t *testing.T, owner, state string, mine bool) {
+	t.Helper()
+	for range 20 {
+		if p.payment(t, owner).Payment == state {
+			return
+		}
+		p.sender.Send(p.ctx)
+		if mine {
+			p.backend.Commit()
+		}
+	}
+	t.Fatalf("%s's payment never became %s: %+v", owner, state, p.payment(t, owner))
+}
+
+// mine mines blocks until the transaction with this hash is in one.
+func (p *paying) mine(t *testing.T, hash string) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		p.backend.Commit()
+		if _, err := p.backend.Client().TransactionReceipt(p.ctx, common.HexToHash(hash)); err == nil {
+			return
+		}
+	}
+	t.Fatalf("%s was never mined", hash)
+}
+
 func TestEachIncludedLineIsPaidOnceInOrder(t *testing.T) {
 	p := newPaying(t, 1000)
 	p.pass() // Alice's payment is signed, sent and mined
@@ -228,13 +262,8 @@ func TestEachIncludedLineIsPaidOnceInOrder(t *testing.T) {
 	if got := p.payment(t, "member:cccccccccccc"); got.Payment != types.ToPay {
 		t.Fatalf("carol waits her turn: %+v", got)
 	}
-	p.pass() // Alice's receipt; Carol's payment is sent and mined
-	p.pass() // Carol's receipt
-	for _, owner := range []string{"member:aaaaaaaaaaaa", "member:cccccccccccc"} {
-		if got := p.payment(t, owner); got.Payment != types.Paid {
-			t.Fatalf("%s: %+v", owner, got)
-		}
-	}
+	p.until(t, "member:aaaaaaaaaaaa", types.Paid, true) // its receipt; Carol's payment is sent and mined
+	p.until(t, "member:cccccccccccc", types.Paid, true)
 	if got := p.payment(t, "member:bbbbbbbbbbbb"); got.Payment != types.NoPayment {
 		t.Fatalf("bob was excluded: %+v", got)
 	}
@@ -263,23 +292,45 @@ func TestARestartBeforeOrAfterTheBroadcastPaysOnce(t *testing.T) {
 	}
 	p.chain.set(func(c *chain) { c.dropSends = false })
 	p.sender = p.newChain() // a restart
-	p.pass()                // the stored transaction, sent again, is mined
-	p.sender.Send(p.ctx)    // its receipt; Carol's transaction goes out
-	if got := p.payment(t, "member:aaaaaaaaaaaa"); got.Payment != types.Paid {
-		t.Fatalf("alice: %+v", got)
+	p.sender.Send(p.ctx)    // the stored transaction is sent again
+	p.mine(t, p.payment(t, "member:aaaaaaaaaaaa").TxHash)
+	// Its receipt is read, and the same pass sends Carol's transaction.
+	p.until(t, "member:aaaaaaaaaaaa", types.Paid, false)
+	if got := p.payment(t, "member:cccccccccccc"); got.Payment != types.Sending {
+		t.Fatalf("carol's transaction is not out: %+v", got)
 	}
 
-	// Then the node restarts and loses its pending transactions, and so does
-	// the pool.
+	// Then the node restarts and loses its pending transactions, Carol's
+	// among them, and so does the pool.
 	p.backend.Rollback()
 	p.sender = p.newChain()
-	p.pass() // the stored transaction, sent again, is mined
-	p.pass()
-	if got := p.payment(t, "member:cccccccccccc"); got.Payment != types.Paid {
-		t.Fatalf("carol: %+v", got)
-	}
+	p.until(t, "member:cccccccccccc", types.Paid, true) // the stored transaction, sent again, is mined
 	if p.balance(t, p.alice).Cmp(eth(85)) != 0 || p.balance(t, p.carol).Cmp(eth(20)) != 0 {
 		t.Fatalf("alice holds %s, carol %s", p.balance(t, p.alice), p.balance(t, p.carol))
+	}
+}
+
+func TestANodeStillIndexingIsSentTheKeptTransactionAgain(t *testing.T) {
+	p := newPaying(t, 1000)
+	p.chain.set(func(c *chain) { c.dropSends = true })
+	p.pass() // kept, and never left
+	// The node restarts and indexes its transactions for a while, answering
+	// so for every receipt asked.
+	p.chain.set(func(c *chain) { c.dropSends, c.indexing = false, true })
+	p.sender = p.newChain()
+	p.sender.Send(p.ctx)
+	if p.chain.sent != 1 {
+		t.Fatalf("the kept transaction was not sent again while the node indexes: %d sent", p.chain.sent)
+	}
+	p.mine(t, p.payment(t, "member:aaaaaaaaaaaa").TxHash)
+	p.sender.Send(p.ctx)
+	if got := p.payment(t, "member:aaaaaaaaaaaa"); got.Payment != types.Sending || !strings.Contains(got.Problem, "waiting") {
+		t.Fatalf("mined while the node indexes: %+v", got)
+	}
+	p.chain.set(func(c *chain) { c.indexing = false })
+	p.until(t, "member:aaaaaaaaaaaa", types.Paid, true)
+	if p.balance(t, p.alice).Cmp(eth(85)) != 0 {
+		t.Fatalf("alice holds %s", p.balance(t, p.alice))
 	}
 }
 
@@ -300,10 +351,7 @@ func TestALaggingReceiptIndexNeverMakesAPaymentFail(t *testing.T) {
 		t.Fatalf("carol was signed while alice's payment was unsettled: %+v", got)
 	}
 	p.chain.set(func(c *chain) { c.hideReceipts = false })
-	p.pass()
-	if got := p.payment(t, "member:aaaaaaaaaaaa"); got.Payment != types.Paid {
-		t.Fatalf("%+v", got)
-	}
+	p.until(t, "member:aaaaaaaaaaaa", types.Paid, true)
 	if p.balance(t, p.alice).Cmp(eth(85)) != 0 {
 		t.Fatalf("alice holds %s", p.balance(t, p.alice))
 	}
@@ -325,7 +373,7 @@ func TestAStuckTransactionIsReplacedAtItsNonceAndPaysOnce(t *testing.T) {
 
 	p.later(5 * time.Minute)
 	p.pass() // replaced, at the same nonce, with a higher fee, and mined
-	p.pass()
+	p.until(t, "member:aaaaaaaaaaaa", types.Paid, true)
 	got := p.payment(t, "member:aaaaaaaaaaaa")
 	if got.Payment != types.Paid || got.TxHash == first {
 		t.Fatalf("%+v", got)
@@ -381,11 +429,7 @@ func TestAnUnfundedWalletWaitsUntilItIsFunded(t *testing.T) {
 		t.Fatal(err)
 	}
 	p.backend.Commit()
-	p.pass()
-	p.pass()
-	if got := p.payment(t, "member:aaaaaaaaaaaa"); got.Payment != types.Paid {
-		t.Fatalf("%+v", got)
-	}
+	p.until(t, "member:aaaaaaaaaaaa", types.Paid, true)
 	if payout, _ := p.store.Payout(p.ctx, monday); payout.Problem != "" {
 		t.Fatalf("the problem stayed: %q", payout.Problem)
 	}
@@ -399,20 +443,12 @@ func TestARefusedTransferFailsAndIsPaidWhenTriedAgain(t *testing.T) {
 	if got.Payment != types.Failed || !strings.Contains(got.Problem, "refused") {
 		t.Fatalf("%+v", got)
 	}
-	p.pass() // Carol is paid meanwhile
-	p.pass()
-	if got := p.payment(t, "member:cccccccccccc"); got.Payment != types.Paid {
-		t.Fatalf("carol: %+v", got)
-	}
+	p.until(t, "member:cccccccccccc", types.Paid, true) // Carol is paid meanwhile
 	p.chain.set(func(c *chain) { c.refuse[p.alice] = false })
 	if _, err := p.payouts.Retry(p.ctx, "ops@open-pool.com", monday); err != nil {
 		t.Fatal(err)
 	}
-	p.pass()
-	p.pass()
-	if got := p.payment(t, "member:aaaaaaaaaaaa"); got.Payment != types.Paid {
-		t.Fatalf("%+v", got)
-	}
+	p.until(t, "member:aaaaaaaaaaaa", types.Paid, true)
 	entries, _, _ := p.audit.Page(p.ctx, 0, 1)
 	if len(entries) != 1 || entries[0].Action != "payout.retry" || entries[0].Detail != "1 payment(s)" {
 		t.Fatalf("audited %+v", entries)
