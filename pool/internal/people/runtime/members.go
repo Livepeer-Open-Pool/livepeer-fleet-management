@@ -140,7 +140,7 @@ func (a API) approveServerRequest(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body, bodyLimit) {
 		return
 	}
-	s, err := a.Members.ApproveRequest(r.Context(), r.PathValue("id"), body.Deployments)
+	s, err := a.Members.ApproveRequest(r.Context(), by, r.PathValue("id"), body.Deployments)
 	if a.failed(w, err) {
 		return
 	}
@@ -158,7 +158,7 @@ func (a API) declineServerRequest(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body, bodyLimit) {
 		return
 	}
-	req, err := a.Members.DeclineRequest(r.Context(), r.PathValue("id"), body.Reason)
+	req, err := a.Members.DeclineRequest(r.Context(), by, r.PathValue("id"), body.Reason)
 	if a.failed(w, err) {
 		return
 	}

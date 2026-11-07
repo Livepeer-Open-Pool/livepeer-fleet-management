@@ -20,7 +20,7 @@ func withMember(t *testing.T) (*store.Store, types.Member) {
 	if err := s.AddApplication(ctx, a); err != nil {
 		t.Fatal(err)
 	}
-	m, err := s.Approve(ctx, a.ID, member("111111111111", a), noon)
+	m, err := s.Approve(ctx, a.ID, member("111111111111", a), noon, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -67,7 +67,7 @@ func TestApprovingARequestAddsTheMembersNextServer(t *testing.T) {
 	if err := s.AddServerRequest(ctx, third); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.ApproveServerRequest(ctx, third.ID, []string{"chat"}, noon.Add(2*time.Hour))
+	got, err := s.ApproveServerRequest(ctx, third.ID, []string{"chat"}, noon.Add(2*time.Hour), nil)
 	want := types.MemberServer{ID: m.ID + "-3", MemberID: m.ID, Label: "third", GPUs: third.Server.GPUs, Deployments: []string{"chat"},
 		Registration: types.Registering}
 	if err != nil || !reflect.DeepEqual(got, want) {
@@ -86,10 +86,10 @@ func TestApprovingARequestAddsTheMembersNextServer(t *testing.T) {
 	if _, err := s.Server(ctx, "nobody-1"); !is[types.NotFound](err) {
 		t.Fatalf("an unknown server: %v", err)
 	}
-	if _, err := s.ApproveServerRequest(ctx, third.ID, nil, noon); !is[types.Conflict](err) {
+	if _, err := s.ApproveServerRequest(ctx, third.ID, nil, noon, nil); !is[types.Conflict](err) {
 		t.Fatalf("approved twice: %v", err)
 	}
-	if _, err := s.DeclineServerRequest(ctx, third.ID, "No.", noon); !is[types.Conflict](err) {
+	if _, err := s.DeclineServerRequest(ctx, third.ID, "No.", noon, nil); !is[types.Conflict](err) {
 		t.Fatalf("declined once approved: %v", err)
 	}
 
@@ -99,7 +99,7 @@ func TestApprovingARequestAddsTheMembersNextServer(t *testing.T) {
 	if err := s.AddServerRequest(ctx, again); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ApproveServerRequest(ctx, again.ID, nil, noon.Add(4*time.Hour)); !is[types.Conflict](err) {
+	if _, err := s.ApproveServerRequest(ctx, again.ID, nil, noon.Add(4*time.Hour), nil); !is[types.Conflict](err) {
 		t.Fatalf("a second server labelled big: %v", err)
 	}
 	if still, _ := s.ServerRequest(ctx, again.ID); still.Status != types.Pending {
@@ -114,7 +114,7 @@ func TestADeclinedRequestSaysWhy(t *testing.T) {
 	if err := s.AddServerRequest(ctx, third); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.DeclineServerRequest(ctx, third.ID, "One 4090 is too few.", noon.Add(2*time.Hour))
+	got, err := s.DeclineServerRequest(ctx, third.ID, "One 4090 is too few.", noon.Add(2*time.Hour), nil)
 	if err != nil || got.Status != types.Declined || got.Reason != "One 4090 is too few." || got.ServerID != "" {
 		t.Fatalf("%+v, %v", got, err)
 	}

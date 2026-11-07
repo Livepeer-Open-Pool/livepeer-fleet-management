@@ -74,7 +74,7 @@ func (a API) publishTerms(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body, types.MaxTermsBody+4<<10) {
 		return
 	}
-	t, err := a.Terms.Publish(r.Context(), body.Scope, body.Body)
+	t, err := a.Terms.Publish(r.Context(), operator.Subject, body.Scope, body.Body)
 	if a.failed(w, err) {
 		return
 	}

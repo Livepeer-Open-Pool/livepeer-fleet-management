@@ -25,6 +25,7 @@ import (
 	peopleservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
 	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	peopletypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 )
 
@@ -81,7 +82,13 @@ func chatDeployment(t *testing.T, control string) contracts.Deployment {
 // fleet control, with the global terms published.
 func poolPeople(t *testing.T, control string) (*peoplestore.Store, *peopleservice.Applications, *peopleservice.Members) {
 	t.Helper()
-	store, err := peoplestore.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	path := filepath.Join(t.TempDir(), "pool.sqlite")
+	auditLog, err := audit.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = auditLog.Close() })
+	store, err := peoplestore.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -96,7 +103,7 @@ func poolPeople(t *testing.T, control string) (*peoplestore.Store, *peopleservic
 		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: time.Now, NewID: peopleservice.RandomID, Log: log}
 	members := &peopleservice.Members{Store: store, Mail: mailer, Fleet: fleet, Region: "us-east", RegionName: "US East",
 		AdminSite: "https://admin.open-pool.com", OperatorEmail: "ops@open-pool.com", Now: time.Now, NewID: peopleservice.RandomID, Log: log}
-	if _, err := (&peopleservice.Terms{Store: store, Now: time.Now}).Publish(context.Background(), peopletypes.Global, "Be good."); err != nil {
+	if _, err := (&peopleservice.Terms{Store: store, Now: time.Now}).Publish(context.Background(), "ops@open-pool.com", peopletypes.Global, "Be good."); err != nil {
 		t.Fatal(err)
 	}
 	return store, apps, members
@@ -141,10 +148,10 @@ func TestApprovalLeavesTheMembersServersInFleetControlOnProbation(t *testing.T) 
 
 	// An approval naming a deployment fleet control does not have changes
 	// nothing.
-	if _, err := apps.Approve(ctx, app.ID, [][]string{{"paint"}, {}}); err == nil {
+	if _, err := apps.Approve(ctx, "ops@open-pool.com", app.ID, [][]string{{"paint"}, {}}); err == nil {
 		t.Fatal("approved with a deployment fleet control does not have")
 	}
-	m, err := apps.Approve(ctx, app.ID, [][]string{{chat.ID}, {}})
+	m, err := apps.Approve(ctx, "ops@open-pool.com", app.ID, [][]string{{chat.ID}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -214,7 +221,7 @@ func TestAMembersCredentialAndTheServersTheyAskForGoThroughFleetControl(t *testi
 	chat := chatDeployment(t, control)
 	_, apps, members := poolPeople(t, control)
 	alice, app := applyAsNewWallet(t, apps)
-	m, err := apps.Approve(ctx, app.ID, [][]string{{chat.ID}, {}})
+	m, err := apps.Approve(ctx, "ops@open-pool.com", app.ID, [][]string{{chat.ID}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -246,7 +253,7 @@ func TestAMembersCredentialAndTheServersTheyAskForGoThroughFleetControl(t *testi
 	if operator(t, http.MethodGet, control+"/v1/servers", nil, &list); len(list.Servers) != 2 {
 		t.Fatalf("before approval fleet control has %d servers", len(list.Servers))
 	}
-	s, err := members.ApproveRequest(ctx, r.ID, []string{chat.ID})
+	s, err := members.ApproveRequest(ctx, "ops@open-pool.com", r.ID, []string{chat.ID})
 	if err != nil || s.Registration != peopletypes.Registered {
 		t.Fatalf("%+v, %v", s, err)
 	}

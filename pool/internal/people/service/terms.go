@@ -4,10 +4,13 @@ package service
 
 import (
 	"context"
+	"database/sql"
+	"fmt"
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 )
 
 // Terms publishes the terms of service and answers those in force.
@@ -21,11 +24,17 @@ func (t *Terms) InForce(ctx context.Context) ([]types.Terms, error) {
 	return t.Store.TermsInForce(ctx)
 }
 
-// Publish makes body the scope's terms from now, unless it is the text in
-// force already; a scope or body the pool cannot take is a types.Refusal.
-func (t *Terms) Publish(ctx context.Context, scope, body string) (types.Terms, error) {
+// Publish makes body the scope's terms from now, for by, the operator,
+// unless it is the text in force already; a new version is written to the
+// audit log with it. A scope or body the pool cannot take is a
+// types.Refusal.
+func (t *Terms) Publish(ctx context.Context, by, scope, body string) (types.Terms, error) {
 	if err := types.CheckTerms(scope, body); err != nil {
 		return types.Terms{}, err
 	}
-	return t.Store.PublishTerms(ctx, scope, body, t.Now())
+	at := t.Now()
+	return t.Store.PublishTerms(ctx, scope, body, at, func(tx *sql.Tx, published types.Terms) error {
+		return audit.Write(ctx, tx, audit.Entry{At: at, Actor: by, Action: "terms.publish", Subject: published.Scope,
+			Detail: fmt.Sprintf("version %d", published.Version)})
+	})
 }

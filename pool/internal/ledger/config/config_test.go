@@ -42,11 +42,11 @@ func TestReadsTheLedgerFleetControlTheReaderAndTheFirstDay(t *testing.T) {
 		t.Fatalf("got %+v", cfg)
 	}
 	cfg, err = config.Parse([]byte(`{`+base+`}`), files)
-	if err != nil || cfg.PollEvery != time.Minute || cfg.Commission != "0.15" || cfg.SettleDelay != 10*time.Minute {
-		t.Fatalf("every minute, 15%% and ten minutes by default: got %+v, %v", cfg, err)
+	if err != nil || cfg.PollEvery != time.Minute || cfg.SettleDelay != 10*time.Minute {
+		t.Fatalf("every minute and ten minutes by default: got %+v, %v", cfg, err)
 	}
-	cfg, err = config.Parse([]byte(`{`+base+`, "commission": "0.2", "settle_delay": "1h"}`), files)
-	if err != nil || cfg.Commission != "0.2" || cfg.SettleDelay != time.Hour {
+	cfg, err = config.Parse([]byte(`{`+base+`, "settle_delay": "1h"}`), files)
+	if err != nil || cfg.SettleDelay != time.Hour {
 		t.Fatalf("got %+v, %v", cfg, err)
 	}
 }
@@ -74,10 +74,9 @@ func TestRefusesWhatItCannotUse(t *testing.T) {
 		"no first day":         without("counts_from"),
 		"a first day and time": swap("counts_from", `"2026-11-09T10:00:00Z"`),
 		"too often":            `{` + base + `, "poll_every": "10ms"}`,
-		"a commission of 100%": `{` + base + `, "commission": "1"}`,
-		"a percentage":         `{` + base + `, "commission": "15"}`,
-		"a negative delay":     `{` + base + `, "settle_delay": "-1m"}`,
-		"an unknown field":     `{` + base + `, "reader_token": "reader-token"}`,
+		"a commission, which the settings section gives": `{` + base + `, "commission": "0.2"}`,
+		"a negative delay": `{` + base + `, "settle_delay": "-1m"}`,
+		"an unknown field": `{` + base + `, "reader_token": "reader-token"}`,
 	} {
 		if _, err := config.Parse([]byte(doc), files); err == nil || !strings.Contains(err.Error(), "pool config") {
 			t.Errorf("%s: got %v", name, err)

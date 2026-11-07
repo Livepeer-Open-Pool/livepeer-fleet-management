@@ -20,6 +20,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 )
 
 var noon = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
@@ -149,6 +150,7 @@ func (f *fleet) server(id string) fleetServer {
 type fixture struct {
 	ctx     context.Context
 	store   *store.Store
+	audit   *audit.Log
 	terms   *service.Terms
 	apps    *service.Applications
 	members *service.Members
@@ -159,12 +161,18 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	path := filepath.Join(t.TempDir(), "pool.sqlite")
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	s, err := store.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = s.Close() })
-	f := &fixture{ctx: context.Background(), store: s, mail: &mailbox{},
+	f := &fixture{ctx: context.Background(), store: s, audit: log, mail: &mailbox{},
 		fleet: &fleet{deployments: []string{"chat", "transcribe"}, servers: map[string]fleetServer{}}}
 	clock := func() time.Time { return noon }
 	f.terms = &service.Terms{Store: s, Now: clock}
@@ -186,7 +194,7 @@ func newFixture(t *testing.T) *fixture {
 
 func (f *fixture) publish(t *testing.T, scope, body string) types.Terms {
 	t.Helper()
-	terms, err := f.terms.Publish(f.ctx, scope, body)
+	terms, err := f.terms.Publish(f.ctx, "ops@open-pool.com", scope, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,14 +330,14 @@ func TestARejectedApplicantSeesWhyAndMayApplyAgain(t *testing.T) {
 	alice := newWallet(t)
 	a := f.apply(t, alice, twoServers())
 
-	if _, err := f.apps.Reject(f.ctx, a.ID, " "); !is[types.Refusal](err) {
+	if _, err := f.apps.Reject(f.ctx, "ops@open-pool.com", a.ID, " "); !is[types.Refusal](err) {
 		t.Fatalf("no reason: %v", err)
 	}
-	rejected, err := f.apps.Reject(f.ctx, a.ID, " We have enough 4090s for now. ")
+	rejected, err := f.apps.Reject(f.ctx, "ops@open-pool.com", a.ID, " We have enough 4090s for now. ")
 	if err != nil || rejected.Status != types.Rejected || rejected.Reason != "We have enough 4090s for now." {
 		t.Fatalf("%+v, %v", rejected, err)
 	}
-	if _, err := f.apps.Approve(f.ctx, a.ID, [][]string{{}, {}}); !is[types.Conflict](err) {
+	if _, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{}, {}}); !is[types.Conflict](err) {
 		t.Fatalf("approved once rejected: %v", err)
 	}
 	again := f.apply(t, alice, twoServers())
@@ -353,12 +361,12 @@ func TestApprovalRegistersTheMembersServersWithFleetControl(t *testing.T) {
 		"an unknown one":      {{"chat"}, {"paint"}},
 		"the same one twice:": {{"chat", "chat"}, {}},
 	} {
-		if _, err := f.apps.Approve(f.ctx, a.ID, servers); !is[types.Refusal](err) {
+		if _, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, servers); !is[types.Refusal](err) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	f.fleet.down = true
-	if _, err := f.apps.Approve(f.ctx, a.ID, [][]string{{"chat"}, {}}); !is[types.Unavailable](err) {
+	if _, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{"chat"}, {}}); !is[types.Unavailable](err) {
 		t.Fatalf("fleet control down: %v", err)
 	}
 	f.fleet.down = false
@@ -366,7 +374,7 @@ func TestApprovalRegistersTheMembersServersWithFleetControl(t *testing.T) {
 		t.Fatal("a refused approval made a member")
 	}
 
-	m, err := f.apps.Approve(f.ctx, a.ID, [][]string{{"chat", "transcribe"}, {}})
+	m, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{"chat", "transcribe"}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -392,10 +400,10 @@ func TestApprovalRegistersTheMembersServersWithFleetControl(t *testing.T) {
 	}
 
 	// A decision is final, and a member does not apply again.
-	if _, err := f.apps.Approve(f.ctx, a.ID, [][]string{{}, {}}); !is[types.Conflict](err) {
+	if _, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{}, {}}); !is[types.Conflict](err) {
 		t.Fatalf("approved twice: %v", err)
 	}
-	if _, err := f.apps.Reject(f.ctx, a.ID, "Changed my mind."); !is[types.Conflict](err) {
+	if _, err := f.apps.Reject(f.ctx, "ops@open-pool.com", a.ID, "Changed my mind."); !is[types.Conflict](err) {
 		t.Fatalf("rejected once approved: %v", err)
 	}
 	if _, err := f.apps.Message(f.ctx, alice.address, twoServers()); !is[types.Conflict](err) {
@@ -416,7 +424,7 @@ func TestServersFleetControlCouldNotTakeAreRegisteredLater(t *testing.T) {
 
 	// Fleet control answers the approval's check, then nothing more.
 	f.fleet.set(func(f *fleet) { f.addsDown = true })
-	m, err := f.apps.Approve(f.ctx, a.ID, [][]string{{"chat"}, {}})
+	m, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{"chat"}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -446,7 +454,7 @@ func TestAServerFleetControlHasAlreadyIsTheMembersOrRefused(t *testing.T) {
 	f.publish(t, types.Global, "Be good.")
 	a := f.apply(t, newWallet(t), twoServers())
 	f.fleet.set(func(f *fleet) { f.addsDown = true })
-	m, err := f.apps.Approve(f.ctx, a.ID, [][]string{{"chat"}, {}})
+	m, err := f.apps.Approve(f.ctx, "ops@open-pool.com", a.ID, [][]string{{"chat"}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -470,7 +478,7 @@ func TestAServerFleetControlHasAlreadyIsTheMembersOrRefused(t *testing.T) {
 	// What fleet control refuses stays refused, saying why.
 	b := f.apply(t, newWallet(t), twoServers())
 	f.fleet.set(func(f *fleet) { f.refuse = "no deployment has the id chat" })
-	m, err = f.apps.Approve(f.ctx, b.ID, [][]string{{"chat"}, {}})
+	m, err = f.apps.Approve(f.ctx, "ops@open-pool.com", b.ID, [][]string{{"chat"}, {}})
 	if err != nil {
 		t.Fatal(err)
 	}

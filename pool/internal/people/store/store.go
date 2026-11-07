@@ -130,8 +130,11 @@ func (s *Store) TermsInForce(ctx context.Context) ([]types.Terms, error) {
 
 // PublishTerms publishes body as the next version of the scope's terms, in
 // force from at, and answers it. When body is the text already in force it
-// changes nothing and answers that version.
-func (s *Store) PublishTerms(ctx context.Context, scope, body string, at time.Time) (types.Terms, error) {
+// changes nothing and answers that version. also, unless nil, runs in the
+// same transaction when a version is published, so what it writes, such as
+// an audit entry, commits only with it.
+func (s *Store) PublishTerms(ctx context.Context, scope, body string, at time.Time,
+	also func(*sql.Tx, types.Terms) error) (types.Terms, error) {
 	var out types.Terms
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		current, ok, err := latest(ctx, tx, scope)
@@ -144,9 +147,11 @@ func (s *Store) PublishTerms(ctx context.Context, scope, body string, at time.Ti
 			return nil
 		}
 		out = types.Terms{Scope: scope, Version: current.Version + 1, Body: body, Hash: hash, PublishedAt: at.UTC()}
-		_, err = tx.ExecContext(ctx, `INSERT INTO terms (scope, version, body, hash, published_at) VALUES (?, ?, ?, ?, ?)`,
-			out.Scope, out.Version, out.Body, out.Hash, out.PublishedAt.Format(stamp))
-		return err
+		if _, err = tx.ExecContext(ctx, `INSERT INTO terms (scope, version, body, hash, published_at) VALUES (?, ?, ?, ?, ?)`,
+			out.Scope, out.Version, out.Body, out.Hash, out.PublishedAt.Format(stamp)); err != nil || also == nil {
+			return err
+		}
+		return also(tx, out)
 	})
 	return out, err
 }

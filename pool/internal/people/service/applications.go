@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 	signin "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/types"
 )
@@ -210,27 +212,32 @@ func (a *Applications) Get(ctx context.Context, id string) (types.Application, e
 	return a.Store.Application(ctx, id)
 }
 
-// Reject turns a pending application down; the applicant reads the reason
-// and may apply again.
-func (a *Applications) Reject(ctx context.Context, id, reason string) (types.Application, error) {
+// Reject turns a pending application down for by, the operator, and
+// writes the decision to the audit log with it; the applicant reads the
+// reason and may apply again.
+func (a *Applications) Reject(ctx context.Context, by, id, reason string) (types.Application, error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" || utf8.RuneCountInString(reason) > types.MaxReason {
 		return types.Application{}, types.Refusal{Reason: fmt.Sprintf("a rejection needs a reason, of at most %d characters, which the applicant reads", types.MaxReason)}
 	}
-	app, err := a.Store.Reject(ctx, id, reason, a.Now())
+	at := a.Now()
+	app, err := a.Store.Reject(ctx, id, reason, at, func(tx *sql.Tx) error {
+		return audit.Write(ctx, tx, audit.Entry{At: at, Actor: by, Action: "application.reject", Subject: id, Detail: reason})
+	})
 	if err == nil {
 		a.Log.Info("application rejected", "event", "application_rejected", "application", id)
 	}
 	return app, err
 }
 
-// Approve makes a pending application's applicant a member and registers
+// Approve makes a pending application's applicant a member, for by, the
+// operator, writing the decision to the audit log with it, and registers
 // their servers with fleet control, owned by the member, with deployments
 // assigned: one list per server, in the application's order. The
 // deployments are checked with fleet control first, so a refused approval
 // changes nothing. A server fleet control cannot take now stays
 // registering, for RegisterWaiting.
-func (a *Applications) Approve(ctx context.Context, id string, deployments [][]string) (types.Member, error) {
+func (a *Applications) Approve(ctx context.Context, by, id string, deployments [][]string) (types.Member, error) {
 	app, err := a.Store.Application(ctx, id)
 	if err != nil {
 		return types.Member{}, err
@@ -256,7 +263,10 @@ func (a *Applications) Approve(ctx context.Context, id string, deployments [][]s
 		m.Servers = append(m.Servers, types.MemberServer{ID: types.ServerID(m.ID, i+1), MemberID: m.ID, Label: s.Label,
 			GPUs: s.GPUs, Deployments: append([]string{}, deployments[i]...), Registration: types.Registering})
 	}
-	m, err = a.Store.Approve(ctx, id, m, a.Now())
+	at := a.Now()
+	m, err = a.Store.Approve(ctx, id, m, at, func(tx *sql.Tx) error {
+		return audit.Write(ctx, tx, audit.Entry{At: at, Actor: by, Action: "application.approve", Subject: id, Detail: "member " + m.ID})
+	})
 	if err != nil {
 		return types.Member{}, err
 	}
