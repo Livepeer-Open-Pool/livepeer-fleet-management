@@ -59,6 +59,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | --- | --- | --- |
 | `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, their tests, servers, credentials, each instance's rotation and retiring servers through the Control API, on SQLite; relays follow it, test the instances connected to them, count only instances in rotation and report the servers connected to them; agents do not use it yet |
 | `fleet/internal/control` | Fleet control's domain: its values, config, SQLite store and migrations, service, and the Control API's handlers | exists |
+| `fleet/internal/desired` | A server's desired state: its Docker Compose file, generated, checked against the agent's allowlist, and signed. Fleet control and the agent both import it | exists; nothing issues or applies it yet |
 | `fleet/internal/apptest` | A deployment's test: the request, the checks on its answer, and its contract shape. Fleet control and relays both import it | exists |
 | `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, tester, usage outbox | registrar, tunnel endpoint, session router, runner endpoint, tester and session log; no usage outbox yet |
 | `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |

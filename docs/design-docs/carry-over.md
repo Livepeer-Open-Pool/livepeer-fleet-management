@@ -17,7 +17,7 @@ repository's language; nothing is ported without the tests that pin it.
 | `pool/internal/ledger`, `pool/internal/payouts` | `pool/`: ledger and payouts, with new inputs and calendar windows | fee events → usage records |
 | `pool/internal/mail` | `pool/`: mail | — |
 | `pool/internal/core`: machines, assignments, credentials, catalog | `fleet/`: servers, deployments, assignments, credentials | machine → server, app → deployment, runner → instance |
-| `pool/internal/compose`: compose files and signing, the allowlist | `fleet/`: desired state | — |
+| `pool/internal/compose`: compose files and signing, the allowlist | `fleet/internal/desired`, ported with its tests, without the tunnel containers: the agent holds a server's one tunnel | — |
 | `pool/internal/agent` | `fleet/`: the fleet agent | — |
 | `pool/internal/core`: rollouts, test specs; `pool/internal/orchestrator`: the prober | `fleet/`: deployments' rollouts and tests. The test spec and its checks are ported, with their tests, to `fleet/internal/apptest` | probe → test |
 | `pool/internal/core`: promotion and suspension | `pool/`: trust policy, expressed as rotation | runner state → rotation |
