@@ -36,9 +36,9 @@ func is[T error](err error) bool {
 func payout(start time.Time) types.Payout {
 	return types.Payout{WindowStart: start, Status: types.Waiting, PayableWei: "425", CreatedAt: made, Lines: []types.Line{
 		{OwnerID: "member:aaaaaaaaaaaa", MemberID: "aaaaaaaaaaaa", DisplayName: "Alice", Address: "0x8ba1f109551bD432803012645Ac136ddd64DBA72",
-			AmountWei: "85", State: types.Included},
+			AmountWei: "85", State: types.Included, Payment: types.NoPayment},
 		{OwnerID: "member:bbbbbbbbbbbb", MemberID: "bbbbbbbbbbbb", DisplayName: "Bob", Address: "0x71C7656EC7ab88b098defB751B7401B5f6d8976F",
-			AmountWei: "40", State: types.Excluded, Reason: "banned when the payout was made"},
+			AmountWei: "40", State: types.Excluded, Reason: "banned when the payout was made", Payment: types.NoPayment},
 	}}
 }
 

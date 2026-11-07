@@ -2,7 +2,7 @@
   "title": "PayoutLine",
   "description": "One owner's payment in a week's payout: the amount the batch gives them, the address it goes to, and whether it is paid.",
   "type": "object",
-  "required": ["owner_id", "member_id", "display_name", "address", "amount_wei", "state", "reason", "set_by_operator"],
+  "required": ["owner_id", "member_id", "display_name", "address", "amount_wei", "state", "reason", "set_by_operator", "payment", "tx_hash", "problem"],
   "properties": {
     "owner_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$", "description": "The owner the batch names, member:<id> for a member." },
     "member_id": { "type": "string", "pattern": "^([0-9a-f]{12})?$", "description": "The member; empty when no member has the owner's reference." },
@@ -11,6 +11,9 @@
     "amount_wei": { "type": "string", "pattern": "^(0|[1-9][0-9]*)$" },
     "state": { "type": "string", "enum": ["included", "excluded"], "description": "Paid with the payout, or not: what is not paid stays with the operator." },
     "reason": { "type": "string", "pattern": "^[\\s\\S]{0,500}$", "description": "Why the line is excluded, or that the operator included it; empty otherwise." },
-    "set_by_operator": { "type": "boolean", "description": "Whether the operator chose the state; approval then keeps it, where it would otherwise exclude a member banned by then." }
+    "set_by_operator": { "type": "boolean", "description": "Whether the operator chose the state; approval then keeps it, where it would otherwise exclude a member banned by then." },
+    "payment": { "type": "string", "enum": ["none", "to_pay", "sending", "paid", "failed"], "description": "None until an included line is approved; then to be paid, sending (a transaction is stored and may be on chain), paid, or failed (never paid, and safe to try again)." },
+    "tx_hash": { "type": "string", "pattern": "^(0x[0-9a-f]{64})?$", "description": "The transaction that paid it, once paid; else the latest one sent for it, while sending." },
+    "problem": { "type": "string", "pattern": "^[\\s\\S]{0,500}$", "description": "Why the payment failed, or what it waits for; empty otherwise." }
   }
 }

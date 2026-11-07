@@ -21,6 +21,7 @@ import (
 // API is the payouts' part of the pool's API.
 type API struct {
 	Payouts *service.Payouts
+	Sender  *service.Sender // the payout wallet; nil without one
 	Gate    session.Gate
 	Log     *slog.Logger
 }
@@ -31,13 +32,19 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/payouts/{monday}", a.get)
 	mux.HandleFunc("PUT /v1/payouts/{monday}/lines/{owner}", a.setLine)
 	mux.HandleFunc("POST /v1/payouts/{monday}/approve", a.approve)
+	mux.HandleFunc("POST /v1/payouts/{monday}/retry", a.retry)
+	mux.HandleFunc("GET /v1/payout-wallet", a.wallet)
 }
 
-// Run makes the payout of each week the ledger has closed, now and on each
+// Run makes the payout of each week the ledger has closed, and sends
+// approved payouts' payments when there is a payout wallet, now and on each
 // tick, until ctx ends.
-func Run(ctx context.Context, p *service.Payouts, tick <-chan time.Time) {
+func Run(ctx context.Context, p *service.Payouts, sender *service.Sender, tick <-chan time.Time) {
 	for {
 		p.MakeDue(ctx)
+		if sender != nil {
+			sender.Send(ctx)
+		}
 		select {
 		case <-ctx.Done():
 			return
@@ -134,6 +141,40 @@ func (a API) approve(w http.ResponseWriter, r *http.Request) {
 	reply(w, toPayout(p))
 }
 
+func (a API) retry(w http.ResponseWriter, r *http.Request) {
+	by, ok := a.operator(w, r)
+	if !ok {
+		return
+	}
+	start, ok := monday(w, r)
+	if !ok {
+		return
+	}
+	p, err := a.Payouts.Retry(r.Context(), by, start)
+	if a.failed(w, err) {
+		return
+	}
+	reply(w, toPayout(p))
+}
+
+func (a API) wallet(w http.ResponseWriter, r *http.Request) {
+	if _, ok := a.operator(w, r); !ok {
+		return
+	}
+	var wallet types.Wallet
+	var err error
+	if a.Sender != nil {
+		wallet, err = a.Sender.Wallet(r.Context())
+	} else {
+		wallet.OwedWei, err = a.Payouts.Store.Owed(r.Context())
+	}
+	if a.failed(w, err) {
+		return
+	}
+	reply(w, contracts.PayoutWallet{Configured: wallet.Configured, Address: wallet.Address, ChainID: wallet.ChainID,
+		BalanceWei: wallet.BalanceWei, OwedWei: wallet.OwedWei, Problem: wallet.Problem})
+}
+
 func stamp(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -144,10 +185,11 @@ func stamp(t time.Time) string {
 func toPayout(p types.Payout) contracts.Payout {
 	out := contracts.Payout{WindowStart: p.WindowStart.UTC().Format(time.RFC3339), Status: p.Status, PayableWei: p.PayableWei,
 		PayingWei: p.PayingWei(), CreatedAt: stamp(p.CreatedAt), ApprovedAt: stamp(p.ApprovedAt), ApprovedBy: p.ApprovedBy,
-		Lines: make([]contracts.PayoutLine, len(p.Lines))}
+		PaidAt: stamp(p.PaidAt), Problem: p.Problem, Lines: make([]contracts.PayoutLine, len(p.Lines))}
 	for i, l := range p.Lines {
 		out.Lines[i] = contracts.PayoutLine{OwnerID: l.OwnerID, MemberID: l.MemberID, DisplayName: l.DisplayName, Address: l.Address,
-			AmountWei: l.AmountWei, State: l.State, Reason: l.Reason, SetByOperator: l.SetByOperator}
+			AmountWei: l.AmountWei, State: l.State, Reason: l.Reason, SetByOperator: l.SetByOperator, Payment: l.Payment,
+			TxHash: l.TxHash, Problem: l.Problem}
 	}
 	return out
 }

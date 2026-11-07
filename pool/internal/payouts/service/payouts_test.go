@@ -159,10 +159,11 @@ func TestEachClosedWeekBecomesAPayoutOfTheLinesItPays(t *testing.T) {
 		t.Fatalf("%+v", p)
 	}
 	want := []types.Line{
-		{OwnerID: "member:aaaaaaaaaaaa", MemberID: "aaaaaaaaaaaa", DisplayName: "Alice", Address: alice, AmountWei: "85", State: types.Included},
+		{OwnerID: "member:aaaaaaaaaaaa", MemberID: "aaaaaaaaaaaa", DisplayName: "Alice", Address: alice, AmountWei: "85", State: types.Included, Payment: types.NoPayment},
 		{OwnerID: "member:bbbbbbbbbbbb", MemberID: "bbbbbbbbbbbb", DisplayName: "Bob", Address: bob, AmountWei: "40", State: types.Excluded,
-			Reason: "banned when the payout was made"},
-		{OwnerID: "member:dddddddddddd", AmountWei: "5", State: types.Excluded, Reason: "no member has this reference"},
+			Reason: "banned when the payout was made", Payment: types.NoPayment},
+		{OwnerID: "member:dddddddddddd", AmountWei: "5", State: types.Excluded, Reason: "no member has this reference",
+			Payment: types.NoPayment},
 	}
 	for i := range want {
 		if p.Lines[i] != want[i] {
