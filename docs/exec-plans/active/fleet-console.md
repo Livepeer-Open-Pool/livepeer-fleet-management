@@ -41,6 +41,7 @@ the console and the CLI are its clients and hold no state of their own.
 | The fleet console: sign-in and servers | `lfm-qrh.4` | — |
 | The fleet console: deployments, prices and tests | `lfm-qrh.5` | `lfm-qrh.4` |
 | The fleet console: usage | `lfm-qrh.6` | `lfm-qrh.2`, `lfm-qrh.4` |
+| Browser tests for the console against a real fleet control | `lfm-qrh.8` | `lfm-qrh.4` |
 
 Usage comes first because the operator's journey ends with it, and the pool
 (roadmap steps 6 and 7) reads the same log. The console's pages follow the
@@ -72,6 +73,13 @@ journey's order; the CLI wraps the same calls.
   times with varying precision and text order must be time order. An hourly
   summary reaches 31 days and a daily one 366; precomputed totals wait until
   the log is large enough to need them.
+- **2026-11-07. The console is one Gyral element in light DOM**
+  (`lfm-qrh.4`): page-level content the document's stylesheet styles, its
+  views split into pure functions and its reducers tested without a DOM. Each
+  row's action is a form of its own, with its own in-flight state. Fleet
+  control answers CORS for the origins in `console_origins` only, and never on
+  relays' endpoints; the host serving the console sends its
+  Content-Security-Policy, which Vite's dev and preview servers send too.
 - **2026-11-07. The console signs in with an API token** for now, as the CLI
   does; operator accounts wait until more than one person runs a fleet.
 

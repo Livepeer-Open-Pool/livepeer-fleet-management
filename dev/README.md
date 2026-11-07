@@ -61,6 +61,13 @@ The fleet CLI drives the stack's fleet control as an operator would:
 FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT FLEET_TOKEN=$LFM_API_TOKEN go run ./fleet/cmd/fleet servers
 ```
 
+So does the fleet console, at <http://127.0.0.1:5173>; sign in with
+`$LFM_API_TOKEN`. The stack's fleet control allows that origin.
+
+```bash
+FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT pnpm -C web/apps/fleet-console dev
+```
+
 ## How it is kept apart
 
 `tools/cmd/devenv` writes `dev/.state/env` the first time: the project name
