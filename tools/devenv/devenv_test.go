@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/tools/devenv"
 )
@@ -153,5 +154,49 @@ func TestAWorktreeHasARegistryPort(t *testing.T) {
 	older, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
 	if err != nil || older.RegistryPort != 23659 {
 		t.Fatalf("an older file gains the port from its block: %+v, %v", older, err)
+	}
+}
+
+func TestAWorktreeHasThePoolsPortSecretsAndFirstDay(t *testing.T) {
+	env, err := devenv.Allocate("/work/pool", allFree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.PoolPort != env.NodePort+10 {
+		t.Errorf("the pool's port is %d, want the block's eleventh, %d", env.PoolPort, env.NodePort+10)
+	}
+	for name, secret := range map[string]string{"pool API token": env.PoolAPIToken, "reader token": env.ReaderToken, "session secret": env.SessionSecret} {
+		if len(secret) != 64 {
+			t.Errorf("the %s is %q, want 32 random bytes in hex", name, secret)
+		}
+	}
+	if env.PoolAPIToken == env.ReaderToken || env.ReaderToken == env.SessionSecret {
+		t.Error("the pool's secrets should differ")
+	}
+	if want := time.Now().UTC().Format(time.DateOnly); env.CountsFrom != want {
+		t.Errorf("the pool counts from %q, want the day the stack was set up, %s", env.CountsFrom, want)
+	}
+}
+
+func TestAnOlderFileGainsThePoolsPortSecretsAndFirstDay(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "env")
+	older := "LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_NODE_METRICS_PORT=23651\nLFM_FAKEAPP_PORT=23652\n" +
+		"LFM_METRICS_PORT=23653\nLFM_LOGS_PORT=23654\nLFM_TRACES_PORT=23655\nLFM_OTLP_PORT=23656\nLFM_RELAY_PORT=23657\n" +
+		"LFM_BOOTSTRAP_SECRET=abc\nLFM_CONTROL_PORT=23658\nLFM_API_TOKEN=def\nLFM_RELAY_TOKEN=ghi\nLFM_REGISTRY_PORT=23659\n"
+	if err := os.WriteFile(file, []byte(older), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if env.PoolPort != 23660 || env.PoolAPIToken == "" || env.ReaderToken == "" || env.SessionSecret == "" || env.CountsFrom == "" {
+		t.Fatalf("got %+v", env)
+	}
+	data, _ := os.ReadFile(file)
+	for _, line := range []string{"LFM_POOL_PORT=23660\n", "LFM_COUNTS_FROM=" + env.CountsFrom + "\n", "LFM_SESSION_SECRET=" + env.SessionSecret + "\n"} {
+		if !strings.Contains(string(data), line) {
+			t.Errorf("the file should now hold %q:\n%s", line, data)
+		}
 	}
 }

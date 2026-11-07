@@ -103,6 +103,85 @@ services:
     depends_on:
       vector: {condition: service_started, required: false}
 
+  # The node's payments database, created by the pinned node with its own
+  # migrations, as `livepeer orchestrator redemptions` creates it; the
+  # redemption reader reads it. This stack's node is off-chain and settles no
+  # tickets, so the reader finds none; the pool's ledger books usage anyway.
+  payments-db:
+    image: ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27
+    # The node wants the file to exist, owner-only, before it migrates it.
+    user: "0:0"
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - >-
+        [ -f /data/payments.sqlite ] || { touch /data/payments.sqlite && chmod 600 /data/payments.sqlite; } &&
+        exec /usr/local/bin/livepeer orchestrator redemptions --network offchain --config= --data-dir /data
+        --redeemer-db /data/payments.sqlite
+    volumes:
+      - payments:/data
+    restart: "no"
+
+  # The pool: its ledger reads fleet control's usage log, and its API serves
+  # the operator (openpool, with the pool's API token) and the sites. Without
+  # a mail section it mails no sign-in codes.
+  pool:
+    build:
+      context: ..
+      dockerfile: dev/pool.Dockerfile
+    command: ["-config", "/etc/pool/pool.json"]
+    configs:
+      - source: pool
+        target: /etc/pool/pool.json
+    secrets:
+      # Fleet control's operator token, with which the pool reads its usage
+      # log and registers members' servers.
+      - source: api_token
+        uid: "65532"
+        mode: 0400
+      - source: pool_api_token
+        uid: "65532"
+        mode: 0400
+      - source: reader_token
+        uid: "65532"
+        mode: 0400
+      - source: session_secret
+        uid: "65532"
+        mode: 0400
+    volumes:
+      - pool-data:/var/lib/pool
+    ports:
+      - 127.0.0.1:${LFM_POOL_PORT}:8090
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/healthz"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+    depends_on:
+      fleet-control: {condition: service_healthy}
+      vector: {condition: service_started, required: false}
+
+  # The redemption reader: it reads the node's payments database and delivers
+  # what the node settled to the pool. It runs as the node's user, root here,
+  # since the node keeps the file owner-only.
+  reader:
+    build:
+      context: ..
+      dockerfile: dev/pool.Dockerfile
+    entrypoint: ["/usr/local/bin/pool-redemption-reader"]
+    command: ["-config", "/etc/pool/reader.json"]
+    user: "0:0"
+    configs:
+      - source: reader
+        target: /etc/pool/reader.json
+    secrets:
+      - source: reader_token
+    volumes:
+      - payments:/data
+    depends_on:
+      payments-db: {condition: service_completed_successfully}
+      pool: {condition: service_healthy}
+      vector: {condition: service_started, required: false}
+
   # A relay serving what fleet control says: in this stack, deployments "echo"
   # (single-shot), "live" (persistent) and "broken" (whose test the fake app
   # fails, so it never enters rotation) on server gpu-1, and "live-far" on
@@ -320,6 +399,8 @@ volumes:
   logs: {}
   relay-state: {}
   control-data: {}
+  pool-data: {}
+  payments: {}
 
 secrets:
   # Compose writes each to /run/secrets/<name> in the containers that use it.
@@ -337,6 +418,13 @@ secrets:
     environment: LFM_API_TOKEN
   relay_token:
     environment: LFM_RELAY_TOKEN
+  # The pool's: the operator's API token, the reader's token and the session secret.
+  pool_api_token:
+    environment: LFM_POOL_API_TOKEN
+  reader_token:
+    environment: LFM_READER_TOKEN
+  session_secret:
+    environment: LFM_SESSION_SECRET
   # The relay's self-signed certificate for QUIC; tools/devenv writes both.
   relay_tls_key:
     file: ${LFM_STATE_DIR:?run dev/up.sh}/relay-tls.key
@@ -377,6 +465,38 @@ configs:
         "state_dir": "/var/lib/fleet-relay",
         "control_url": "http://fleet-control:8080",
         "control_token_file": "/run/secrets/relay_token"
+      }
+  # Inline, so Compose fills in the day this worktree's stack was set up. The
+  # sites' development servers may call it (sites) and sign wallets in
+  # (sign_in.domains): the admin site on 5173, the member site on 5174 and the
+  # public site on 4173.
+  pool:
+    content: |
+      {
+        "listen": ":8090",
+        "database": "/var/lib/pool/pool.db",
+        "control_api": "http://fleet-control:8080",
+        "control_token_file": "/run/secrets/api_token",
+        "reader_token_file": "/run/secrets/reader_token",
+        "api_token_file": "/run/secrets/pool_api_token",
+        "counts_from": "${LFM_COUNTS_FROM}",
+        "sign_in": {
+          "session_secret_file": "/run/secrets/session_secret",
+          "domains": ["127.0.0.1:5173", "127.0.0.1:5174"],
+          "operator_email": "ops@open-pool.test"
+        },
+        "people": { "region": "local", "region_name": "Local", "admin_site": "http://127.0.0.1:5173" },
+        "settings": { "commission": "0.15", "batches_need_approval": true },
+        "sites": { "origins": ["http://127.0.0.1:5173", "http://127.0.0.1:5174", "http://127.0.0.1:4173"] }
+      }
+  reader:
+    content: |
+      {
+        "payments_database": "/data/payments.sqlite",
+        "node_id": "local-1",
+        "pool_api": "http://pool:8090",
+        "pool_token_file": "/run/secrets/reader_token",
+        "poll_every": "1m"
       }
   relay_tls_cert:
     file: ${LFM_STATE_DIR:?run dev/up.sh}/relay-tls.crt
