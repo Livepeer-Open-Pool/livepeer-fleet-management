@@ -57,6 +57,16 @@ database from verbatim copies of the node's migration files, checked against
 the checksums the node records. Tickets in every redemption phase are not
 tested yet: only settled ones and ones not yet settled.
 
+The pool's ledger is tested against fleet control's usage log in the same
+package: `go build` makes a fleet control from the checkout, which starts with
+an empty database. Usage enters as a relay delivers it, through the relay
+endpoint, twice, and the ledger reads it as the pool does, a page of 500 at a
+time through `GET /v1/usage`, stopped after the first page and started again.
+Each record is booked once, in the window it ended in, and none from before
+the pool counts, so the test fails if the pool's reading of the log and fleet
+control's answers drift apart. Fleet control needs no servers for this: it
+keeps the owner each relay writes into a record.
+
 The fleet console's browser tests live in `web/apps/fleet-console/e2e` and
 run with `make web-browser`. Playwright drives Chromium through the built
 console, served by `vite preview` with the policy a host sends, against a

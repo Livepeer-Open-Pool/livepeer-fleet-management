@@ -1,7 +1,8 @@
 //go:build contract
 
-// Package contracttest runs the pool's parts against the pinned node: its
-// payments database, created by the node itself.
+// Package contracttest runs the pool's parts against what they read: the
+// pinned node's payments database, created by the node itself, and a fleet
+// control built from this checkout.
 package contracttest
 
 import (
