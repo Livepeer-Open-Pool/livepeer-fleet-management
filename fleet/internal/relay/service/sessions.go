@@ -22,13 +22,13 @@ type Sessions struct {
 	prefix string // the relay's app ids are prefix + deployment id
 	log    *slog.Logger
 	mu     sync.Mutex
-	open   map[string]time.Time // session id → when it was reserved
+	open   map[string]opened // session id → its app, and when it was reserved
 }
 
 // NewSessions returns an empty session table for the relay relayID, binding
 // and freeing sessions in fleet.
 func NewSessions(fleet *Fleet, relayID string, log *slog.Logger) *Sessions {
-	return &Sessions{fleet: fleet, prefix: relayID + "-", log: log, open: map[string]time.Time{}}
+	return &Sessions{fleet: fleet, prefix: relayID + "-", log: log, open: map[string]opened{}}
 }
 
 // Observe records one session event from the node. A reserved session is
@@ -61,16 +61,38 @@ func (s *Sessions) Observe(e nodetypes.SessionEvent) {
 	defer s.mu.Unlock()
 	switch e.Kind {
 	case nodetypes.Reserved:
-		s.open[e.Session] = e.At
+		s.open[e.Session] = opened{app: e.AppID, at: e.At}
 		s.log.Info("session reserved", "event", "session_reserved", "app_id", e.AppID, "session_id", e.Session)
 	case nodetypes.Released:
 		attrs := []any{"event", "session_released", "app_id", e.AppID, "session_id", e.Session}
 		if start, ok := s.open[e.Session]; ok {
-			attrs = append(attrs, "duration_ms", e.At.Sub(start).Milliseconds())
+			attrs = append(attrs, "duration_ms", e.At.Sub(start.at).Milliseconds())
 			delete(s.open, e.Session)
 		}
 		s.log.Info("session released", attrs...)
 	}
+}
+
+// opened is a session reserved and not yet released.
+type opened struct {
+	app string
+	at  time.Time
+}
+
+// EndAll releases every open session at at, as the node would have: for a
+// node that restarted, which forgets its sessions and never releases them.
+// Each one's usage ends then, and its server's place is freed.
+func (s *Sessions) EndAll(at time.Time) int {
+	s.mu.Lock()
+	ended := make([]nodetypes.SessionEvent, 0, len(s.open))
+	for session, o := range s.open {
+		ended = append(ended, nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: o.app, Session: session, At: at})
+	}
+	s.mu.Unlock()
+	for _, e := range ended {
+		s.Observe(e)
+	}
+	return len(ended)
 }
 
 // Open counts the sessions reserved and not yet released.

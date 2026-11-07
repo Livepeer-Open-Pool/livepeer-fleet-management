@@ -240,6 +240,91 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	t.Run("a relay killed mid-session comes back and serves, the session it lost no longer taking capacity", func(t *testing.T) {
+		lost, _ := reserve(t, stack, "relay-1-live")
+		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", lost)
+		})
+		stack.must("kill", "relay")
+		restarted := time.Now()
+		stack.startKilled("relay", restarted)
+		waitFor(t, "the restarted relay to re-attach", 15*time.Second, func() bool {
+			return hasEvent(stack.logs("relay", restarted), "reattached")
+		})
+		waitFor(t, "the node to offer live again", 45*time.Second, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-live/session")
+		})
+		// The node holds the lost session until it is stopped; once it is, live
+		// takes its two sessions again.
+		stop(t, stack, "relay-1-live", lost)
+		tryReserve := func(app string) (string, bool) {
+			resp, err := http.Post(stack.node+"/apps/"+app+"/session", "application/json", nil)
+			if err != nil {
+				return "", false
+			}
+			defer resp.Body.Close()
+			var body struct {
+				SessionID string `json:"session_id"`
+			}
+			if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&body) != nil || body.SessionID == "" {
+				return "", false
+			}
+			return body.SessionID, true
+		}
+		var first, second string
+		waitFor(t, "live to take two sessions again", 30*time.Second, func() bool {
+			var ok bool
+			if first == "" {
+				if first, ok = tryReserve("relay-1-live"); !ok {
+					return false
+				}
+			}
+			second, ok = tryReserve("relay-1-live")
+			return ok
+		})
+		stop(t, stack, "relay-1-live", first)
+		stop(t, stack, "relay-1-live", second)
+	})
+
+	t.Run("a node killed mid-session ends the session's usage, and the relay registers again", func(t *testing.T) {
+		session, _ := reserve(t, stack, "relay-1-live")
+		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
+		})
+		// Stopped, the node releases its sessions itself; killed, as a crash
+		// would, it forgets them and its runners without a word.
+		stack.must("kill", "node")
+		restarted := time.Now()
+		stack.startKilledUntil("node", restarted, func(logs string) bool { return strings.Contains(logs, "event=started") })
+		// The relay ends the session's usage, registers again, and its apps are
+		// listed again.
+		waitFor(t, "the relay to end the sessions the node forgot", 60*time.Second, func() bool {
+			return hasEvent(stack.logs("relay", restarted), "sessions_ended_by_node")
+		})
+		waitFor(t, "the relay to register again", 60*time.Second, func() bool {
+			return hasEvent(stack.logs("relay", restarted), "registered")
+		})
+		waitForDiscovery(t, stack, true, 30*time.Second)
+		waitFor(t, "fleet control to have the session's usage", 30*time.Second, func() bool {
+			var page contracts.UsageFeedPage
+			stack.operator(t, http.MethodGet, "/v1/usage?limit=1000", "", &page)
+			for _, e := range page.Entries {
+				if e.Record.SessionID == session && e.Record.DurationMs > 0 {
+					return true
+				}
+			}
+			return false
+		})
+		// A new session goes as before.
+		waitFor(t, "the node to offer live again", 45*time.Second, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-live/session")
+		})
+		again, _ := reserve(t, stack, "relay-1-live")
+		stop(t, stack, "relay-1-live", again)
+	})
+
 	t.Run("an instance enters rotation once its test passes, and one that fails never does", func(t *testing.T) {
 		var gpu1 contracts.Server
 		waitFor(t, "echo to pass its test and broken to fail its own", 15*time.Second, func() bool {
@@ -409,6 +494,7 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 			return hasEvent(stack.logs("agent2", retired), "tunnel_refused")
 		})
 	})
+
 }
 
 // waitForDiscovery waits until the node lists the relay's app, or until it
@@ -730,7 +816,13 @@ func (s *stack) logs(service string, since time.Time) string {
 // two networks, under rootless Docker, stayed exited 6 times in 40. So this
 // waits for Docker to see the kill through, then starts the service until it
 // logs its start, three times at most, saying each time what Docker saw.
+// Our services log a JSON start event; the node logs event=started.
 func (s *stack) startKilled(service string, killed time.Time) {
+	s.t.Helper()
+	s.startKilledUntil(service, killed, func(logs string) bool { return hasEvent(logs, "start") })
+}
+
+func (s *stack) startKilledUntil(service string, killed time.Time, started func(logs string) bool) {
 	s.t.Helper()
 	waitFor(s.t, "Docker to stop the killed "+service, 30*time.Second, func() bool {
 		out, _ := s.run(time.Minute, "ps", "--all", "--format", "{{.State}}", service)
@@ -739,7 +831,7 @@ func (s *stack) startKilled(service string, killed time.Time) {
 	for attempt := 1; ; attempt++ {
 		s.must("start", service)
 		for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(200 * time.Millisecond) {
-			if hasEvent(s.logs(service, killed), "start") {
+			if started(s.logs(service, killed)) {
 				return
 			}
 		}

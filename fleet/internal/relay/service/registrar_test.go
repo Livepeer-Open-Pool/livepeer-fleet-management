@@ -486,3 +486,36 @@ func TestTheRegistrarWaitsForItsFirstCatalog(t *testing.T) {
 	f.Update(types.Catalog{Revision: 1, Deployments: deployments})
 	node.waitForHeartbeats(t, 1)
 }
+
+func TestANodeThatForgetsTheRunnerEndsEverySessionItHad(t *testing.T) {
+	node := newFakeNode(
+		answer{resp: registered("sec", "")},
+		answer{err: &nodetypes.Refusal{Status: http.StatusUnauthorized, Message: "invalid runner credential"}},
+	)
+	cfg := relayConfig()
+	f := service.NewFleet(echoAndLive())
+	f.Connect("gpu-0", link("a"))
+	sessions := service.NewSessions(f, cfg.RelayID, quiet())
+	meter := &service.Meter{Fleet: f, RelayID: cfg.RelayID}
+	sessions.Meter = meter
+	r := service.NewRegistrar(cfg, node, f, sessions, &memory{}, quiet())
+	beat(t, r)
+	started := time.Now().Add(-time.Minute)
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-live", Session: "s1", Token: "tok", At: started})
+
+	// The node restarted: it refuses the runner's secret, and has forgotten
+	// its sessions, so it will never release them.
+	if _, err := r.Beat(context.Background()); err == nil {
+		t.Fatal("the refusal should be reported")
+	}
+	if sessions.Open() != 0 {
+		t.Fatalf("%d sessions still open after the node forgot them", sessions.Open())
+	}
+	if _, bound := f.ServerOf("s1"); bound {
+		t.Fatal("s1 still holds its place on gpu-0")
+	}
+	records := meter.Take(time.Now().Add(time.Hour))
+	if len(records) != 1 || records[0].SessionID != "s1" || records[0].EndedAt == "" || records[0].DurationMs < 60_000 {
+		t.Fatalf("s1's usage: %+v", records)
+	}
+}
