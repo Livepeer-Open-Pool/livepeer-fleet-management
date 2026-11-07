@@ -1,6 +1,8 @@
 // Command pool runs Open Pool's service. So far it keeps the pool's ledger:
 // it reads fleet control's usage log by number, through the Control API, and
-// books each record once, in its payout window.
+// serves the pool's API, where the redemption reader delivers what the node
+// settled. Each record and each redemption is booked once, in its payout
+// window, from the first day the pool counts.
 //
 //	pool -config pool.json
 package main
@@ -46,8 +48,28 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	defer ledger.Close()
+	log := logging.New(os.Stdout, "pool")
+	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, CountsFrom: cfg.CountsFrom, Log: log}
+	srv := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	served := make(chan error, 1)
+	go func() { served <- srv.ListenAndServe() }()
+	log.Info("listening", "event", "start", "listen", cfg.Listen, "counts_from", cfg.CountsFrom.Format("2006-01-02"))
+
 	control := runtime.Control{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 30 * time.Second}}
 	ticker := time.NewTicker(cfg.PollEvery)
 	defer ticker.Stop()
-	return runtime.Run(ctx, ledger, control, ticker.C, logging.New(os.Stdout, "pool"))
+	ran := make(chan error, 1)
+	go func() { ran <- runtime.Run(ctx, ledger, control, cfg.CountsFrom, ticker.C, log) }()
+
+	select {
+	case err := <-served:
+		return err
+	case err := <-ran:
+		if err != nil {
+			return err
+		}
+	}
+	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	return srv.Shutdown(shutdown)
 }

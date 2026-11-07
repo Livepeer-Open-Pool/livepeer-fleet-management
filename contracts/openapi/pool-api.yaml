@@ -1,0 +1,55 @@
+openapi: 3.0.3
+info:
+  title: Pool API
+  version: 0.1.0
+  description: >
+    How the pool's own parts talk to the pool service. Every body is JSON
+    described by a schema in contracts/schemas. Endpoints arrive with the
+    features that need them; see docs/PLANS.md.
+paths:
+  /healthz:
+    get:
+      operationId: health
+      summary: Whether the pool service is serving
+      responses:
+        "200":
+          description: Serving.
+  /v1/redemptions:
+    post:
+      operationId: reportRedemptions
+      summary: The redemption reader delivers the tickets the node settled
+      description: >
+        Delivery is at least once: a redemption whose ticket_id the ledger
+        holds is not added again, so the reader may send one twice. Each new
+        redemption is booked in the payout window it settled in, or in the
+        window still open when that one has closed; one that settled before
+        the pool counts from is not booked. The reader authenticates with the
+        reader token.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/redemption-report.schema.json"
+      responses:
+        "204":
+          description: Kept.
+        "400":
+          description: The body is not a redemption report.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The reader token is missing or wrong.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer

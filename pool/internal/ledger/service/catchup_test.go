@@ -60,7 +60,7 @@ func TestReadsTheLogAPageAtATimeFromWhereItLeftOff(t *testing.T) {
 	ctx := context.Background()
 	l := ledger(t)
 	f := &feed{size: 2, entries: []types.Usage{entry(1, "a"), entry(2, "b"), entry(3, "c")}}
-	if added, err := service.CatchUp(ctx, l, f); err != nil || added != 3 {
+	if added, _, err := service.CatchUp(ctx, l, f, time.Time{}); err != nil || added != 3 {
 		t.Fatalf("got %d, %v", added, err)
 	}
 	if want := []int64{0, 2, 3}; !equal(f.asked, want) {
@@ -68,7 +68,7 @@ func TestReadsTheLogAPageAtATimeFromWhereItLeftOff(t *testing.T) {
 	}
 	f.entries = append(f.entries, entry(4, "d"))
 	f.asked = nil
-	if added, err := service.CatchUp(ctx, l, f); err != nil || added != 1 || f.asked[0] != 3 {
+	if added, _, err := service.CatchUp(ctx, l, f, time.Time{}); err != nil || added != 1 || f.asked[0] != 3 {
 		t.Fatalf("got %d, %v, asked after %v", added, err, f.asked)
 	}
 }
@@ -77,7 +77,7 @@ func TestKeepsEveryRecordOnceWhenTheLogHoldsItTwice(t *testing.T) {
 	ctx := context.Background()
 	l := ledger(t)
 	f := &feed{size: 2, entries: []types.Usage{entry(1, "a"), entry(2, "b"), entry(3, "a"), entry(4, "b")}}
-	if added, err := service.CatchUp(ctx, l, f); err != nil || added != 2 {
+	if added, _, err := service.CatchUp(ctx, l, f, time.Time{}); err != nil || added != 2 {
 		t.Fatalf("got %d, %v", added, err)
 	}
 	if got, _ := l.Booked(ctx, types.WindowOf(monday)); len(got) != 2 {
@@ -96,14 +96,14 @@ func TestAFailedPageLeavesTheCursorAfterTheLastOneBooked(t *testing.T) {
 			}
 			return nil
 		}}
-	if added, err := service.CatchUp(ctx, l, f); !errors.Is(err, down) || added != 1 {
+	if added, _, err := service.CatchUp(ctx, l, f, time.Time{}); !errors.Is(err, down) || added != 1 {
 		t.Fatalf("got %d, %v", added, err)
 	}
 	if after, _ := l.Cursor(ctx); after != 1 {
 		t.Fatalf("got cursor %d", after)
 	}
 	f.fail = nil
-	if added, err := service.CatchUp(ctx, l, f); err != nil || added != 1 {
+	if added, _, err := service.CatchUp(ctx, l, f, time.Time{}); err != nil || added != 1 {
 		t.Fatalf("got %d, %v", added, err)
 	}
 }
@@ -118,4 +118,41 @@ func equal(a, b []int64) bool {
 		}
 	}
 	return true
+}
+
+func TestCountsNoUsageFromBeforeThePoolStarted(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(t)
+	countsFrom := monday.Add(2 * time.Minute)
+	f := &feed{size: 10, entries: []types.Usage{entry(1, "before"), entry(2, "at"), entry(3, "after")}}
+	added, ignored, err := service.CatchUp(ctx, l, f, countsFrom)
+	if err != nil || added != 2 || ignored != 1 {
+		t.Fatalf("got %d added, %d ignored, %v", added, ignored, err)
+	}
+	if after, _ := l.Cursor(ctx); after != 3 {
+		t.Fatalf("the cursor moves past what is not counted: got %d", after)
+	}
+	booked, _ := l.Booked(ctx, types.WindowOf(monday))
+	if len(booked) != 2 || booked[0].RecordID != "at" || booked[1].RecordID != "after" {
+		t.Fatalf("got %+v", booked)
+	}
+}
+
+func TestTakesEachRedemptionOnceAndNoneFromBeforeThePoolStarted(t *testing.T) {
+	ctx := context.Background()
+	l := ledger(t)
+	countsFrom := monday
+	settled := func(id string, at time.Time) types.Redemption {
+		return types.Redemption{TicketID: id, NodeID: "us-east-1", FaceValueWei: "1", SettledAt: at}
+	}
+	rs := []types.Redemption{settled("history", monday.Add(-time.Hour)), settled("a", monday), settled("b", monday.Add(time.Hour))}
+	if added, ignored, err := service.TakeRedemptions(ctx, l, rs, countsFrom); err != nil || added != 2 || ignored != 1 {
+		t.Fatalf("got %d added, %d ignored, %v", added, ignored, err)
+	}
+	if added, ignored, err := service.TakeRedemptions(ctx, l, rs, countsFrom); err != nil || added != 0 || ignored != 1 {
+		t.Fatalf("again: got %d added, %d ignored, %v", added, ignored, err)
+	}
+	if got, _ := l.Redemptions(ctx, types.WindowOf(monday)); len(got) != 2 {
+		t.Fatalf("got %+v", got)
+	}
 }

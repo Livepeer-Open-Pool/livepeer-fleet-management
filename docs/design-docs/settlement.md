@@ -11,13 +11,19 @@ For each window:
 
 ```text
 payable        = pot × (1 − commission)
-member payment = payable × member's usage value ÷ all members' usage value
+member payment = payable × member's usage value ÷ all usage value
 ```
 
+All usage value is every owner's, the operator's own servers included: the
+operator keeps its servers' share of the payable, so members are paid for what
+their servers served and never for what the operator's served. When the
+operator runs no servers of its own, it is all members' usage value. A window
+with no usage at all carries its pot over to the next one.
+
 Amounts round down to the wei. The commission is the operator's (15% by
-default). The rule, the batches, approval, and sending one stored transaction
-per payment carry over unchanged from the go-livepeer pool; only the two inputs
-and the window clock change.
+default). The batches, approval, and sending one stored transaction per
+payment carry over unchanged from the go-livepeer pool; the two inputs, the
+operator's own usage counting in the weights, and the window clock change.
 
 ## The pot: what the node redeemed
 
@@ -71,9 +77,13 @@ per id.
 
 ## Windows
 
-Windows are **7 calendar days, UTC**. The node records when a ticket settled,
-not its round, and usage records are timestamped, so a calendar window needs no
-other clock.
+Windows are **7 calendar days, UTC**: ISO weeks, from Monday 00:00. The node
+records when a ticket settled, not its round, and usage records are
+timestamped, so a calendar window needs no other clock.
+
+The pool counts from a first day the operator sets. The node's database holds
+every ticket it ever redeemed, so redemptions that settled, and usage that
+ended, before that day are not counted.
 
 - A session that spans two windows counts in the window it ended in.
 - A window closes after its end plus a settle delay (10 minutes by default),

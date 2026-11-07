@@ -94,7 +94,7 @@ func TestCatchesUpNowAndAtEveryTick(t *testing.T) {
 	ticks := make(chan time.Time)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
-	go func() { done <- runtime.Run(ctx, s, f, ticks, logging.New(l, "pool")) }()
+	go func() { done <- runtime.Run(ctx, s, f, time.Time{}, ticks, logging.New(l, "pool")) }()
 
 	if got := l.wait(t, 1)[0]; got["event"] != "usage_booked" || got["records"] != 2.0 || got["after"] != 2.0 {
 		t.Fatalf("got %v", got)

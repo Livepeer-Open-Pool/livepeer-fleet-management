@@ -54,19 +54,26 @@ when that one has closed, so a late arrival is paid late rather than lost.
 
 ## Decision log
 
-- **2026-11-07. To confirm: a window starts on Monday, 00:00 UTC**, so
-  windows are ISO weeks. The design says 7 calendar days and leaves the first
-  day open.
-- **2026-11-07. To confirm: the weights are members' usage only.** Usage on a
-  server the operator owns (`owner_id` `operator`) counts toward no one's
-  share, so members split the whole payable even when the operator's own
-  servers earned part of the pot. This follows the rule as written ("all
-  members' usage value") and the member journey. The other reading counts the
-  operator's usage in the total and keeps the operator's share; it changes
-  every member's payment whenever the operator runs servers of its own.
-- **2026-11-07. To confirm: a pot with no member usage carries over** to the
-  next window, since the rule would divide by zero; the window closes with an
-  empty batch and says so.
+- **2026-11-07. A window starts on Monday, 00:00 UTC**, so windows are ISO
+  weeks. The design said 7 calendar days and left the first day open; the
+  operator confirmed it.
+- **2026-11-07. Every owner's usage counts in the weights**, the operator's
+  own servers (`owner_id` `operator`) included, and the operator keeps its
+  servers' share of the payable. Members are paid for what their own servers
+  served, never for what the operator's served. The design first said "all
+  members' usage value"; the operator chose this reading over splitting the
+  whole payable among members. When the operator runs no servers of its own,
+  the two pay the same.
+- **2026-11-07. A pot with no usage carries over** to the next window, since
+  the rule would divide by zero; the window closes with an empty batch and
+  says so. It happens when tickets earned in one week settle in the next, and
+  nothing at all was served in that next week. The operator confirmed it.
+- **2026-11-07. The pool counts from a first day** (`counts_from`,
+  `lfm-7n7.3`). The node's database holds every ticket it ever redeemed, and
+  the reader delivers them all; with a pot carried over, the node's history
+  before the pool started would land in the first payout. Redemptions that
+  settled, and usage that ended, before that day are not booked; the usage
+  cursor still moves past them.
 - **2026-11-07. Amounts round down at each step**: the payable is the pot
   times one minus the commission, rounded down to the wei, and each payment is
   the payable times its share, rounded down. What rounding leaves stays in the
@@ -91,6 +98,14 @@ when that one has closed, so a late arrival is paid late rather than lost.
   closed; the ISO-week rule lives in `types.WindowOf` alone, so changing it is
   one function. The pool reads with the operator's API token, since fleet
   control has one.
+
+- **2026-11-07. The reader delivers to the pool's API** (`lfm-7n7.3`): a
+  `RedemptionReport` to `POST /v1/redemptions`, in batches of 500, with a
+  token of its own that the pool keeps only as its SHA-256. It keeps what it
+  could not deliver in memory and tries again at the next tick; after a
+  restart it reads, and sends, every settled ticket again, and the pool keeps
+  one per ticket. A ticket the contract refuses is logged as an error and set
+  aside, so one bad row cannot hold up the rest.
 
 ## Surprises
 

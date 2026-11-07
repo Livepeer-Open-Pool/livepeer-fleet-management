@@ -74,7 +74,8 @@ func (p *Payments) Migrations(ctx context.Context) ([]types.Migration, error) {
 func (p *Payments) Settled(ctx context.Context, since time.Time) ([]types.Redemption, error) {
 	from := since.UTC().Truncate(time.Second).Add(-time.Second).Format("2006-01-02T15:04:05Z")
 	rows, err := p.db.QueryContext(ctx,
-		`SELECT sig, face_value, redeemed_at FROM winning_tickets WHERE redeemed_at IS NOT NULL AND redeemed_at >= ?`, from)
+		`SELECT sig, face_value, payer_address, recipient, COALESCE(tx_hash, ''), redeemed_at
+		FROM winning_tickets WHERE redeemed_at IS NOT NULL AND redeemed_at >= ?`, from)
 	if err != nil {
 		return nil, fmt.Errorf("reading settled tickets: %w", err)
 	}
@@ -82,8 +83,8 @@ func (p *Payments) Settled(ctx context.Context, since time.Time) ([]types.Redemp
 	var out []types.Redemption
 	for rows.Next() {
 		var sig, face []byte
-		var settled string
-		if err := rows.Scan(&sig, &face, &settled); err != nil {
+		var sender, recipient, tx, settled string
+		if err := rows.Scan(&sig, &face, &sender, &recipient, &tx, &settled); err != nil {
 			return nil, err
 		}
 		at, err := time.Parse(time.RFC3339Nano, settled)
@@ -93,7 +94,8 @@ func (p *Payments) Settled(ctx context.Context, since time.Time) ([]types.Redemp
 		if at.Before(since) {
 			continue
 		}
-		out = append(out, types.Redemption{Sig: "0x" + hex.EncodeToString(sig), FaceValueWei: new(big.Int).SetBytes(face), SettledAt: at.UTC()})
+		out = append(out, types.Redemption{Sig: "0x" + hex.EncodeToString(sig), FaceValueWei: new(big.Int).SetBytes(face),
+			Sender: sender, Recipient: recipient, TxHash: tx, SettledAt: at.UTC()})
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

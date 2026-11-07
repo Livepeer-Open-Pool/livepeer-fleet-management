@@ -12,7 +12,7 @@ so a Go relay and a TypeScript page accept and refuse the same documents.
 | Path | Holds |
 | --- | --- |
 | `contracts/schemas/*.schema.json` | One contract per file: an object type, its fields and what each may hold |
-| `contracts/openapi/control-api.yaml` | The Control API's endpoints, whose bodies refer to those schemas |
+| `contracts/openapi/control-api.yaml`, `contracts/openapi/pool-api.yaml` | The Control API's and the pool API's endpoints, whose bodies refer to those schemas |
 | `contracts/examples/valid/`, `contracts/examples/invalid/` | Documents each side must accept, and must refuse; named `<contract>[.<case>].json` |
 | `contracts/contracts.gen.go` | Generated Go types, in the `contracts` module |
 | `web/packages/contracts/src/generated.ts` | Generated Zod schemas, in the `@lfm/contracts` package |

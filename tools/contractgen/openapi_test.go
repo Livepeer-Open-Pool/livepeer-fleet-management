@@ -8,16 +8,24 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 )
 
-// TestControlAPIIsValid loads the repository's OpenAPI document, resolving the
-// schemas it refers to in contracts/schemas, and validates it.
-func TestControlAPIIsValid(t *testing.T) {
-	loader := openapi3.NewLoader()
-	loader.IsExternalRefsAllowed = true
-	doc, err := loader.LoadFromFile(filepath.Join("..", "..", "contracts", "openapi", "control-api.yaml"))
-	if err != nil {
-		t.Fatalf("contracts/openapi/control-api.yaml does not load: %v", err)
+// TestEveryAPIDocumentIsValid loads each of the repository's OpenAPI
+// documents, the Control API's and the pool API's, resolving the schemas they
+// refer to in contracts/schemas, and validates it.
+func TestEveryAPIDocumentIsValid(t *testing.T) {
+	docs, err := filepath.Glob(filepath.Join("..", "..", "contracts", "openapi", "*.yaml"))
+	if err != nil || len(docs) < 2 {
+		t.Fatalf("want the Control API's and the pool API's documents, found %v (%v)", docs, err)
 	}
-	if err := doc.Validate(context.Background()); err != nil {
-		t.Fatalf("contracts/openapi/control-api.yaml is not valid OpenAPI: %v", err)
+	for _, path := range docs {
+		loader := openapi3.NewLoader()
+		loader.IsExternalRefsAllowed = true
+		doc, err := loader.LoadFromFile(path)
+		if err != nil {
+			t.Errorf("%s does not load: %v", path, err)
+			continue
+		}
+		if err := doc.Validate(context.Background()); err != nil {
+			t.Errorf("%s is not valid OpenAPI: %v", path, err)
+		}
 	}
 }

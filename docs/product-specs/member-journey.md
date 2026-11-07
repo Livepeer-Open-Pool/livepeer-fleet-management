@@ -22,7 +22,7 @@ Pool's `us-east` region.
 5. **Earning.** Customers use it. Each session's value at the operator's price
    becomes a usage record credited to Alice; her earnings page shows them.
 6. **Payday.** The 7-day window closes. The node redeemed 0.5 ETH in it, and
-   Alice's server served 20% of all members' usage value. Her payment is
+   Alice's server served 20% of all usage value. Her payment is
    0.5 × 85% × 20% = 0.085 ETH. The operator approves the batch, the region's
    payout wallet sends it, and Alice's payouts page links the transaction.
 7. **Change.** The operator later moves her server to another deployment. The

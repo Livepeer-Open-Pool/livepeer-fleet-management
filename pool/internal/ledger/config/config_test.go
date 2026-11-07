@@ -1,6 +1,8 @@
 package config_test
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"strings"
 	"testing"
@@ -10,38 +12,58 @@ import (
 )
 
 func files(name string) ([]byte, error) {
-	if name == "/run/secrets/control_token" {
+	switch name {
+	case "/run/secrets/control_token":
 		return []byte("operator-token\n"), nil
+	case "/run/secrets/reader_token":
+		return []byte("reader-token\n"), nil
 	}
 	return nil, errors.New("no such file")
 }
 
-func TestReadsTheLedgerAndWhereFleetControlIs(t *testing.T) {
-	cfg, err := config.Parse([]byte(`{"database": "/data/pool.sqlite", "control_api": "https://fleet.example.com",
-		"control_token_file": "/run/secrets/control_token", "poll_every": "30s"}`), files)
+const base = `"listen": "127.0.0.1:8090", "database": "/data/pool.sqlite", "control_api": "https://fleet.example.com",
+	"control_token_file": "/run/secrets/control_token", "reader_token_file": "/run/secrets/reader_token", "counts_from": "2026-11-09"`
+
+func TestReadsTheLedgerFleetControlTheReaderAndTheFirstDay(t *testing.T) {
+	cfg, err := config.Parse([]byte(`{`+base+`, "poll_every": "30s"}`), files)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Database != "/data/pool.sqlite" || cfg.ControlAPI != "https://fleet.example.com" || cfg.ControlToken != "operator-token" ||
-		cfg.PollEvery != 30*time.Second {
+	sum := sha256.Sum256([]byte("reader-token"))
+	if cfg.Listen != "127.0.0.1:8090" || cfg.Database != "/data/pool.sqlite" || cfg.ControlAPI != "https://fleet.example.com" ||
+		cfg.ControlToken != "operator-token" || cfg.ReaderTokenSHA256 != hex.EncodeToString(sum[:]) ||
+		!cfg.CountsFrom.Equal(time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC)) || cfg.PollEvery != 30*time.Second {
 		t.Fatalf("got %+v", cfg)
 	}
-	cfg, err = config.Parse([]byte(`{"database": "/data/pool.sqlite", "control_api": "http://127.0.0.1:8080",
-		"control_token_file": "/run/secrets/control_token"}`), files)
+	cfg, err = config.Parse([]byte(`{`+base+`}`), files)
 	if err != nil || cfg.PollEvery != time.Minute {
 		t.Fatalf("every minute by default: got %+v, %v", cfg, err)
 	}
 }
 
 func TestRefusesWhatItCannotUse(t *testing.T) {
-	const ok = `"database": "/data/pool.sqlite", "control_api": "https://fleet.example.com", "control_token_file": "/run/secrets/control_token"`
+	without := func(field string) string {
+		var kept []string
+		for _, f := range strings.Split(base, ", ") {
+			if !strings.Contains(f, `"`+field+`"`) {
+				kept = append(kept, f)
+			}
+		}
+		return `{` + strings.Join(kept, ", ") + `}`
+	}
+	swap := func(field, value string) string {
+		return strings.Replace(without(field), `{`, `{"`+field+`": `+value+`, `, 1)
+	}
 	for name, doc := range map[string]string{
-		"a relative database": `{"database": "pool.sqlite", "control_api": "https://f.example.com", "control_token_file": "/run/secrets/control_token"}`,
-		"no control api":      `{"database": "/p.sqlite", "control_token_file": "/run/secrets/control_token"}`,
-		"an api with a path":  `{"database": "/p.sqlite", "control_api": "https://f.example.com/v1", "control_token_file": "/run/secrets/control_token"}`,
-		"a missing token":     `{"database": "/p.sqlite", "control_api": "https://f.example.com", "control_token_file": "/run/secrets/nothing"}`,
-		"too often":           `{` + ok + `, "poll_every": "10ms"}`,
-		"an unknown field":    `{` + ok + `, "control_token": "operator-token"}`,
+		"no listen":            without("listen"),
+		"a relative database":  swap("database", `"pool.sqlite"`),
+		"an api with a path":   swap("control_api", `"https://f.example.com/v1"`),
+		"a missing token":      swap("control_token_file", `"/run/secrets/nothing"`),
+		"no reader token":      without("reader_token_file"),
+		"no first day":         without("counts_from"),
+		"a first day and time": swap("counts_from", `"2026-11-09T10:00:00Z"`),
+		"too often":            `{` + base + `, "poll_every": "10ms"}`,
+		"an unknown field":     `{` + base + `, "reader_token": "reader-token"}`,
 	} {
 		if _, err := config.Parse([]byte(doc), files); err == nil || !strings.Contains(err.Error(), "pool config") {
 			t.Errorf("%s: got %v", name, err)

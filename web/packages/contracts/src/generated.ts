@@ -188,6 +188,12 @@ export const Redemption = z.object({
 });
 export type Redemption = z.infer<typeof Redemption>;
 
+/** Redemptions the redemption reader delivers to the pool's ledger. Delivery is at least once: a redemption whose ticket_id the ledger holds is not added again. */
+export const RedemptionReport = z.object({
+  redemptions: z.array(Redemption),
+});
+export type RedemptionReport = z.infer<typeof RedemptionReport>;
+
 /** A deployment as a relay registers and serves it. */
 export const RelayDeployment = z.object({
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),

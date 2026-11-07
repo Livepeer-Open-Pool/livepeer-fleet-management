@@ -1,0 +1,9 @@
+{
+  "title": "RedemptionReport",
+  "description": "Redemptions the redemption reader delivers to the pool's ledger. Delivery is at least once: a redemption whose ticket_id the ledger holds is not added again.",
+  "type": "object",
+  "required": ["redemptions"],
+  "properties": {
+    "redemptions": { "type": "array", "items": { "$ref": "redemption.schema.json" } }
+  }
+}
