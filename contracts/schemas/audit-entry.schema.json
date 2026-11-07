@@ -1,0 +1,14 @@
+{
+  "title": "AuditEntry",
+  "description": "One operator action, written in the same transaction as the change it made.",
+  "type": "object",
+  "required": ["seq", "at", "actor", "action", "subject", "detail"],
+  "properties": {
+    "seq": { "type": "integer", "minimum": 1, "description": "Counts up from 1, in the order the actions were made." },
+    "at": { "type": "string", "format": "date-time" },
+    "actor": { "type": "string", "pattern": "^[\\s\\S]{1,254}$", "description": "Who: the operator's address for a session, or api token for the operator's API token." },
+    "action": { "type": "string", "pattern": "^[a-z_]+\\.[a-z_]+$", "description": "What, such as application.approve or settings.change." },
+    "subject": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "What it was done to, such as an application's id." },
+    "detail": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "What changed, for people to read." }
+  }
+}

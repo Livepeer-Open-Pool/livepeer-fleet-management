@@ -1,0 +1,10 @@
+{
+  "title": "Settings",
+  "description": "The pool's settings that change what it pays. Config gives their first values; the operator changes them here, and each change is audited.",
+  "type": "object",
+  "required": ["commission", "batches_need_approval"],
+  "properties": {
+    "commission": { "type": "string", "pattern": "^0(\\.[0-9]{1,18})?$", "description": "The operator's share of each window's pot, a fraction such as 0.15. A window closes at the commission in force when it closes." },
+    "batches_need_approval": { "type": "boolean", "description": "Whether the operator approves each batch before it is paid." }
+  }
+}

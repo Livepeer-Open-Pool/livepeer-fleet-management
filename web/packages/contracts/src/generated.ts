@@ -88,6 +88,30 @@ export const Approval = z.object({
 });
 export type Approval = z.infer<typeof Approval>;
 
+/** One operator action, written in the same transaction as the change it made. */
+export const AuditEntry = z.object({
+  /** Counts up from 1, in the order the actions were made. */
+  seq: z.int().min(1),
+  at: z.iso.datetime({ offset: true }),
+  /** Who: the operator's address for a session, or api token for the operator's API token. */
+  actor: z.string().regex(new RegExp("^[\\s\\S]{1,254}$")),
+  /** What, such as application.approve or settings.change. */
+  action: z.string().regex(new RegExp("^[a-z_]+\\.[a-z_]+$")),
+  /** What it was done to, such as an application's id. */
+  subject: z.string().regex(new RegExp("^[\\s\\S]*$")),
+  /** What changed, for people to read. */
+  detail: z.string().regex(new RegExp("^[\\s\\S]*$")),
+});
+export type AuditEntry = z.infer<typeof AuditEntry>;
+
+/** Operator actions, newest first, and where the next page starts. */
+export const AuditPage = z.object({
+  entries: z.array(AuditEntry),
+  /** Ask with before set to this for the older entries; 0 when there are none. */
+  next_before: z.int().min(0),
+});
+export type AuditPage = z.infer<typeof AuditPage>;
+
 /** One owner's part of a batch: its usage and its payment. */
 export const BatchLine = z.object({
   owner_id: z.string().regex(new RegExp("^[A-Za-z0-9._:-]{1,128}$")),
@@ -558,6 +582,15 @@ export const Session = z.object({
   expires_at: z.iso.datetime({ offset: true }),
 });
 export type Session = z.infer<typeof Session>;
+
+/** The pool's settings that change what it pays. Config gives their first values; the operator changes them here, and each change is audited. */
+export const Settings = z.object({
+  /** The operator's share of each window's pot, a fraction such as 0.15. A window closes at the commission in force when it closes. */
+  commission: z.string().regex(new RegExp("^0(\\.[0-9]{1,18})?$")),
+  /** Whether the operator approves each batch before it is paid. */
+  batches_need_approval: z.boolean(),
+});
+export type Settings = z.infer<typeof Settings>;
 
 /** The public half of the key fleet control signs servers' desired state with. Every agent is installed with it. */
 export const SigningKey = z.object({
