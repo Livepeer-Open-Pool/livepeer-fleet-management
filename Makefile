@@ -51,8 +51,9 @@ web-check: web-deps ## Typecheck, test and build the web workspace
 	@pnpm -C web --silent -r build
 
 # Chromium comes from Playwright: pnpm -C web/apps/fleet-console exec playwright install --only-shell chromium
-web-browser: web-deps ## Browser tests: the built console against a fleet control started for them (needs Go and Chromium)
+web-browser: web-deps ## Browser tests: the built sites against the fleet controls and pools started for them (needs Go and Chromium)
 	@pnpm -C web/apps/fleet-console --silent e2e
+	@pnpm -C web/apps/admin --silent e2e
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .
