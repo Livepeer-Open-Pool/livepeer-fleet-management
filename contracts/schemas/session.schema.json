@@ -1,0 +1,12 @@
+{
+  "title": "Session",
+  "description": "A signed-in session: a token sent as a bearer token with each call, and who it names until when. Every region that shares the session secret accepts it.",
+  "type": "object",
+  "required": ["token", "role", "subject", "expires_at"],
+  "properties": {
+    "token": { "type": "string", "pattern": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$", "description": "The session token." },
+    "role": { "type": "string", "enum": ["wallet", "operator"], "description": "A member's or applicant's wallet, or the operator." },
+    "subject": { "type": "string", "pattern": "^.{1,254}$", "description": "The wallet's address in checksum form, or the operator's email address." },
+    "expires_at": { "type": "string", "format": "date-time", "description": "When the session ends." }
+  }
+}

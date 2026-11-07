@@ -16,6 +16,7 @@ Who can reach what, and which secret lives where.
 | Fleet console and CLI | Reach only the Control API, after the operator signs in; the CLI uses an API token. |
 | Redemption reader | Read-only, on the node's host, as the node's user. It delivers to the pool's API with a token of its own, which the pool keeps only as its SHA-256 and accepts nowhere else. |
 | The pool's API | The reader's token opens only `POST /v1/redemptions`; the operator's token (`api_token_file`) opens only the operator's endpoints, windows and batches. The pool keeps each only as its SHA-256. |
+| Signing in to the pool | Members and applicants sign a Sign-In with Ethereum message: addressed to one of the pool's sites, on the pool's chain, at most 15 minutes old, with a nonce the pool gave out, which works once. The operator signs in with a six-digit code mailed to the operator's address, good once for ten minutes and ended by five wrong guesses. Asking for a code answers the same for every address, so it never tells whose address is the operator's. Either way the answer is a session token: the role, the address or email, and an expiry, signed with HMAC-SHA256 under the session secret. A session cannot be revoked before it expires (12 hours by default). |
 | The member's machine | The agent holds the Docker socket, which is effectively root on that machine. The pool's terms say so. It runs only what a desired state that passed its checks names, in a Compose project of its own, and puts its own container on its apps' networks. |
 | Customer data | A member's server sees the inputs and outputs of the sessions it serves. Tests, trust policy and bans are the defenses; nothing here prevents a member from reading what it serves. |
 
@@ -23,6 +24,10 @@ Who can reach what, and which secret lives where.
 
 - Read from files, never from command-line flags, and never written to logs.
 - Never committed. `.gitignore` excludes `secrets/` and `.env` files.
+- The pool's session secret (`session_secret_file`, at least 32 bytes) signs
+  every session; regions that share it accept each other's sessions. The mail
+  API's key comes from `api_key_file`. The operator's sign-in code is mailed
+  and never logged: without mail set up, no code is sent.
 - Credentials and session tokens are stored as hashes where the system only needs
   to check them. Fleet control keeps each server's credential, and the
   operator's API token, only as their SHA-256; a server's credential is shown

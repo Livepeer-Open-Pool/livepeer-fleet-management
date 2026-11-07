@@ -1,10 +1,11 @@
-// Command pool runs Open Pool's service. So far it keeps the pool's ledger:
-// it reads fleet control's usage log by number, through the Control API, and
+// Command pool runs Open Pool's service. It keeps the pool's ledger: it
+// reads fleet control's usage log by number, through the Control API, and
 // serves the pool's API, where the redemption reader delivers what the node
 // settled. Each record and each redemption is booked once, in its payout
 // window, from the first day the pool counts, and each window closes into
 // the batch the settlement rule gives once its end and the settle delay
-// have passed.
+// have passed. It signs people in: members with their wallet, the operator
+// with a code mailed to them.
 //
 //	pool -config pool.json
 package main
@@ -22,7 +23,14 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/configfile"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
+	signinconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/config"
+	signinruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/runtime"
+	signinservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/service"
+	signinstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/store"
 )
 
 func main() {
@@ -41,7 +49,24 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	cfg, err := config.Parse(data, os.ReadFile)
+	sections, rest, err := configfile.Split(data, "sign_in", "mail")
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Parse(rest, os.ReadFile)
+	if err != nil {
+		return err
+	}
+	signIn, err := signinconfig.Parse(sections["sign_in"], os.ReadFile)
+	if err != nil {
+		return err
+	}
+	log := logging.New(os.Stdout, "pool")
+	mailer, err := mail.New(sections["mail"], os.ReadFile, log)
+	if err != nil {
+		return err
+	}
+	tokens, err := session.NewTokens(signIn.SessionSecret, signIn.SessionTTL, time.Now)
 	if err != nil {
 		return err
 	}
@@ -50,10 +75,19 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	defer ledger.Close()
-	log := logging.New(os.Stdout, "pool")
+
+	mux := http.NewServeMux()
 	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, OperatorTokenSHA256: cfg.APITokenSHA256,
 		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log}
-	srv := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	mux.Handle("/", api.Handler())
+	memory := signinstore.NewMemory()
+	signinruntime.API{
+		Wallet: &signinservice.Wallet{Store: memory, Tokens: tokens, Domains: signIn.Domains, ChainID: signIn.ChainID, Now: time.Now},
+		Operator: &signinservice.Operator{Store: memory, Tokens: tokens, Mail: mailer, Email: signIn.OperatorEmail, Now: time.Now,
+			Log: log},
+		Log: log,
+	}.Register(mux)
+	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "counts_from", cfg.CountsFrom.Format("2006-01-02"))

@@ -726,6 +726,74 @@ func (v *NewServer) Validate() error {
 	)
 }
 
+// OperatorCodeRequest is asks for a sign-in code mailed to the operator. The
+// answer is the same whatever the address, so it never tells whose address is
+// the operator's.
+type OperatorCodeRequest struct {
+	// The operator's email address.
+	Email string `json:"email"`
+}
+
+var operatorCodeRequestKeys = []string{"email"}
+
+var operatorCodeRequestEmailPattern = regexp.MustCompile("^[^\\s@]{1,64}@[^\\s@]{1,190}$")
+
+// UnmarshalJSON decodes an OperatorCodeRequest strictly: every field must be present and valid.
+func (v *OperatorCodeRequest) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "OperatorCodeRequest", operatorCodeRequestKeys); err != nil {
+		return err
+	}
+	type plain OperatorCodeRequest
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *OperatorCodeRequest) Validate() error {
+	return firstError(
+		checkPattern("OperatorCodeRequest.email", v.Email, operatorCodeRequestEmailPattern),
+	)
+}
+
+// OperatorSignIn is the code mailed to the operator, exchanged for an
+// operator session. A code works once, for ten minutes, and five wrong
+// guesses end it.
+type OperatorSignIn struct {
+	// The operator's email address.
+	Email string `json:"email"`
+
+	// The six digits mailed.
+	Code string `json:"code"`
+}
+
+var operatorSignInKeys = []string{"email", "code"}
+
+var operatorSignInEmailPattern = regexp.MustCompile("^[^\\s@]{1,64}@[^\\s@]{1,190}$")
+
+var operatorSignInCodePattern = regexp.MustCompile("^[0-9]{6}$")
+
+// UnmarshalJSON decodes an OperatorSignIn strictly: every field must be present and valid.
+func (v *OperatorSignIn) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "OperatorSignIn", operatorSignInKeys); err != nil {
+		return err
+	}
+	type plain OperatorSignIn
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *OperatorSignIn) Validate() error {
+	return firstError(
+		checkPattern("OperatorSignIn.email", v.Email, operatorSignInEmailPattern),
+		checkPattern("OperatorSignIn.code", v.Code, operatorSignInCodePattern),
+	)
+}
+
 // OwnerUsage is what one owner's servers served in a payout window, in US
 // dollars.
 type OwnerUsage struct {
@@ -1267,6 +1335,51 @@ func (v *ServerList) Validate() error {
 	)
 }
 
+// Session is a signed-in session: a token sent as a bearer token with each
+// call, and who it names until when. Every region that shares the session
+// secret accepts it.
+type Session struct {
+	// The session token.
+	Token string `json:"token"`
+
+	// A member's or applicant's wallet, or the operator.
+	Role string `json:"role"`
+
+	// The wallet's address in checksum form, or the operator's email address.
+	Subject string `json:"subject"`
+
+	// When the session ends.
+	ExpiresAt string `json:"expires_at"`
+}
+
+var sessionKeys = []string{"token", "role", "subject", "expires_at"}
+
+var sessionTokenPattern = regexp.MustCompile("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$")
+
+var sessionSubjectPattern = regexp.MustCompile("^.{1,254}$")
+
+// UnmarshalJSON decodes a Session strictly: every field must be present and valid.
+func (v *Session) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Session", sessionKeys); err != nil {
+		return err
+	}
+	type plain Session
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Session) Validate() error {
+	return firstError(
+		checkPattern("Session.token", v.Token, sessionTokenPattern),
+		checkEnum("Session.role", v.Role, "wallet", "operator"),
+		checkPattern("Session.subject", v.Subject, sessionSubjectPattern),
+		checkDateTime("Session.expires_at", v.ExpiresAt),
+	)
+}
+
 // SigningKey is the public half of the key fleet control signs servers'
 // desired state with. Every agent is installed with it.
 type SigningKey struct {
@@ -1661,6 +1774,79 @@ func (v *UsageSummary) Validate() error {
 		checkDateTime("UsageSummary.from", v.From),
 		checkDateTime("UsageSummary.to", v.To),
 		checkList("UsageSummary.rows", v.Rows),
+	)
+}
+
+// WalletNonce is a nonce for a member's wallet to put in the Sign-In with
+// Ethereum message it signs, good once and for ten minutes, and the chain the
+// message must name.
+type WalletNonce struct {
+	// The value for the message's Nonce field.
+	Nonce string `json:"nonce"`
+
+	// The value for the message's Chain ID field, such as 42161 for Arbitrum
+	// One.
+	ChainID int64 `json:"chain_id"`
+}
+
+var walletNonceKeys = []string{"nonce", "chain_id"}
+
+var walletNonceNoncePattern = regexp.MustCompile("^[0-9a-f]{32}$")
+
+// UnmarshalJSON decodes a WalletNonce strictly: every field must be present and valid.
+func (v *WalletNonce) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "WalletNonce", walletNonceKeys); err != nil {
+		return err
+	}
+	type plain WalletNonce
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *WalletNonce) Validate() error {
+	return firstError(
+		checkPattern("WalletNonce.nonce", v.Nonce, walletNonceNoncePattern),
+		checkMin("WalletNonce.chain_id", v.ChainID, 1),
+	)
+}
+
+// WalletSignIn is a Sign-In with Ethereum message (EIP-4361) and the wallet's
+// personal_sign signature over it.
+type WalletSignIn struct {
+	// The message exactly as signed: addressed to the site's domain, on the
+	// pool's chain, with a nonce the pool gave out.
+	Message string `json:"message"`
+
+	// The 65-byte signature, as hex.
+	Signature string `json:"signature"`
+}
+
+var walletSignInKeys = []string{"message", "signature"}
+
+var walletSignInMessagePattern = regexp.MustCompile("^[\\s\\S]{1,1000}$")
+
+var walletSignInSignaturePattern = regexp.MustCompile("^0x[0-9a-fA-F]{130}$")
+
+// UnmarshalJSON decodes a WalletSignIn strictly: every field must be present and valid.
+func (v *WalletSignIn) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "WalletSignIn", walletSignInKeys); err != nil {
+		return err
+	}
+	type plain WalletSignIn
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *WalletSignIn) Validate() error {
+	return firstError(
+		checkPattern("WalletSignIn.message", v.Message, walletSignInMessagePattern),
+		checkPattern("WalletSignIn.signature", v.Signature, walletSignInSignaturePattern),
 	)
 }
 

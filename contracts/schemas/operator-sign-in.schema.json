@@ -1,0 +1,10 @@
+{
+  "title": "OperatorSignIn",
+  "description": "The code mailed to the operator, exchanged for an operator session. A code works once, for ten minutes, and five wrong guesses end it.",
+  "type": "object",
+  "required": ["email", "code"],
+  "properties": {
+    "email": { "type": "string", "pattern": "^[^\\s@]{1,64}@[^\\s@]{1,190}$", "description": "The operator's email address." },
+    "code": { "type": "string", "pattern": "^[0-9]{6}$", "description": "The six digits mailed." }
+  }
+}

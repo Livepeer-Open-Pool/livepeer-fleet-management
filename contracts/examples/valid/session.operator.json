@@ -1,0 +1,6 @@
+{
+  "token": "eyJ2IjoxLCJyb2xlIjoib3BlcmF0b3IiLCJzdWIiOiJvcHNAb3Blbi1wb29sLmNvbSIsImV4cCI6MTc5NDEwNjAwMH0.c2lnbmF0dXJlLW9mLXRoZS10b2tlbi1oZXJlLWZvci1leA",
+  "role": "operator",
+  "subject": "ops@open-pool.com",
+  "expires_at": "2026-11-08T00:00:00Z"
+}

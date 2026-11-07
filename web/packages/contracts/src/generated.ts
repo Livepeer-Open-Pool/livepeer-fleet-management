@@ -200,6 +200,22 @@ export const NewServer = z.object({
 });
 export type NewServer = z.infer<typeof NewServer>;
 
+/** Asks for a sign-in code mailed to the operator. The answer is the same whatever the address, so it never tells whose address is the operator's. */
+export const OperatorCodeRequest = z.object({
+  /** The operator's email address. */
+  email: z.string().regex(new RegExp("^[^\\s@]{1,64}@[^\\s@]{1,190}$")),
+});
+export type OperatorCodeRequest = z.infer<typeof OperatorCodeRequest>;
+
+/** The code mailed to the operator, exchanged for an operator session. A code works once, for ten minutes, and five wrong guesses end it. */
+export const OperatorSignIn = z.object({
+  /** The operator's email address. */
+  email: z.string().regex(new RegExp("^[^\\s@]{1,64}@[^\\s@]{1,190}$")),
+  /** The six digits mailed. */
+  code: z.string().regex(new RegExp("^[0-9]{6}$")),
+});
+export type OperatorSignIn = z.infer<typeof OperatorSignIn>;
+
 /** What one owner's servers served in a payout window, in US dollars. */
 export const OwnerUsage = z.object({
   /** The servers' owner: the operator, or the pool's reference for a member. */
@@ -340,6 +356,19 @@ export const ServerList = z.object({
 });
 export type ServerList = z.infer<typeof ServerList>;
 
+/** A signed-in session: a token sent as a bearer token with each call, and who it names until when. Every region that shares the session secret accepts it. */
+export const Session = z.object({
+  /** The session token. */
+  token: z.string().regex(new RegExp("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$")),
+  /** A member's or applicant's wallet, or the operator. */
+  role: z.enum(["wallet", "operator"]),
+  /** The wallet's address in checksum form, or the operator's email address. */
+  subject: z.string().regex(new RegExp("^.{1,254}$")),
+  /** When the session ends. */
+  expires_at: z.iso.datetime({ offset: true }),
+});
+export type Session = z.infer<typeof Session>;
+
 /** The public half of the key fleet control signs servers' desired state with. Every agent is installed with it. */
 export const SigningKey = z.object({
   public_key: z.string().regex(new RegExp("^[A-Za-z0-9_-]{43}$")),
@@ -452,6 +481,24 @@ export const UsageSummary = z.object({
   rows: z.array(UsageSummaryRow),
 });
 export type UsageSummary = z.infer<typeof UsageSummary>;
+
+/** A nonce for a member's wallet to put in the Sign-In with Ethereum message it signs, good once and for ten minutes, and the chain the message must name. */
+export const WalletNonce = z.object({
+  /** The value for the message's Nonce field. */
+  nonce: z.string().regex(new RegExp("^[0-9a-f]{32}$")),
+  /** The value for the message's Chain ID field, such as 42161 for Arbitrum One. */
+  chain_id: z.int().min(1),
+});
+export type WalletNonce = z.infer<typeof WalletNonce>;
+
+/** A Sign-In with Ethereum message (EIP-4361) and the wallet's personal_sign signature over it. */
+export const WalletSignIn = z.object({
+  /** The message exactly as signed: addressed to the site's domain, on the pool's chain, with a nonce the pool gave out. */
+  message: z.string().regex(new RegExp("^[\\s\\S]{1,1000}$")),
+  /** The 65-byte signature, as hex. */
+  signature: z.string().regex(new RegExp("^0x[0-9a-fA-F]{130}$")),
+});
+export type WalletSignIn = z.infer<typeof WalletSignIn>;
 
 /** A payout window: seven days in UTC, an ISO week from Monday 00:00, with what is booked in it. An open window's figures grow as inputs arrive; a closed window's are its batch's. */
 export const Window = z.object({

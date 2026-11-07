@@ -1,0 +1,9 @@
+{
+  "title": "OperatorCodeRequest",
+  "description": "Asks for a sign-in code mailed to the operator. The answer is the same whatever the address, so it never tells whose address is the operator's.",
+  "type": "object",
+  "required": ["email"],
+  "properties": {
+    "email": { "type": "string", "pattern": "^[^\\s@]{1,64}@[^\\s@]{1,190}$", "description": "The operator's email address." }
+  }
+}

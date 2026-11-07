@@ -127,6 +127,19 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   values. Each batch already keeps the commission it closed at.
 - **2026-11-07. Members are not emailed**, as in the fork: the pool knows
   only their wallet. Contract wallets (EIP-1271) cannot sign in yet.
+- **2026-11-07. Sign-in keeps its nonces and the operator's code in memory**
+  (`lfm-xnk.1`). Each lives ten minutes, a region runs one pool process, and
+  a restart only asks the person to sign in again; sessions survive it,
+  since they are signed, not stored. Asking for the operator's code again
+  within a minute sends nothing and answers as for any address, where the
+  fork answered 429 for the operator's alone. Without mail set up no code is
+  sent at all, where the fork wrote it to the log.
+- **2026-11-07. The pool's config has a section per part** (`lfm-xnk.1`):
+  `sign_in` and `mail` beside the ledger's fields, split apart by
+  `providers/configfile` so each part refuses fields it does not know.
+  Mail is a provider, since applications and batches will mail the operator
+  too, and it sends through Resend's API with plain HTTP rather than
+  Resend's SDK.
 
 ## Surprises
 
