@@ -10,25 +10,44 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"net/url"
-	"regexp"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
 
-	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/cli/store"
 )
 
 // Usage is what the CLI says when it is used wrongly.
-const Usage = `usage: openpool [-api URL] [-token-file PATH] [--json] <command>
+var Usage = usage()
+
+// command is one of the CLI's commands: its name, the words that follow it,
+// what it does, how many arguments it takes, and what it runs.
+type command struct {
+	name, args, about string
+	min, max          int // arguments after the name; max -1 takes any number
+	run               func(ctx context.Context, env Env, args []string, asJSON bool) error
+}
+
+// commands are the CLI's commands, in the order the usage lists them; each
+// file adds its own.
+var commands = slices.Concat(ledgerCommands, peopleCommands, payoutCommands, operatorCommands)
+
+func usage() string {
+	var b strings.Builder
+	b.WriteString(`usage: openpool [-api URL] [-token-file PATH] [--json] <command>
 
 The pool's address comes from -api or OPENPOOL_API_URL; the operator's token
 from OPENPOOL_TOKEN or a file (-token-file, else ~/.config/openpool/token).
 
-  windows              each payout week: its state, what it redeemed, each owner's usage
-  batch <monday>       what a closed week pays, as 2026-11-02, to check before approving it
-`
+`)
+	tw := tabwriter.NewWriter(&b, 0, 4, 2, ' ', 0)
+	for _, c := range commands {
+		fmt.Fprintf(tw, "  %s\t%s\n", strings.TrimSpace(c.name+" "+c.args), c.about)
+	}
+	_ = tw.Flush()
+	return b.String()
+}
 
 // Env is what the CLI writes to and calls.
 type Env struct {
@@ -38,8 +57,6 @@ type Env struct {
 
 // errUsage marks a command used wrongly.
 var errUsage = errors.New("usage")
-
-var monday = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 
 // Run runs the command args name, and returns its exit code: 0 when it
 // succeeded, 1 when the pool refused or could not be reached, 2 when it was
@@ -70,65 +87,21 @@ func Run(ctx context.Context, args []string, env Env) int {
 }
 
 func dispatch(ctx context.Context, args []string, env Env, asJSON bool) error {
-	switch {
-	case args[0] == "windows" && len(args) == 1:
-		var list contracts.WindowList
-		if err := env.Client.Do(ctx, "GET", "/v1/windows", nil, &list); err != nil {
-			return err
+	for _, c := range commands {
+		n := len(args) - 1
+		if args[0] == c.name && n >= c.min && (c.max < 0 || n <= c.max) {
+			return c.run(ctx, env, args[1:], asJSON)
 		}
-		if asJSON {
-			return printJSON(env.Out, list)
-		}
-		return windows(env.Out, list)
-	case args[0] == "batch" && len(args) == 2 && monday.MatchString(args[1]):
-		var b contracts.Batch
-		if err := env.Client.Do(ctx, "GET", "/v1/windows/"+url.PathEscape(args[1])+"/batch", nil, &b); err != nil {
-			return err
-		}
-		if asJSON {
-			return printJSON(env.Out, b)
-		}
-		return batch(env.Out, b)
 	}
 	return fmt.Errorf("%w: openpool %s", errUsage, strings.Join(args, " "))
 }
 
-func windows(out io.Writer, list contracts.WindowList) error {
-	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "WEEK\tSTATE\tREDEEMED (ETH)\tUSAGE (USD)\tOWNERS\tCLOSED")
-	for _, w := range list.Windows {
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\t%d\t%s\n", day(w.Start), w.State, ether(w.RedeemedWei), w.UsageUSD, len(w.Owners), minute(w.ClosedAt))
+// show prints the pool's answer as JSON when asked, or as print writes it.
+func show[T any](env Env, asJSON bool, v T, print func(io.Writer, T) error) error {
+	if asJSON {
+		return printJSON(env.Out, v)
 	}
-	return tw.Flush()
-}
-
-func batch(out io.Writer, b contracts.Batch) error {
-	fmt.Fprintf(out, "The week of %s, closed %s\n\n", day(b.WindowStart), minute(b.ClosedAt))
-	tw := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintf(tw, "Pot\t%s ETH, %s ETH of it carried in\n", ether(b.PotWei), ether(b.CarriedInWei))
-	fmt.Fprintf(tw, "Commission\t%s ETH (%s)\n", ether(b.CommissionWei), b.Commission)
-	fmt.Fprintf(tw, "Payable\t%s ETH\n", ether(b.PayableWei))
-	fmt.Fprintf(tw, "Usage\t$%s\n", b.UsageUSD)
-	fmt.Fprintf(tw, "Remainder\t%s ETH\n", ether(b.RemainderWei))
-	fmt.Fprintf(tw, "Carried out\t%s ETH\n", ether(b.CarriedOutWei))
-	if err := tw.Flush(); err != nil {
-		return err
-	}
-	if len(b.Lines) == 0 {
-		_, err := fmt.Fprintln(out, "\nNothing was served, so the pot carries over to the next week.")
-		return err
-	}
-	fmt.Fprintln(out)
-	tw = tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
-	fmt.Fprintln(tw, "OWNER\tUSAGE (USD)\tPAYMENT (ETH)\tPAID")
-	for _, l := range b.Lines {
-		paid := "yes"
-		if !l.Paid {
-			paid = "kept"
-		}
-		fmt.Fprintf(tw, "%s\t%s\t%s\t%s\n", l.OwnerID, l.UsageUSD, ether(l.PaymentWei), paid)
-	}
-	return tw.Flush()
+	return print(env.Out, v)
 }
 
 func printJSON(out io.Writer, v any) error {

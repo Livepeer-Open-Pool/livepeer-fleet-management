@@ -81,7 +81,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `pool/internal/providers/session` | The pool's session tokens: who signed in, in which role, until when; and the gate that tells the operator, by session or API token, and a wallet from anyone else | exists |
 | `pool/internal/providers/mail` | Mail to the operator, through a Resend-compatible API | exists |
 | `pool/internal/providers/configfile` | Splits the pool service's config into the sections its parts read | exists |
-| `pool/cmd/openpool` | The operator's pool CLI | exists: each payout week, and what a closed week pays |
+| `pool/cmd/openpool` | The operator's pool CLI | exists: payout weeks and their batches; terms; applications, requests for servers, members and bans; payouts, their lines, approval and retries, and the payout wallet; the settings and the audit log |
 | `pool/internal/cli` | The pool CLI's commands and its pool API client | exists |
 | `pool/contracttest` | The pool's parts against the pinned node's own payments database (needs Docker) and against a fleet control built from the checkout (`make contract`) | exists |
 | `pool/cmd/pool-redemption-reader` | Reads settled tickets from the node's database | exists: reads them read-only, delivers them to the pool's ledger, and stops on migrations it was not tested against |

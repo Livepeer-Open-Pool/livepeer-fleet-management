@@ -128,7 +128,7 @@ func TestSaysWhyThePoolRefused(t *testing.T) {
 
 func TestSaysHowToUseItWhenUsedWrongly(t *testing.T) {
 	srv, asked := pool(t)
-	for _, args := range [][]string{{}, {"payouts"}, {"batch"}, {"batch", "2026-11-02", "extra"}} {
+	for _, args := range [][]string{{}, {"payday"}, {"batch"}, {"batch", "2026-11-02", "extra"}} {
 		if code, _, errs := run(t, srv, "operator-pool-token", args...); code != 2 || !strings.Contains(errs, "usage: openpool") {
 			t.Errorf("%v: exit %d: %q", args, code, errs)
 		}

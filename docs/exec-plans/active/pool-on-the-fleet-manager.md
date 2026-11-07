@@ -62,7 +62,7 @@ devnet run that pays a member on a real chain is step 8.
 | The admin site | `lfm-xnk.11` | `.2` to `.8`, `.10` |
 | The member site | `lfm-xnk.12` | `.3`, `.4`, `.9` |
 | The public site | `lfm-xnk.13` | `.2`, `.9` |
-| `openpool`: the operator's commands for terms and applications | `lfm-xnk.14` | `.2`, `.3` |
+| `openpool`: the operator's commands for terms, applications, members, payouts and settings | `lfm-xnk.14` | `.2` to `.8` |
 
 Each of the API pull requests adds its endpoints to `contracts/`, with
 examples, and to the `openpool` CLI where the operator needs them. The sites
@@ -190,8 +190,9 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   and name. The fork's links led to pages that did not exist, so
   `lfm-xnk.11` now has a test that follows each link the pool mails.
 - **2026-11-07. The CLI's commands for terms and applications are a bead
-  of their own** (`lfm-xnk.14`), so `lfm-xnk.3` stays the API. Until then
-  the operator decides applications with `curl` and the API token.
+  of their own** (`lfm-xnk.14`), so `lfm-xnk.3` stays the API. They came
+  once the payouts were in, one command per endpoint the operator uses;
+  changing a setting reads the settings in force and puts them back.
 - **2026-11-07. A member's servers are read from fleet control when asked
   for, not copied** (`lfm-xnk.4`). The pool keeps what the member declared,
   the deployments assigned and the registration. Their tunnel, sessions,
