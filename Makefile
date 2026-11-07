@@ -34,7 +34,7 @@ test: ## Unit, schema and structure tests; no Docker needed
 	@go test -count=1 $(GO_PKGS)
 
 contract: ## Run fleet components and the redemption reader against the pinned livepeer/node image, and the agent's Docker driver against Docker (needs Docker)
-	@go test -tags contract -count=1 -timeout 15m ./fleet/contracttest/ ./fleet/internal/agent/store/ ./pool/internal/redemption/store/
+	@go test -tags contract -count=1 -timeout 15m ./fleet/contracttest/ ./fleet/internal/agent/store/ ./pool/contracttest/
 
 generate: ## Regenerate Go types and Zod schemas from contracts/schemas
 	@go run ./tools/cmd/contractgen

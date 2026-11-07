@@ -50,3 +50,15 @@ type Usage struct {
 	PriceUnit    string
 	ValueUSD     string // exact, in US dollars
 }
+
+// Redemption is a winning ticket the node redeemed, as the redemption reader
+// delivered it. Its face value adds to the pot of the window it is booked in.
+type Redemption struct {
+	TicketID     string // the ticket's signature, which names it
+	NodeID       string
+	FaceValueWei string // exact, in wei
+	Sender       string
+	Recipient    string
+	TxHash       string
+	SettledAt    time.Time
+}

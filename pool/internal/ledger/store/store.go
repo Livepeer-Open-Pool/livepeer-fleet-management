@@ -187,3 +187,58 @@ func (s *Store) CloseWindow(ctx context.Context, w types.Window, at time.Time) e
 		w.Start.Format(day), at.UTC().Format(stamp))
 	return err
 }
+
+// BookRedemptions keeps the redemptions it has not kept yet, by ticket, each
+// in the window types.BookedIn gives it, in one transaction. It answers how
+// many were new.
+func (s *Store) BookRedemptions(ctx context.Context, rs []types.Redemption) (int, error) {
+	added := 0
+	err := s.tx(ctx, func(tx *sql.Tx) error {
+		lastClosed, err := lastClosed(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, r := range rs {
+			res, err := tx.ExecContext(ctx, `INSERT INTO redemptions (ticket_id, node_id, face_value_wei, sender, recipient,
+				tx_hash, settled_at, window_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (ticket_id) DO NOTHING`,
+				r.TicketID, r.NodeID, r.FaceValueWei, r.Sender, r.Recipient, r.TxHash, r.SettledAt.UTC().Format(stamp),
+				types.BookedIn(r.SettledAt, lastClosed).Start.Format(day))
+			if err != nil {
+				return err
+			}
+			n, err := res.RowsAffected()
+			if err != nil {
+				return err
+			}
+			added += int(n)
+		}
+		return nil
+	})
+	if err != nil {
+		return 0, err
+	}
+	return added, nil
+}
+
+// Redemptions are the redemptions booked in w, by the time they settled.
+func (s *Store) Redemptions(ctx context.Context, w types.Window) ([]types.Redemption, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT ticket_id, node_id, face_value_wei, sender, recipient, tx_hash, settled_at
+		FROM redemptions WHERE window_start = ? ORDER BY settled_at, ticket_id`, w.Start.Format(day))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []types.Redemption
+	for rows.Next() {
+		var r types.Redemption
+		var settled string
+		if err := rows.Scan(&r.TicketID, &r.NodeID, &r.FaceValueWei, &r.Sender, &r.Recipient, &r.TxHash, &settled); err != nil {
+			return nil, err
+		}
+		if r.SettledAt, err = time.Parse(stamp, settled); err != nil {
+			return nil, err
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
