@@ -38,7 +38,7 @@ type Reporter interface {
 
 // Tester sends each deployment's test to every server connected here that
 // is assigned it: when the server connects, and every Interval after that,
-// in rotation or not. It reports what it finds to fleet control, which
+// or every Retry while the instance is not in rotation. It reports what it finds to fleet control, which
 // decides rotation, and keeps reporting a result until fleet control takes
 // it. It is safe for concurrent use.
 type Tester struct {
@@ -47,8 +47,11 @@ type Tester struct {
 	Reporter Reporter
 	Log      *slog.Logger
 	Interval time.Duration
-	Now      func() time.Time
-	NewID    func() string // a result's id, unique; called by Pass only
+	// Retry, when set, is how often an instance not in rotation is tested
+	// instead: a new instance's app may still be starting.
+	Retry time.Duration
+	Now   func() time.Time
+	NewID func() string // a result's id, unique; called by Pass only
 
 	mu       sync.Mutex
 	last     map[instanceKey]*lastTest
@@ -94,8 +97,11 @@ func (t *Tester) Pass(ctx context.Context) {
 	for _, x := range t.Fleet.Testables() {
 		key := instanceKey{x.Server, x.Deployment}
 		present[key] = true
-		last := t.last[key]
-		if last != nil && (last.running || (last.tunnel == x.Tunnel && now.Sub(last.at) < t.Interval)) {
+		last, every := t.last[key], t.Interval
+		if !x.InRotation && t.Retry > 0 {
+			every = t.Retry
+		}
+		if last != nil && (last.running || (last.tunnel == x.Tunnel && now.Sub(last.at) < every)) {
 			continue
 		}
 		t.last[key] = &lastTest{tunnel: x.Tunnel, at: now, running: true}

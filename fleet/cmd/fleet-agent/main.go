@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
@@ -58,12 +59,20 @@ func run(ctx context.Context, path string) error {
 	log := logging.New(os.Stdout, "fleet-agent").With("server_id", cfg.ServerID)
 	log.Info("starting", "event", "start", "relay_url", cfg.RelayURL, "relay_quic", cfg.RelayQUIC, "apps", len(cfg.Apps))
 	keeper := &service.Keeper{Key: cfg.OperatorKey, ServerID: cfg.ServerID, Store: store.NewStateFile(cfg.StateDir), Log: log}
+	var runs func(string) (*url.URL, bool)
+	if cfg.ComposeProject != "" {
+		// Run the desired state with Docker Compose, and route to its apps.
+		applier := &service.Applier{Docker: store.Compose{Project: cfg.ComposeProject}, Container: cfg.AgentContainer, Log: log}
+		keeper.OnChange = applier.Want
+		runs = applier.Route
+		go applier.Run(ctx)
+	}
 	if err := keeper.Load(); err != nil {
 		log.Warn("the kept desired state does not hold; waiting for a new one", "event", "desired_state_unloaded", "error", err)
 	}
 	handler := http.NewServeMux()
 	handler.Handle("PUT "+runtime.DesiredStatePath, runtime.DesiredState(keeper, log))
-	handler.Handle("/", runtime.Handler(cfg.Apps, log))
+	handler.Handle("/", runtime.Handler(cfg.Apps, runs, log))
 	agent := service.New(dialers(cfg), handler, log)
 	if cfg.NodeFallbackListen != "" {
 		// This server cannot reach the node's public address: its apps reach

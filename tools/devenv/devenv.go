@@ -38,6 +38,7 @@ type Env struct {
 	RelayPort       int
 	BootstrapSecret string
 	ControlPort     int
+	RegistryPort    int    // the registry the stack pushes the fake app to
 	APIToken        string // fleet control's operator API token
 	RelayToken      string // the token relays present to fleet control
 }
@@ -155,6 +156,7 @@ func fields(e *Env) []field {
 		{key: "LFM_CONTROL_PORT", port: &e.ControlPort, offset: 8},
 		{key: "LFM_API_TOKEN", text: &e.APIToken, fresh: true},
 		{key: "LFM_RELAY_TOKEN", text: &e.RelayToken, fresh: true},
+		{key: "LFM_REGISTRY_PORT", port: &e.RegistryPort, offset: 9},
 	}
 }
 

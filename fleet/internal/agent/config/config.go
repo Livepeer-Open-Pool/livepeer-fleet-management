@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -21,19 +22,26 @@ import (
 // Config is a fleet agent's settings. Until fleet control sends desired state
 // (roadmap step 4), the config names the apps the agent serves.
 type Config struct {
-	ServerID           string            `json:"server_id"`            // for its logs; the relay knows the server by its credential
-	RelayURL           string            `json:"relay_url"`            // the relay's tunnel endpoint, ws:// or wss://
-	CredentialFile     string            `json:"credential_file"`      // holds the server's credential
-	RelayQUIC          string            `json:"relay_quic"`           // the relay's QUIC address, host:port; tried before relay_url
-	RelayCAFile        string            `json:"relay_ca_file"`        // certificates to trust the relay by; the system's when empty
-	NodeFallbackListen string            `json:"node_fallback_listen"` // where, on the server's own network, the node's hostname leads when it cannot reach the node
-	OperatorKeyFile    string            `json:"operator_key_file"`    // holds fleet control's public key, which desired state is signed with
-	StateDir           string            `json:"state_dir"`            // where the agent keeps the last desired state it accepted
-	RelayCAs           *x509.CertPool    `json:"-"`
-	OperatorKey        ed25519.PublicKey `json:"-"`
-	Apps               []types.App       `json:"apps"`
-	Credential         string            `json:"-"` // read from CredentialFile; never in the config itself
+	ServerID           string `json:"server_id"`            // for its logs; the relay knows the server by its credential
+	RelayURL           string `json:"relay_url"`            // the relay's tunnel endpoint, ws:// or wss://
+	CredentialFile     string `json:"credential_file"`      // holds the server's credential
+	RelayQUIC          string `json:"relay_quic"`           // the relay's QUIC address, host:port; tried before relay_url
+	RelayCAFile        string `json:"relay_ca_file"`        // certificates to trust the relay by; the system's when empty
+	NodeFallbackListen string `json:"node_fallback_listen"` // where, on the server's own network, the node's hostname leads when it cannot reach the node
+	OperatorKeyFile    string `json:"operator_key_file"`    // holds fleet control's public key, which desired state is signed with
+	StateDir           string `json:"state_dir"`            // where the agent keeps the last desired state it accepted
+	// ComposeProject, when set, is the Docker Compose project the agent runs
+	// its desired state in; without it, the agent keeps the state but runs
+	// only the apps its config names.
+	ComposeProject string            `json:"compose_project"`
+	AgentContainer string            `json:"agent_container"` // the agent's own container, which joins its apps' networks
+	RelayCAs       *x509.CertPool    `json:"-"`
+	OperatorKey    ed25519.PublicKey `json:"-"`
+	Apps           []types.App       `json:"apps"`
+	Credential     string            `json:"-"` // read from CredentialFile; never in the config itself
 }
+
+var composeProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
 
 // Parse reads an agent's JSON config, and its credential from the file the
 // config names, using read. Unknown fields are refused.
@@ -83,8 +91,12 @@ func (c Config) validate() error {
 		return errors.New("credential_file is empty; name the file holding this server's credential")
 	case !filepath.IsAbs(c.StateDir):
 		return fmt.Errorf("state_dir %q must be an absolute path", c.StateDir)
-	case len(c.Apps) == 0:
-		return errors.New("give at least one app")
+	case c.ComposeProject == "" && len(c.Apps) == 0:
+		return errors.New("give at least one app, or a compose_project to run the desired state in")
+	case c.ComposeProject != "" && !composeProject.MatchString(c.ComposeProject):
+		return fmt.Errorf("compose_project %q must be lower-case letters, digits, '-' or '_'", c.ComposeProject)
+	case c.ComposeProject != "" && c.AgentContainer == "":
+		return errors.New("agent_container is empty; name the agent's own container, which joins its apps' networks")
 	case c.RelayQUIC != "" && !hostPort(c.RelayQUIC):
 		return fmt.Errorf("relay_quic %q must be the relay's QUIC address as host:port", c.RelayQUIC)
 	case c.NodeFallbackListen != "" && !listenAddr(c.NodeFallbackListen):

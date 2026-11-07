@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -21,7 +22,7 @@ func TestARequestReachesItsDeploymentsAppWithoutTheRelaysPrefix(t *testing.T) {
 		_, _ = io.WriteString(w, "from the app")
 	}))
 	defer app.Close()
-	agent := httptest.NewServer(runtime.Handler([]types.App{{Deployment: "gpu", URL: app.URL + "/base"}}, quiet()))
+	agent := httptest.NewServer(runtime.Handler([]types.App{{Deployment: "gpu", URL: app.URL + "/base"}}, nil, quiet()))
 	defer agent.Close()
 
 	req, _ := http.NewRequest(http.MethodPost, agent.URL+"/d/gpu/v1/chat?x=1", strings.NewReader("hi"))
@@ -41,7 +42,7 @@ func TestARequestReachesItsDeploymentsAppWithoutTheRelaysPrefix(t *testing.T) {
 }
 
 func TestADeploymentThisServerDoesNotServeIsNotFound(t *testing.T) {
-	agent := httptest.NewServer(runtime.Handler([]types.App{{Deployment: "gpu", URL: "http://127.0.0.1:1"}}, quiet()))
+	agent := httptest.NewServer(runtime.Handler([]types.App{{Deployment: "gpu", URL: "http://127.0.0.1:1"}}, nil, quiet()))
 	defer agent.Close()
 	resp, err := http.Get(agent.URL + "/d/other/x")
 	if err != nil {
@@ -57,3 +58,42 @@ func TestADeploymentThisServerDoesNotServeIsNotFound(t *testing.T) {
 }
 
 func quiet() *slog.Logger { return slog.New(slog.NewJSONHandler(io.Discard, nil)) }
+
+func TestADeploymentTheAgentRunsIsRoutedToItsApp(t *testing.T) {
+	served := func(name string) *httptest.Server {
+		s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, name+" "+r.URL.Path)
+		}))
+		t.Cleanup(s.Close)
+		return s
+	}
+	configured, running := served("configured"), served("running")
+	runs := func(deployment string) (*url.URL, bool) {
+		if deployment == "echo" || deployment == "gpu" {
+			u, _ := url.Parse(running.URL)
+			return u, true
+		}
+		return nil, false
+	}
+	agent := httptest.NewServer(runtime.Handler([]types.App{{Deployment: "gpu", URL: configured.URL}}, runs, quiet()))
+	defer agent.Close()
+	for path, want := range map[string]string{
+		"/d/echo/healthz": "running /healthz",
+		"/d/gpu/healthz":  "configured /healthz", // the config's apps still win, until they go (lfm-6sx.11)
+	} {
+		resp, err := http.Get(agent.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		if string(body) != want {
+			t.Errorf("%s: want %q, got %q", path, want, body)
+		}
+	}
+	resp, _ := http.Get(agent.URL + "/d/other/healthz")
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("a deployment the agent does not run: want 404, got %d", resp.StatusCode)
+	}
+}

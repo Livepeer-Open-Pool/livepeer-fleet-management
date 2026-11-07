@@ -15,6 +15,8 @@ agents, can run at once.
 | `relay` | A relay (`fleet/cmd/fleet-relay`) serving what fleet control says: deployment `echo` as app `relay-1-echo`, served by server `gpu-1`, and the others below. Its runner credential survives restarts in the `relay-state` volume | the relay port; tunnels on 7443 inside the project, QUIC over UDP or a WebSocket over TCP |
 | `agent` | Server `gpu-1`'s fleet agent (`fleet/cmd/fleet-agent`): dials the relay, over QUIC when it can, and passes its requests to the fake app. It listens on no port | — |
 | `agent2`, `fakeapp2` | Server `gpu-2`, serving deployment `live-far`. Its network, `server2`, has no route to the node: there `node-public` is the agent, which carries the app's TLS connection through its tunnel, and the relay passes it to the node's TLS proxy | — |
+| `agent3` | Server `gpu-3`'s agent, which names no app in its config: it runs the apps of the desired state fleet control signs for it, with this machine's Docker (it mounts the Docker socket and runs as root), as Compose project `<project>-gpu-3`, joins their networks and routes to them. It serves deployment `applied`, the fake app from `registry`: `curl <node>/apps/relay-1-applied/app/hello` | — |
+| `registry` | A registry `dev/up.sh` pushes the fake app to, so a desired state can pin its image by digest; this machine's Docker pulls it from here for `gpu-3` | the registry port |
 | `agent-tcp` | The same agent with a QUIC address that leads nowhere, so it falls back to TCP. Only the contract test starts it (profile `fallback`) | — |
 | `fakeapp` | A stand-in app container on the server's own network, which also reaches the node's public address: `/healthz`; `POST /v1/live/start`, which starts a live session as a live runner does, creating a channel and publishing to it; `/v1/live/events`, where the relay tells it of its sessions (`GET ?session=` lists what it was told); and a JSON echo of every other request with its headers. `curl <node>/apps/relay-1-echo/app/hello` reaches it through node, relay and tunnel | the fake app port, for poking it by hand |
 | `victoriametrics` | Metrics, scraping each service in `victoria-metrics-scrape.yaml` every 5 s | the metrics port |
@@ -32,9 +34,9 @@ cannot reach the fake app except through the agent's tunnel. A second server's
 network, `server2`, reaches neither the node nor the internet.
 
 Logs, metrics and traces are the Compose profile `observability`, which the dev
-scripts always turn on. The contract tests (`make contract`) start only the
-node, the relay, the agent and the fake app, as a project of their own on free
-ports, and remove it afterwards.
+scripts always turn on. The contract tests (`make contract`) start the node,
+the relay, the agents, the fake apps and the registry, as a project of their
+own on free ports, and remove it afterwards, with what `gpu-3`'s agent ran.
 
 ## Commands
 

@@ -17,6 +17,7 @@ import (
 func main() {
 	control := flag.String("control", "", "fleet control's URL")
 	state := flag.String("state", "dev/.state", "the folder the credentials are written to")
+	fakeapp := flag.String("fakeapp-image", "", "the fake app's image, pinned by digest, for gpu-3 to run")
 	flag.Parse()
 	token := os.Getenv("LFM_API_TOKEN") // not a flag: it is a secret
 	if *control == "" || token == "" {
@@ -25,7 +26,7 @@ func main() {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	if err := devseed.Seed(ctx, &http.Client{Timeout: 10 * time.Second}, *control, token, *state); err != nil {
+	if err := devseed.Seed(ctx, &http.Client{Timeout: 10 * time.Second}, *control, token, *state, *fakeapp); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}

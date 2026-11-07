@@ -20,3 +20,13 @@ LFM_STATE_DIR="$root/dev/.state"
 set +a
 # The dev scripts run the whole stack, logs, metrics and traces included.
 compose() { docker compose --env-file "$env_file" -f "$root/dev/compose.yaml" --profile observability "$@"; }
+
+# push_fakeapp pushes the stack's fake app image to its registry and prints
+# its reference pinned by digest, which gpu-3's desired state runs.
+push_fakeapp() {
+  local ref="127.0.0.1:${LFM_REGISTRY_PORT}/fakeapp:dev"
+  docker tag "${LFM_PROJECT}-fakeapp" "$ref" >/dev/null
+  docker push --quiet "$ref" >/dev/null
+  docker image inspect --format '{{range .RepoDigests}}{{println .}}{{end}}' "$ref" |
+    grep -m1 "^127.0.0.1:${LFM_REGISTRY_PORT}/fakeapp@"
+}

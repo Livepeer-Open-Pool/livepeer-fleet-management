@@ -118,3 +118,30 @@ func TestTheNodeFallbackListensOnTheServersOwnNetwork(t *testing.T) {
 		t.Fatalf("want an error mentioning node_fallback_listen, got %v", err)
 	}
 }
+
+func TestAnAgentThatRunsItsDesiredStateNeedsNoAppsOfItsOwn(t *testing.T) {
+	applying := strings.Replace(valid, `"apps": [{"deployment": "gpu", "url": "http://127.0.0.1:8000"}]`,
+		`"compose_project": "fleet-gpu-1", "agent_container": "fleet-agent", "apps": []`, 1)
+	cfg, err := config.Parse([]byte(applying), read)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ComposeProject != "fleet-gpu-1" || cfg.AgentContainer != "fleet-agent" || len(cfg.Apps) != 0 {
+		t.Fatalf("got %+v", cfg)
+	}
+	for name, c := range map[string]struct{ from, to, want string }{
+		"a project with no container":  {`"agent_container": "fleet-agent"`, `"agent_container": ""`, "agent_container"},
+		"a project that is not a name": {`"fleet-gpu-1"`, `"Fleet GPU"`, "compose_project"},
+		"neither apps nor a project":   {`"compose_project": "fleet-gpu-1", "agent_container": "fleet-agent", `, ``, "at least one app"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			input := strings.Replace(applying, c.from, c.to, 1)
+			if input == applying {
+				t.Fatal("the case changed nothing")
+			}
+			if _, err := config.Parse([]byte(input), read); err == nil || !strings.Contains(err.Error(), c.want) {
+				t.Fatalf("want an error mentioning %q, got %v", c.want, err)
+			}
+		})
+	}
+}

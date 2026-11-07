@@ -314,6 +314,7 @@ type Testable struct {
 	Test               apptest.Test
 	Link               Link
 	Tunnel             uint64 // changes when the server connects again
+	InRotation         bool
 }
 
 // Testables are the instances connected here whose deployments have a test,
@@ -325,7 +326,8 @@ func (f *Fleet) Testables() []Testable {
 	for id, c := range f.connected {
 		for _, d := range f.servers[id].Deployments {
 			if dep, ok := f.deployments[d]; ok && dep.Test.Defined() {
-				out = append(out, Testable{Server: id, Deployment: d, Test: dep.Test, Link: c.link, Tunnel: c.number})
+				out = append(out, Testable{Server: id, Deployment: d, Test: dep.Test, Link: c.link, Tunnel: c.number,
+					InRotation: f.inRotation[id][d]})
 			}
 		}
 	}

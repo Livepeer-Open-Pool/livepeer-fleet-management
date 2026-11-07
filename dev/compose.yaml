@@ -204,6 +204,44 @@ services:
       fakeapp2: {condition: service_healthy}
       vector: {condition: service_started, required: false}
 
+  # Server gpu-3: its agent runs no app its config names, only the apps of
+  # the desired state fleet control signs for it, with the host's Docker, so
+  # it holds the Docker socket and runs as root, as an installed agent would.
+  # It runs them as Compose project <project>-gpu-3, whose networks it joins.
+  agent3:
+    build:
+      context: ..
+      dockerfile: dev/agent.Dockerfile
+    command: ["-config", "/etc/fleet/agent.json"]
+    user: "0:0"
+    networks: [wan]
+    volumes:
+      - ${LFM_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+    configs:
+      - source: agent3
+        target: /etc/fleet/agent.json
+      - source: relay_tls_cert
+        target: /etc/fleet/relay-ca.pem
+      - source: operator_key
+        target: /etc/fleet/operator.key
+    secrets:
+      - source: server3_credential
+    depends_on:
+      relay: {condition: service_started}
+      vector: {condition: service_started, required: false}
+
+  # A registry the stack pushes the fake app to, so a desired state can pin
+  # its image by digest; the host's Docker pulls it from here for gpu-3.
+  registry:
+    image: registry:2.8.3
+    ports:
+      - 127.0.0.1:${LFM_REGISTRY_PORT}:5000
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:5000/v2/"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
   # Server gpu-1's agent again, as on a network that drops UDP: its QUIC
   # address leads nowhere, so it falls back to a WebSocket on TCP. Only the
   # contract test starts it, in place of "agent".
@@ -293,6 +331,8 @@ secrets:
     file: ${LFM_STATE_DIR:?run dev/up.sh}/gpu-1.credential
   server2_credential:
     file: ${LFM_STATE_DIR:?run dev/up.sh}/gpu-2.credential
+  server3_credential:
+    file: ${LFM_STATE_DIR:?run dev/up.sh}/gpu-3.credential
   api_token:
     environment: LFM_API_TOKEN
   relay_token:
@@ -353,6 +393,20 @@ configs:
         "state_dir": "/var/lib/fleet-agent",
         "node_fallback_listen": "node-public:8443",
         "apps": [{"deployment": "live-far", "url": "http://fakeapp2:9000"}]
+      }
+  agent3:
+    content: |
+      {
+        "server_id": "gpu-3",
+        "relay_url": "ws://relay:7443/tunnel",
+        "relay_quic": "relay:7443",
+        "relay_ca_file": "/etc/fleet/relay-ca.pem",
+        "credential_file": "/run/secrets/server3_credential",
+        "operator_key_file": "/etc/fleet/operator.key",
+        "state_dir": "/var/lib/fleet-agent",
+        "compose_project": "${LFM_PROJECT}-gpu-3",
+        "agent_container": "${LFM_PROJECT}-agent3-1",
+        "apps": []
       }
   agent-tcp:
     content: |

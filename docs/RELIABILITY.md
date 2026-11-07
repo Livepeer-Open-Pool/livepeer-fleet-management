@@ -15,6 +15,7 @@ behind this is in [the Fleet Manager design](design-docs/fleet-manager.md).
 | A usage record or redemption arrives twice | Nothing | The ledger keeps one copy per id. |
 | `reserved` arrives after the first request, or never | Nothing for the customer | The relay binds on the first request and reconciles against the node's session list. |
 | A node upgrade changes its payments database | The redemption reader stops, so the pot stops growing | The reader refuses migrations it does not know and alerts; the contract test against the new version runs before the upgrade. |
+| Docker refuses a desired state (an image that will not pull, a full disk) | The server keeps running what it ran; its new apps do not start, so their instances fail their tests and stay out of rotation | The agent applies the state again every 30 s, logging why Docker refused it; a restarted agent applies the state it kept. Relays test an instance not in rotation every 30 s, so it enters rotation soon after its app starts |
 | The node is unreachable | Relays cannot register or heartbeat | A relay retries every 2 s and serves sessions already open. |
 
 ## Observability

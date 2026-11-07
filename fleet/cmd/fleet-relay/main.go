@@ -110,7 +110,7 @@ func run(ctx context.Context, path string) error {
 
 	go func() { _ = (&service.Sync{Control: control, Cache: cache, Fleet: fleet, Log: log}).Run(runCtx) }()
 	tester := &service.Tester{Fleet: fleet, Prober: runtime.Prober{}, Reporter: control, Log: log,
-		Interval: testInterval, Now: time.Now, NewID: newResultID}
+		Interval: testInterval, Retry: testRetry, Now: time.Now, NewID: newResultID}
 	go tester.Run(runCtx, time.Second)
 	go (&service.Status{Fleet: fleet, Reporter: control, RelayID: cfg.RelayID, Log: log}).Run(runCtx, statusInterval)
 	go (&service.Deliverer{Fleet: fleet, Sender: runtime.StateSender{}, Log: log, Now: time.Now}).Run(runCtx, time.Second)
@@ -161,9 +161,13 @@ func tunnelsFor(cfg config.Config, fleet *service.Fleet, log *slog.Logger) runti
 // reports missed.
 const statusInterval = 5 * time.Second
 
-// testInterval is how often a connected instance is tested again: the
-// go-livepeer pool's default.
-const testInterval = 10 * time.Minute
+// testInterval is how often a connected instance in rotation is tested
+// again: the go-livepeer pool's default. testRetry is how often one that is
+// not is: its app may still be starting.
+const (
+	testInterval = 10 * time.Minute
+	testRetry    = 30 * time.Second
+)
 
 // newResultID names a test result, so fleet control counts it once.
 func newResultID() string {
