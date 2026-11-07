@@ -14,6 +14,300 @@ paths:
       responses:
         "200":
           description: Serving.
+  /v1/deployments:
+    get:
+      operationId: listDeployments
+      summary: List every deployment
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: Every deployment, in id order.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/deployment-list.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/deployments/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    get:
+      operationId: getDeployment
+      summary: Read one deployment
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The deployment.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/deployment.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No deployment has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    put:
+      operationId: putDeployment
+      summary: Create a deployment, or replace one, price included
+      description: >
+        New sessions pay the new price; sessions already running keep the one
+        they started at. The body's id must be the path's.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/deployment.schema.json"
+      responses:
+        "200":
+          description: The deployment as stored.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/deployment.schema.json"
+        "400":
+          description: The body is not a valid deployment, or its id is not the path's.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    delete:
+      operationId: deleteDeployment
+      summary: Remove a deployment no server is assigned
+      security:
+        - bearer: []
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No deployment has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: Servers are still assigned to it.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/servers:
+    get:
+      operationId: listServers
+      summary: List every server
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: Every server, in id order.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server-list.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    post:
+      operationId: addServer
+      summary: Add a server and issue its credential
+      description: The credential is in this answer only; fleet control keeps its SHA-256.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/new-server.schema.json"
+      responses:
+        "201":
+          description: The server and its credential.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server-credential.schema.json"
+        "400":
+          description: The body is not a valid new server, or names a deployment that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: A server already has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/servers/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    get:
+      operationId: getServer
+      summary: Read one server
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The server.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    delete:
+      operationId: removeServer
+      summary: Remove a server; its credential stops working
+      security:
+        - bearer: []
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/servers/{id}/deployments:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    put:
+      operationId: assignDeployments
+      summary: Replace the deployments assigned to a server
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/server-deployments.schema.json"
+      responses:
+        "200":
+          description: The server with its new assignments.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server.schema.json"
+        "400":
+          description: The body is not valid, or names a deployment that does not exist.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/servers/{id}/credential:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    post:
+      operationId: replaceCredential
+      summary: Issue a server a new credential; the old one stops working
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The server and its new credential.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server-credential.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/usage:
     get:
       operationId: listUsage

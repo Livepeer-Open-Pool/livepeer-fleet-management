@@ -1,0 +1,10 @@
+{
+  "title": "NewServer",
+  "description": "A server to add, with the deployments assigned to it.",
+  "type": "object",
+  "required": ["id", "deployments"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "Names the server." },
+    "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "The deployments to assign to it." }
+  }
+}

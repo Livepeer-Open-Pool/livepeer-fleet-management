@@ -19,7 +19,7 @@ pull request that changes it.
 | Per-worktree boot and observability | B | Two worktrees run at once; logs, metrics and traces are queryable. CI boots part of the stack for the contract test, not the observability services; no service of ours sends metrics or traces yet | 2026-11-06 |
 | Relay | C | Registers deployments at the capacity of connected servers, accepts servers' tunnels, binds sessions and forwards over tunnels; unit-tested, and contract-tested against the pinned node through an agent's tunnel. Releases sessions no server can serve with the node's stop callback; no metrics or traces | 2026-11-06 |
 | Live-video sessions | B | Media straight to the node and through the tunnel, and session events for apps, are contract-tested with a fake live app; no real live runner tested yet, and session events are delivered once, without retry | 2026-11-06 |
-| Fleet control | — | Roadmap step 4 | 2026-11-06 |
+| Fleet control | C | Deployments, servers and credentials are stored and served through the Control API, with store and API tests; nothing uses it yet: relays and agents still read config files (`lfm-6sx`) | 2026-11-06 |
 | Fleet agent and tunnel | B | QUIC and the TCP 443 fallback, the relay's tunnel endpoints and the agent are unit-tested and contract-tested through the node, with the app on a network only the agent reaches. Stateless resets are proven in unit tests but did not reach young tunnels reliably under Docker, so the contract test relies on QUIC's 15 s idle timeout; no metrics or traces; the agent's apps come from its config until fleet control | 2026-11-06 |
 | Fleet console and CLI | — | Roadmap step 5 | 2026-11-06 |
 | Pool: people, trust policy | — | Roadmap step 7 | 2026-11-06 |

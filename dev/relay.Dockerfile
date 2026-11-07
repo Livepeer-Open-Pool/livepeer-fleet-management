@@ -1,6 +1,8 @@
 # A relay for the local stack and the contract test, built from
 # fleet/cmd/fleet-relay.
 FROM golang:1.27.2-alpine AS build
+# The fleet module requires contracts through a replace to ../contracts.
+COPY contracts/ /src/contracts/
 WORKDIR /src/fleet
 COPY fleet/go.mod fleet/go.sum ./
 RUN go mod download

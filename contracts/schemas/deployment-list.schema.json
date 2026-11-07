@@ -1,0 +1,9 @@
+{
+  "title": "DeploymentList",
+  "description": "Every deployment, in id order.",
+  "type": "object",
+  "required": ["deployments"],
+  "properties": {
+    "deployments": { "type": "array", "items": { "$ref": "deployment.schema.json" } }
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "title": "ServerDeployments",
+  "description": "The deployments assigned to a server, replacing those it had.",
+  "type": "object",
+  "required": ["deployments"],
+  "properties": {
+    "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" } }
+  }
+}

@@ -40,6 +40,32 @@ func checkPattern(name, value string, pattern *regexp.Regexp) error {
 	return nil
 }
 
+// checkStrings checks a list of strings: present, and each matching pattern.
+func checkStrings(name string, values []string, pattern *regexp.Regexp) error {
+	if values == nil {
+		return fmt.Errorf("%s: must be a list, not null", name)
+	}
+	for i, v := range values {
+		if err := checkPattern(fmt.Sprintf("%s[%d]", name, i), v, pattern); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// checkStringsEnum checks a list of strings: present, and each allowed.
+func checkStringsEnum(name string, values []string, allowed ...string) error {
+	if values == nil {
+		return fmt.Errorf("%s: must be a list, not null", name)
+	}
+	for i, v := range values {
+		if err := checkEnum(fmt.Sprintf("%s[%d]", name, i), v, allowed...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func checkEnum(name, value string, allowed ...string) error {
 	for _, a := range allowed {
 		if value == a {

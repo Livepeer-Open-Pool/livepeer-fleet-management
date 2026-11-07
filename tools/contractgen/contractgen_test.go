@@ -29,10 +29,12 @@ var schemas = map[string]string{
   "title": "Box",
   "description": "Items, packed.",
   "type": "object",
-  "required": ["items", "label"],
+  "required": ["items", "label", "tags", "sizes"],
   "properties": {
     "items": { "type": "array", "items": { "$ref": "item.schema.json" } },
-    "label": { "$ref": "item.schema.json" }
+    "label": { "$ref": "item.schema.json" },
+    "tags": { "type": "array", "items": { "type": "string", "pattern": "^[a-z]+$" } },
+    "sizes": { "type": "array", "items": { "type": "string", "enum": ["s", "m"] } }
   }
 }`,
 }
@@ -53,6 +55,9 @@ func TestRendersGoTypes(t *testing.T) {
 		`checkDateTime("Item.made_at", v.MadeAt)`,
 		`checkRange("Item.count", v.Count, 1, 10)`,
 		`checkList("Box.items", v.Items)`,
+		"\tTags []string `json:\"tags\"`",
+		`checkStrings("Box.tags", v.Tags, boxTagsPattern)`,
+		`checkStringsEnum("Box.sizes", v.Sizes, "s", "m")`,
 		`requireKeys(data, "Box", boxKeys)`,
 	} {
 		if !strings.Contains(string(out.Go), want) {
@@ -73,6 +78,8 @@ func TestRendersZodSchemasReferencesFirst(t *testing.T) {
 		`  count: z.int().min(1).max(10),`,
 		`  fragile: z.boolean(),`,
 		`  items: z.array(Item),`,
+		`  tags: z.array(z.string().regex(new RegExp("^[a-z]+$"))),`,
+		`  sizes: z.array(z.enum(["s", "m"])),`,
 		`  label: Item,`,
 		"export type Item = z.infer<typeof Item>;",
 	} {
@@ -102,6 +109,9 @@ func TestRejectsWhatItCannotGenerateFaithfully(t *testing.T) {
 		{"a title that is not a Go and TypeScript name",
 			`{"title":"a thing","type":"object","required":[],"properties":{}}`,
 			`a.schema.json: title "a thing" must be a PascalCase name`},
+		{"a list of strings with no constraint",
+			`{"title":"A","type":"object","required":["x"],"properties":{"x":{"type":"array","items":{"type":"string"}}}}`,
+			"a.schema.json: A.x is a list of strings without pattern or enum"},
 		{"a pattern Go cannot compile",
 			`{"title":"A","type":"object","required":["x"],"properties":{"x":{"type":"string","pattern":"^(?<=a)$"}}}`,
 			"a.schema.json: A.x has a pattern Go cannot compile"},
