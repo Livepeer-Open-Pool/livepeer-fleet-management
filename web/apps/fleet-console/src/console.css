@@ -158,9 +158,13 @@
     border: 2px solid var(--accent);
     border-radius: var(--radius);
   }
-  fleet-console .secret {
+  fleet-console .secret,
+  fleet-console .command {
     overflow-wrap: anywhere;
     user-select: all;
+  }
+  fleet-console pre:has(> .command) {
+    white-space: pre-wrap;
   }
   fleet-console .buttons {
     display: flex;
