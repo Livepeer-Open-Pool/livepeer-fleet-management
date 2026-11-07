@@ -43,7 +43,7 @@ describe('servers', () => {
         body: { id: 'gpu-3', owner_id: 'operator', deployments: ['chat', 'live'] },
       }),
     ]);
-    const added = step(spec, adding.state, { _tag: 'Added', issued: { server: server('gpu-3'), credential: 'a'.repeat(64) } }, props);
+    const added = step(spec, adding.state, { _tag: 'Added', issued: { server: server('gpu-3'), credential: 'a'.repeat(64), agent_command: '' } }, props);
     expect(added.state.issued?.credential).toBe('a'.repeat(64));
     expect(added.state.add).toEqual({ id: '', owner: 'operator', deployments: '', busy: false, error: undefined });
     expect(requests(added.commands)).toEqual([expect.objectContaining({ url: `${api}/v1/servers`, method: 'GET' })]);
@@ -78,7 +78,7 @@ describe('servers', () => {
   it('shows a replaced credential once', () => {
     const asked = step(spec, listed(), { _tag: 'Act', action: { _tag: 'NewCredential', server: 'gpu-1' } }, props);
     expect(requests(asked.commands)).toEqual([expect.objectContaining({ url: `${api}/v1/servers/gpu-1/credential`, method: 'POST' })]);
-    const done = step(spec, asked.state, { _tag: 'Acted', server: 'gpu-1', issued: { server: server('gpu-1'), credential: 'b'.repeat(64) } }, props);
+    const done = step(spec, asked.state, { _tag: 'Acted', server: 'gpu-1', issued: { server: server('gpu-1'), credential: 'b'.repeat(64), agent_command: '' } }, props);
     expect(done.state.issued?.credential).toBe('b'.repeat(64));
   });
 });

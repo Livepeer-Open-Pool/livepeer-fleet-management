@@ -352,6 +352,8 @@ export const MemberCredential = z.object({
   server_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
   /** What the server's fleet agent presents to its relay, from the file its config names as credential_file. */
   credential: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+  /** The one command that starts the fleet agent on the server with this credential: the image fleet control names, the Docker socket and a state volume mounted, and the credential, relay addresses and fleet control's public key in its environment. Empty when fleet control names no agent image. */
+  agent_command: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]*$")),
 });
 export type MemberCredential = z.infer<typeof MemberCredential>;
 
@@ -659,6 +661,8 @@ export const ServerCredential = z.object({
   server: Server,
   /** What the server's agent presents to its relay. */
   credential: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+  /** The one command that starts the fleet agent on the server with this credential: the image fleet control names, the Docker socket and a state volume mounted, and the credential, relay addresses and fleet control's public key in its environment. Empty when fleet control names no agent image. */
+  agent_command: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]*$")),
 });
 export type ServerCredential = z.infer<typeof ServerCredential>;
 

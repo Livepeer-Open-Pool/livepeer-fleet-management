@@ -98,3 +98,21 @@ Every port listens on 127.0.0.1 only.
   containers started after it; the other services wait for it.
 - VictoriaMetrics answers with data scraped a second ago (`-search.latencyOffset=1s`),
   not its default 30.
+
+## Releasing the fleet agent
+
+Pushing a version tag, such as `v0.1.0`, publishes the fleet agent's image as
+`ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0`
+(`.github/workflows/release.yml`), built from `dev/agent.Dockerfile`. The
+first push creates the package private: make it public in the organization's
+package settings, so servers can pull it. Then name it in fleet control's
+config, with the relays' public addresses, and every new credential comes with
+the command that starts the agent:
+
+```json
+"agent": {
+  "image": "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0",
+  "relay_url": "wss://relay.us-east.example.com/tunnel",
+  "relay_quic": "relay.us-east.example.com:443"
+}
+```

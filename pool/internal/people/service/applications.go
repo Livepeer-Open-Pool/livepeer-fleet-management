@@ -31,9 +31,10 @@ type Fleet interface {
 	// ServerOwner answers who owns the server with this id.
 	ServerOwner(ctx context.Context, id string) (string, error)
 	// ReplaceCredential issues the server with this id a new credential,
-	// which fleet control keeps only as its hash; the old one stops working
+	// which fleet control keeps only as its hash, and answers it with the
+	// command that starts the fleet agent with it; the old one stops working
 	// and a server connected with it is disconnected.
-	ReplaceCredential(ctx context.Context, id string) (string, error)
+	ReplaceCredential(ctx context.Context, id string) (credential, command string, err error)
 	// Instances answers the server's instances, and who holds each: a
 	// types.NotFound when fleet control has no such server.
 	Instances(ctx context.Context, id string) ([]types.Instance, error)

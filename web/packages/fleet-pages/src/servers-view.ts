@@ -16,7 +16,11 @@ function issued(s: State): TemplateResult | typeof nothing {
   return html`
     <section class="issued" role="alert" aria-labelledby="issued">
       <h2 id="issued">The credential of ${s.issued.server.id}</h2>
-      <p>This is shown once. Put it in the file the server's agent names as <code>credential_file</code>.</p>
+      ${s.issued.agent_command === ''
+        ? html`<p>This is shown once. Put it in the file the server's agent names as <code>credential_file</code>.</p>`
+        : html`<p>This is shown once. Run this on the server to start its fleet agent with it:</p>
+            <pre><code class="command">${s.issued.agent_command}</code></pre>
+            <p>The credential alone:</p>`}
       <p><code class="secret">${s.issued.credential}</code></p>
       <button type="button" data-intent=${i.Dismiss}>Done</button>
     </section>

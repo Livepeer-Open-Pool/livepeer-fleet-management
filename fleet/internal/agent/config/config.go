@@ -55,6 +55,9 @@ func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) 
 	if err := cfg.validate(); err != nil {
 		return Config{}, fmt.Errorf("agent config: %w", err)
 	}
+	if cfg.CredentialFile == "" {
+		return Config{}, errors.New("agent config: credential_file is empty; name the file holding this server's credential")
+	}
 	secret, err := read(cfg.CredentialFile)
 	if err != nil {
 		return Config{}, fmt.Errorf("agent config: read the credential file %s: %w", cfg.CredentialFile, err)
@@ -87,8 +90,6 @@ func (c Config) validate() error {
 	switch {
 	case err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "":
 		return fmt.Errorf("relay_url %q must be the relay's ws:// or wss:// tunnel address", c.RelayURL)
-	case c.CredentialFile == "":
-		return errors.New("credential_file is empty; name the file holding this server's credential")
 	case !filepath.IsAbs(c.StateDir):
 		return fmt.Errorf("state_dir %q must be an absolute path", c.StateDir)
 	case c.ComposeProject == "" && len(c.Apps) == 0:
@@ -126,4 +127,42 @@ func listenAddr(addr string) bool {
 	host, port, err := net.SplitHostPort(addr)
 	n, perr := strconv.Atoi(port)
 	return err == nil && !strings.ContainsAny(host, "/") && perr == nil && n > 0 && n < 65536
+}
+
+// FromEnv reads an agent's settings from its environment, as the command
+// fleet control gives a server's owner starts it: FLEET_RELAY_URL,
+// FLEET_RELAY_QUIC (optional), FLEET_CREDENTIAL, FLEET_OPERATOR_KEY and
+// FLEET_SERVER_ID. It runs fleet control's desired state in the Compose
+// project FLEET_COMPOSE_PROJECT ("fleet"), joining its apps' networks as
+// FLEET_AGENT_CONTAINER ("fleet-agent"), and keeps it in FLEET_STATE_DIR
+// ("/var/lib/fleet-agent").
+func FromEnv(getenv func(string) string) (Config, error) {
+	or := func(name, fallback string) string {
+		if v := strings.TrimSpace(getenv(name)); v != "" {
+			return v
+		}
+		return fallback
+	}
+	cfg := Config{ServerID: or("FLEET_SERVER_ID", ""), RelayURL: or("FLEET_RELAY_URL", ""), RelayQUIC: or("FLEET_RELAY_QUIC", ""),
+		StateDir: or("FLEET_STATE_DIR", "/var/lib/fleet-agent"), ComposeProject: or("FLEET_COMPOSE_PROJECT", "fleet"),
+		AgentContainer: or("FLEET_AGENT_CONTAINER", "fleet-agent"), NodeFallbackListen: or("FLEET_NODE_FALLBACK_LISTEN", ""),
+		Credential: or("FLEET_CREDENTIAL", "")}
+	if cfg.RelayURL == "" {
+		return Config{}, errors.New("agent environment: FLEET_RELAY_URL is empty; give the relay's wss:// tunnel address")
+	}
+	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("agent environment: %w", err)
+	}
+	if cfg.Credential == "" {
+		return Config{}, errors.New("agent environment: FLEET_CREDENTIAL is empty; give this server's credential")
+	}
+	key := or("FLEET_OPERATOR_KEY", "")
+	if key == "" {
+		return Config{}, errors.New("agent environment: FLEET_OPERATOR_KEY is empty; give fleet control's public key")
+	}
+	var err error
+	if cfg.OperatorKey, err = desired.ParsePublicKey(key); err != nil {
+		return Config{}, fmt.Errorf("agent environment: FLEET_OPERATOR_KEY: %w", err)
+	}
+	return cfg, nil
 }

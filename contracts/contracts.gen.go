@@ -1288,13 +1288,22 @@ type MemberCredential struct {
 	// What the server's fleet agent presents to its relay, from the file its
 	// config names as credential_file.
 	Credential string `json:"credential"`
+
+	// The one command that starts the fleet agent on the server with this
+	// credential: the image fleet control names, the Docker socket and a state
+	// volume mounted, and the credential, relay addresses and fleet control's
+	// public key in its environment. Empty when fleet control names no agent
+	// image.
+	AgentCommand string `json:"agent_command"`
 }
 
-var memberCredentialKeys = []string{"server_id", "credential"}
+var memberCredentialKeys = []string{"server_id", "credential", "agent_command"}
 
 var memberCredentialServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
 var memberCredentialCredentialPattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+var memberCredentialAgentCommandPattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
 
 // UnmarshalJSON decodes a MemberCredential strictly: every field must be present and valid.
 func (v *MemberCredential) UnmarshalJSON(data []byte) error {
@@ -1313,6 +1322,7 @@ func (v *MemberCredential) Validate() error {
 	return firstError(
 		checkPattern("MemberCredential.server_id", v.ServerID, memberCredentialServerIDPattern),
 		checkPattern("MemberCredential.credential", v.Credential, memberCredentialCredentialPattern),
+		checkPattern("MemberCredential.agent_command", v.AgentCommand, memberCredentialAgentCommandPattern),
 	)
 }
 
@@ -2431,11 +2441,20 @@ type ServerCredential struct {
 
 	// What the server's agent presents to its relay.
 	Credential string `json:"credential"`
+
+	// The one command that starts the fleet agent on the server with this
+	// credential: the image fleet control names, the Docker socket and a state
+	// volume mounted, and the credential, relay addresses and fleet control's
+	// public key in its environment. Empty when fleet control names no agent
+	// image.
+	AgentCommand string `json:"agent_command"`
 }
 
-var serverCredentialKeys = []string{"server", "credential"}
+var serverCredentialKeys = []string{"server", "credential", "agent_command"}
 
 var serverCredentialCredentialPattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+var serverCredentialAgentCommandPattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]*$")
 
 // UnmarshalJSON decodes a ServerCredential strictly: every field must be present and valid.
 func (v *ServerCredential) UnmarshalJSON(data []byte) error {
@@ -2454,6 +2473,7 @@ func (v *ServerCredential) Validate() error {
 	return firstError(
 		checkNested("ServerCredential.server", &v.Server),
 		checkPattern("ServerCredential.credential", v.Credential, serverCredentialCredentialPattern),
+		checkPattern("ServerCredential.agent_command", v.AgentCommand, serverCredentialAgentCommandPattern),
 	)
 }
 

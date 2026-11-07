@@ -145,3 +145,37 @@ func TestAnAgentThatRunsItsDesiredStateNeedsNoAppsOfItsOwn(t *testing.T) {
 		})
 	}
 }
+
+func TestAnAgentStartedByTheCommandReadsItsEnvironment(t *testing.T) {
+	env := map[string]string{
+		"FLEET_SERVER_ID": "gpu-1", "FLEET_CREDENTIAL": "c0ffee\n", "FLEET_RELAY_URL": "wss://relay.example/tunnel",
+		"FLEET_RELAY_QUIC": "relay.example:443", "FLEET_OPERATOR_KEY": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+	}
+	getenv := func(name string) string { return env[name] }
+	cfg, err := config.FromEnv(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.ServerID != "gpu-1" || cfg.Credential != "c0ffee" || cfg.RelayURL != "wss://relay.example/tunnel" ||
+		cfg.RelayQUIC != "relay.example:443" || len(cfg.OperatorKey) != 32 || cfg.StateDir != "/var/lib/fleet-agent" ||
+		cfg.ComposeProject != "fleet" || cfg.AgentContainer != "fleet-agent" || len(cfg.Apps) != 0 {
+		t.Fatalf("got %+v", cfg)
+	}
+	env["FLEET_STATE_DIR"], env["FLEET_COMPOSE_PROJECT"], env["FLEET_AGENT_CONTAINER"] = "/state", "gpu1", "agent-1"
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.StateDir != "/state" || cfg.ComposeProject != "gpu1" ||
+		cfg.AgentContainer != "agent-1" {
+		t.Fatalf("got %+v, %v", cfg, err)
+	}
+	for _, name := range []string{"FLEET_CREDENTIAL", "FLEET_RELAY_URL", "FLEET_OPERATOR_KEY"} {
+		was := env[name]
+		env[name] = ""
+		if _, err := config.FromEnv(getenv); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("without %s: %v", name, err)
+		}
+		env[name] = was
+	}
+	env["FLEET_OPERATOR_KEY"] = "not a key"
+	if _, err := config.FromEnv(getenv); err == nil {
+		t.Fatal("took a key that is not one")
+	}
+}

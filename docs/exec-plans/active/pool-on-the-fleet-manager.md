@@ -270,6 +270,16 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   it, since no pool transaction holds it. The pool's API had no CORS until
   now; a `sites` config section lists the origins that may call it from a
   browser.
+- **2026-11-07. A server's owner starts the agent with one command, from
+  a published image; decided by the operator** (`lfm-03u`). Version tags
+  publish `ghcr.io/livepeer-open-pool/fleet-agent`. Fleet control's
+  optional `agent` config names the image and the relays' public
+  addresses, and each credential it issues comes with the command: the
+  image run as root with the Docker socket and a state volume, and the
+  credential, the relays' addresses and fleet control's public key in its
+  environment. Fleet control builds it, so the console and the pool show
+  the same command. Every part is held to characters a shell takes as they
+  are. The agent reads its environment when it has no `-config`.
 
 ## Surprises
 

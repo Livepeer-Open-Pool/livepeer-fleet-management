@@ -21,6 +21,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 )
 
@@ -60,7 +61,7 @@ func run(ctx context.Context, path string) error {
 	control := service.New(s)
 	control.Key = key
 	api := runtime.API{Control: control, OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
-		RelayWait: relayWait, ConsoleOrigins: cfg.ConsoleOrigins, Log: log}
+		RelayWait: relayWait, ConsoleOrigins: cfg.ConsoleOrigins, Agent: types.AgentSetup(cfg.Agent), Log: log}
 	server := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go api.Maintain(ctx, 5*time.Second)
 	served := make(chan error, 1)

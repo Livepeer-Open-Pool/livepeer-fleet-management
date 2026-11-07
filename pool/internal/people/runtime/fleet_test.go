@@ -94,7 +94,9 @@ func (c *control) handler(t *testing.T) http.Handler {
 			return
 		}
 		c.issued++
-		answer(w, http.StatusOK, contracts.ServerCredential{Server: s, Credential: fmt.Sprintf("%064x", c.issued)})
+		credential := fmt.Sprintf("%064x", c.issued)
+		answer(w, http.StatusOK, contracts.ServerCredential{Server: s, Credential: credential,
+			AgentCommand: "docker run -e FLEET_CREDENTIAL=" + credential + " ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"})
 	})
 	hold := func(w http.ResponseWriter, r *http.Request, change func(*contracts.Instance)) {
 		s, ok := c.servers[r.PathValue("id")]
@@ -232,23 +234,23 @@ func TestTheFleetClientReadsAServerAndReplacesItsCredential(t *testing.T) {
 	if err != nil || !reflect.DeepEqual(results.Results, []contracts.TestResult{result}) {
 		t.Fatalf("%+v, %v", results, err)
 	}
-	credential, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1")
-	if err != nil || credential != fmt.Sprintf("%064x", 1) {
-		t.Fatalf("%q, %v", credential, err)
+	credential, command, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1")
+	if err != nil || credential != fmt.Sprintf("%064x", 1) || command != "docker run -e FLEET_CREDENTIAL="+credential+" ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0" {
+		t.Fatalf("%q, %q, %v", credential, command, err)
 	}
 
 	var missing types.NotFound
 	for name, err := range map[string]error{
 		"server":       func() error { _, err := fleet.Server(ctx, "nobody-1"); return err }(),
 		"test results": func() error { _, err := fleet.TestResults(ctx, "nobody-1"); return err }(),
-		"credential":   func() error { _, err := fleet.ReplaceCredential(ctx, "nobody-1"); return err }(),
+		"credential":   func() error { _, _, err := fleet.ReplaceCredential(ctx, "nobody-1"); return err }(),
 	} {
 		if !errors.As(err, &missing) {
 			t.Errorf("%s of a server fleet control does not have: %v", name, err)
 		}
 	}
 	c.set(func(c *control) { c.down = true })
-	if _, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1"); err == nil || errors.As(err, &missing) {
+	if _, _, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1"); err == nil || errors.As(err, &missing) {
 		t.Fatalf("down: %v", err)
 	}
 }

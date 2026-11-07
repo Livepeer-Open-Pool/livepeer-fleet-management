@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -228,14 +229,19 @@ func TestAMembersCredentialAndTheServersTheyAskForGoThroughFleetControl(t *testi
 	big := m.Servers[0].ID
 
 	// Each credential the member takes replaces the one relays hold.
-	first, err := members.IssueCredential(ctx, alice, big)
+	first, command, err := members.IssueCredential(ctx, alice, big)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// It comes with the command that starts the fleet agent with it.
+	if !strings.HasPrefix(command, "docker run ") || !strings.Contains(command, " -e FLEET_SERVER_ID="+big+" ") ||
+		!strings.Contains(command, " -e FLEET_CREDENTIAL="+first+" ") || !strings.HasSuffix(command, " ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0") {
+		t.Fatalf("the command: %s", command)
 	}
 	if got := credentialHash(t, control, big); got != sha(first) {
 		t.Fatalf("relays hold %s, not the first credential's hash", got)
 	}
-	second, err := members.IssueCredential(ctx, alice, big)
+	second, _, err := members.IssueCredential(ctx, alice, big)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -280,7 +286,7 @@ func TestABanTakesTheMembersServersOutOfServiceInFleetControl(t *testing.T) {
 		t.Fatal(err)
 	}
 	big := m.Servers[0].ID
-	credential, err := members.IssueCredential(ctx, alice, big)
+	credential, _, err := members.IssueCredential(ctx, alice, big)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -305,7 +311,7 @@ func TestABanTakesTheMembersServersOutOfServiceInFleetControl(t *testing.T) {
 	if code := operator(t, http.MethodGet, control+"/v1/servers/"+big, nil, &s); code != http.StatusOK || s.Instances[0].Hold {
 		t.Fatalf("still held: %d %+v", code, s)
 	}
-	if _, err := members.IssueCredential(ctx, alice, big); err != nil {
+	if _, _, err := members.IssueCredential(ctx, alice, big); err != nil {
 		t.Fatalf("a credential after the unban: %v", err)
 	}
 }

@@ -1,0 +1,35 @@
+# Publishes the fleet agent's image when a version tag is pushed, as
+# ghcr.io/livepeer-open-pool/fleet-agent:<tag>: the image the command fleet
+# control gives with each credential runs (fleet control's agent config
+# names it). People push tags; nothing here runs otherwise. Docker is the
+# runner's own, so no third-party action handles the token.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  agent-image:
+    name: fleet agent image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build and push the image
+        env:
+          ACTOR: ${{ github.actor }}
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          image="ghcr.io/livepeer-open-pool/fleet-agent:${TAG}"
+          echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+          docker build --file dev/agent.Dockerfile \
+            --label org.opencontainers.image.source=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management \
+            --label org.opencontainers.image.version="$TAG" \
+            --tag "$image" .
+          docker push "$image"

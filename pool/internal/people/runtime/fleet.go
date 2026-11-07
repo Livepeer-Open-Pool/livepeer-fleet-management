@@ -152,12 +152,12 @@ func (f Fleet) TestResults(ctx context.Context, id string) (contracts.TestResult
 }
 
 // ReplaceCredential has fleet control issue the server a new credential and
-// answers it; the old one stops working, and a server connected with it is
-// disconnected.
-func (f Fleet) ReplaceCredential(ctx context.Context, id string) (string, error) {
+// answers it, with the command that starts the fleet agent with it; the old
+// one stops working, and a server connected with it is disconnected.
+func (f Fleet) ReplaceCredential(ctx context.Context, id string) (credential, command string, err error) {
 	var c contracts.ServerCredential
-	err := f.serverCall(ctx, http.MethodPost, id, "/credential", "a new credential", nil, &c)
-	return c.Credential, err
+	err = f.serverCall(ctx, http.MethodPost, id, "/credential", "a new credential", nil, &c)
+	return c.Credential, c.AgentCommand, err
 }
 
 // Instances answers the server's instances, and whether each is held, and
