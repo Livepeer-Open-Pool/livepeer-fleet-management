@@ -1,0 +1,9 @@
+{
+  "title": "PublicDeploymentList",
+  "description": "A region's deployments, by id.",
+  "type": "object",
+  "required": ["deployments"],
+  "properties": {
+    "deployments": { "type": "array", "items": { "$ref": "public-deployment.schema.json" } }
+  }
+}

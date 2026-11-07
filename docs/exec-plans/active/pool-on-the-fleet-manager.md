@@ -61,7 +61,8 @@ devnet run that pays a member on a real chain is step 8.
 | The console's fleet pages serve the pool's admin site | `lfm-xnk.10` | `.1` |
 | The admin site | `lfm-xnk.11` | `.2` to `.8`, `.10` |
 | The member site | `lfm-xnk.12` | `.3`, `.4`, `.9` |
-| The public site | `lfm-xnk.13` | `.2`, `.9` |
+| The pool's public API: terms of payout, deployments and prices, the leaderboard | `lfm-xnk.15` | `.6`, `.7` |
+| The public site | `lfm-xnk.13` | `.2`, `.9`, `.15` |
 | `openpool`: the operator's commands for terms, applications, members, payouts and settings | `lfm-xnk.14` | `.2` to `.8` |
 
 Each of the API pull requests adds its endpoints to `contracts/`, with
@@ -315,6 +316,15 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
 - **2026-11-07. The sites share their regions and their tests' regions as
   packages** (`lfm-xnk.12`): `@lfm/regions` and `@lfm/test-regions`, moved
   out of the admin site unchanged.
+- **2026-11-07. The public site needs a public API, which is a bead of its
+  own** (`lfm-xnk.15`). The pool served only its terms without a sign-in.
+  `/v1/public/` adds the region's terms of payout, its deployments with
+  their prices and how many servers serve each in rotation, read from
+  fleet control with the pool's token and shown without images, and a
+  leaderboard of active members by what the latest closed week, or every
+  closed week, pays them. The leaderboard names members by display name
+  and payout address, as the fork's did, so the public site can add a
+  member up across regions; banned members are left out.
 
 ## Surprises
 

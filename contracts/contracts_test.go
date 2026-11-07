@@ -88,6 +88,11 @@ var decoders = map[string]func([]byte) (any, error){
 	"payout-wallet":            decode[PayoutWallet],
 	"member-week":              decode[MemberWeek],
 	"member-week-list":         decode[MemberWeekList],
+	"public-pool":              decode[PublicPool],
+	"public-deployment":        decode[PublicDeployment],
+	"public-deployment-list":   decode[PublicDeploymentList],
+	"leader":                   decode[Leader],
+	"leaderboard":              decode[Leaderboard],
 }
 
 func decode[T any](data []byte) (any, error) {

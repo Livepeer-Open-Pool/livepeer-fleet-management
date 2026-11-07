@@ -64,6 +64,8 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
+	publicruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/public/runtime"
+	publicservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/public/service"
 	settingsconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/config"
 	settingsruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/runtime"
 	settingsservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/service"
@@ -214,6 +216,21 @@ func run(ctx context.Context, path string) error {
 	}
 	payoutsruntime.API{Payouts: payouts, Sender: sender, Gate: gate, Log: log}.Register(mux)
 	forwardingruntime.Forward{Control: fleetAPI, Token: cfg.ControlToken, Gate: gate, Audit: auditLog, Now: time.Now, Log: log}.Register(mux)
+	publicruntime.API{Public: &publicservice.Public{
+		Region: region.Region, RegionName: region.RegionName, CountsFrom: cfg.CountsFrom,
+		Settings: func(ctx context.Context) (string, bool, error) {
+			s, err := settings.Get(ctx)
+			return s.Commission, s.BatchesNeedApproval, err
+		},
+		Terms:   people.TermsInForce,
+		Members: people.Members,
+		Weeks:   payouts.Weeks,
+		Batch: func(ctx context.Context, w ledgertypes.Window) (ledgertypes.Batch, error) {
+			b, _, err := ledger.Batch(ctx, w)
+			return b, err
+		},
+		Fleet: publicruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 10 * time.Second}},
+	}, Log: log}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: cors.Wrap(origins, mux), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()

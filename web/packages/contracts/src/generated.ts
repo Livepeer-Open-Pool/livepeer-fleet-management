@@ -306,6 +306,29 @@ export const InstanceStatus = z.object({
 });
 export type InstanceStatus = z.infer<typeof InstanceStatus>;
 
+/** A member on a region's leaderboard: what the period's closed weeks pay them, and what their servers served. */
+export const Leader = z.object({
+  display_name: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]{1,40}$")),
+  /** Where the member is paid, which their payouts show on chain anyway; a site adds a member up across regions by it. */
+  address: z.string().regex(new RegExp("^0x[0-9a-fA-F]{40}$")),
+  earned_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)$")),
+  /** What their servers served, at the operator's prices. */
+  usage_usd: z.string().regex(new RegExp("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")),
+  /** The weeks of the period they served in, or were paid for. */
+  weeks: z.int().min(1),
+});
+export type Leader = z.infer<typeof Leader>;
+
+/** A region's active members ranked by what the period's closed weeks pay them, then by what their servers served. */
+export const Leaderboard = z.object({
+  /** The latest closed week, or every closed week since the pool began. */
+  period: z.enum(["last_week", "all"]),
+  /** The Monday the last week starts; empty for all time, or before any week has closed. */
+  week_start: z.string().regex(new RegExp("^([0-9]{4}-[0-9]{2}-[0-9]{2})?$")),
+  leaders: z.array(Leader),
+});
+export type Leaderboard = z.infer<typeof Leaderboard>;
+
 /** The operator includes or excludes one line of a payout waiting for approval. */
 export const LineDecision = z.object({
   included: z.boolean(),
@@ -537,6 +560,45 @@ export const PayoutWallet = z.object({
   problem: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
 });
 export type PayoutWallet = z.infer<typeof PayoutWallet>;
+
+/** A deployment a region's fleet serves, as anyone may read it: what it does and costs, and how many servers serve it in rotation. Its image and settings are not shown. */
+export const PublicDeployment = z.object({
+  id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  capability: z.string().regex(new RegExp("^[a-z][a-z0-9-]{0,62}$")),
+  /** Single requests, or sessions. */
+  mode: z.enum(["single-shot", "persistent"]),
+  /** The GPUs a server gives it: all, none, or a number. */
+  gpus: z.string().regex(new RegExp("^(all|none|[1-9][0-9]?)$")),
+  /** The operator's price in US dollars. */
+  price_usd: z.string().regex(new RegExp("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")),
+  price_unit: z.enum(["hour", "request"]),
+  /** Servers that serve it in rotation and are not retiring. */
+  servers: z.int().min(0),
+});
+export type PublicDeployment = z.infer<typeof PublicDeployment>;
+
+/** A region's deployments, by id. */
+export const PublicDeploymentList = z.object({
+  deployments: z.array(PublicDeployment),
+});
+export type PublicDeploymentList = z.infer<typeof PublicDeploymentList>;
+
+/** A region's terms of payout, as anyone may read them: its commission, how its weeks are paid, and whether it takes applications. */
+export const PublicPool = z.object({
+  region: z.string().regex(new RegExp("^[a-z0-9][a-z0-9-]{0,31}$")),
+  region_name: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]{1,40}$")),
+  /** The operator's share of each week's pot, a fraction such as 0.15. */
+  commission: z.string().regex(new RegExp("^0(\\.[0-9]{1,18})?$")),
+  /** Whether the operator approves each week's payout before it is sent. */
+  batches_need_approval: z.boolean(),
+  /** The first day the pool counts. Its weeks run from Monday, 00:00 UTC. */
+  counts_from: z.string().regex(new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")),
+  /** Whether it takes applications: the whole pool's terms are published there. */
+  applying: z.boolean(),
+  /** Its active members. */
+  members: z.int().min(0),
+});
+export type PublicPool = z.infer<typeof PublicPool>;
 
 /** A winning ticket the node redeemed, read from its payments database by the redemption reader. Its face value adds to the pot of the payout window it settled in. */
 export const Redemption = z.object({

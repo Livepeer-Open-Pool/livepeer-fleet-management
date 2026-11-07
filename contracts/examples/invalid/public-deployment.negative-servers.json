@@ -1,0 +1,1 @@
+{ "id": "chat", "capability": "llm", "mode": "single-shot", "gpus": "1", "price_usd": "0.002", "price_unit": "request", "servers": -1 }
