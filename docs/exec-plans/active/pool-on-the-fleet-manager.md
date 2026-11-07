@@ -280,6 +280,15 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
     address;
   - an excluded batch line stays "pending" forever.
 
+- **2026-11-07.** A go-ethereum node answers "transaction indexing is in
+  progress" for receipts while it indexes, as it does for a while after it
+  starts. The payout wallet took that for a failure to reach the node, and
+  so did not send its kept transaction again: a payment whose transaction
+  the node had lost waited until indexing ended. It now counts as no
+  receipt yet (`lfm-pd3`). The simulated chain answers so too, briefly,
+  which made a sending test fail in CI about once in thirty runs; the
+  tests now run passes until a payment settles, as the pool does.
+
 ## Outcome
 
 Written when `lfm-xnk` closes.
