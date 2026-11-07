@@ -149,6 +149,32 @@ docker run --rm --network <its network> -e LIVEPEER_CHAIN_RPC_URL=http://devnet:
   --chain-id 31337 --controller-address <Controller> protocol get
 ```
 
+### The node, paid on the devnet
+
+`dev/devnet/compose.yaml` lays the devnet over the stack:
+
+```sh
+docker compose -f dev/compose.yaml -f dev/devnet/compose.yaml up ...
+```
+
+- `chain` runs the devnet image, and copies its addresses to a shared volume.
+- `devnet-setup` (the node's image with foundry's `cast`) runs once:
+  - it creates an orchestrator account and a signer account with the node's
+    own `livepeer chain account create`;
+  - funds them with ether from anvil and LPT from the deployer;
+  - registers the orchestrator with `orchestrator register`, then passes and
+    initializes a round, so it is active;
+  - gives the signer a TicketBroker deposit and reserve of 10 ETH each;
+  - and writes the environment the node and the signer start with.
+- `node` starts paid on the devnet once the job has run: it prices through
+  the stand-in feed and redeems into the payments database the reader reads.
+- `signer` signs customers' payments from its deposit, within its price
+  limits. It runs without Kafka, so it keeps no accounting events.
+
+The contract test `TestAPaidNodeOnTheDevnet` (in `make devnet`) starts it
+and checks the orchestrator is active, the signer funded, and the node
+listing the relay's apps.
+
 ## Requirements and known differences
 
 - Docker with Compose 2.23 or later. Rootless Docker works: the scripts take

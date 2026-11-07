@@ -114,12 +114,20 @@ writes the numbers into RELIABILITY and the scaling stages.
   ETH/USD feed answers 2,000 USD an ether at the latest block's time, and
   anvil mines a block a second to keep it fresh.
 
+- **2026-11-07. The paid node** (`lfm-c2w.3`). A Compose file laid over
+  the stack's: a one-shot setup job, the node's image with foundry's `cast`,
+  creates the accounts with the node's own `account create`, funds them
+  from anvil, registers the orchestrator with `orchestrator register`, and
+  passes a round so it is active; then writes the environment the paid node
+  and the signer source at start, since the contracts' addresses are only
+  known once the chain runs. The signer runs without Kafka, which only
+  accounting needs. The node checks its feed's description says ETH / USD,
+  which the stand-in now does.
+
 ## Questions to answer first
 
 Each is answered in the bead that needs it, and recorded here:
 
-- The least a node needs to be an active orchestrator on a fresh devnet:
-  LPT minted to it, bonded, registered, and a round initialized.
 - What a client needs to pay through the signer: the node's discovery,
   the signer's API, and the ticket parameters a devnet node offers.
 - What the node sends when `reserved` arrives after the first request, and

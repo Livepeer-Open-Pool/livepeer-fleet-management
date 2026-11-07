@@ -644,14 +644,16 @@ func request(t *testing.T, stack *stack) string {
 
 // stack is one Compose project of the local stack, on its own free ports.
 type stack struct {
-	t        *testing.T
-	project  string
-	envFile  string
-	file     string
-	node     string // the node's base URL
-	fakeapp  string // gpu-1's fake app, on the port the stack publishes for poking it
-	control  string // fleet control's API
-	registry string // the stack's registry, host:port
+	t       *testing.T
+	project string
+	envFile string
+	file    string
+	// overrides are Compose files laid over file, as the devnet's is.
+	overrides []string
+	node      string // the node's base URL
+	fakeapp   string // gpu-1's fake app, on the port the stack publishes for poking it
+	control   string // fleet control's API
+	registry  string // the stack's registry, host:port
 	// fakeappImage is the fake app as gpu-3 runs it, pinned by digest.
 	fakeappImage string
 	apiToken     string
@@ -661,6 +663,13 @@ type stack struct {
 
 func start(t *testing.T, services ...string) *stack {
 	t.Helper()
+	return startWith(t, nil, services...)
+}
+
+// startWith starts services as start does, with Compose files laid over
+// dev/compose.yaml, named from the repository's root.
+func startWith(t *testing.T, overrides []string, services ...string) *stack {
+	t.Helper()
 	if _, err := exec.LookPath("docker"); err != nil {
 		t.Fatal("the contract tests need Docker with Compose; make test runs the others")
 	}
@@ -669,6 +678,9 @@ func start(t *testing.T, services ...string) *stack {
 		t.Fatal(err)
 	}
 	s := &stack{t: t, project: "lfm-ct-" + randomHex(t, 4), file: filepath.Join(root, "dev", "compose.yaml")}
+	for _, o := range overrides {
+		s.overrides = append(s.overrides, filepath.Join(root, o))
+	}
 	ports := map[string]int{}
 	var env strings.Builder
 	s.apiToken = randomHex(t, 32)
@@ -880,7 +892,11 @@ func (s *stack) run(timeout time.Duration, args ...string) (string, error) {
 	defer cancel()
 	// The fallback profile, so that down also removes agent-tcp, which only
 	// some subtests start; up starts only the services it names.
-	full := append([]string{"compose", "--env-file", s.envFile, "-f", s.file, "-p", s.project, "--profile", "fallback"}, args...)
+	full := []string{"compose", "--env-file", s.envFile, "-f", s.file}
+	for _, o := range s.overrides {
+		full = append(full, "-f", o)
+	}
+	full = append(append(full, "-p", s.project, "--profile", "fallback"), args...)
 	var out bytes.Buffer
 	cmd := exec.CommandContext(ctx, "docker", full...)
 	cmd.Stdout, cmd.Stderr = &out, &out

@@ -16,8 +16,9 @@ contract DevnetPriceFeed {
         return 8;
     }
 
+    // The node checks that its feed quotes ETH / USD, by this description.
     function description() external pure returns (string memory) {
-        return "ETH / USD (devnet)";
+        return "ETH / USD";
     }
 
     function version() external pure returns (uint256) {
