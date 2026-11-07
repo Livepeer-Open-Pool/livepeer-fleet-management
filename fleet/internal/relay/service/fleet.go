@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 
+	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
@@ -46,6 +47,7 @@ type Fleet struct {
 	connected   map[string]*connection     // by server id
 	bound       map[string]*binding        // by session id
 	dropped     map[string]bool            // sessions reported to OnDrop, until released
+	joins       uint64                     // numbers each tunnel, so a reconnection is told apart
 	changed     chan struct{}
 	loaded      chan struct{} // closed by the first Update
 	loadedOnce  sync.Once
@@ -57,6 +59,7 @@ type connection struct {
 	server, hash string
 	link         Link
 	sessions     int
+	number       uint64 // which tunnel of the relay's this is
 }
 
 // binding is a session placed on a server.
@@ -184,6 +187,8 @@ func (f *Fleet) Join(serverID, credentialSHA256 string, link Link) (disconnect f
 		f.mu.Unlock()
 		return func() {}, false
 	}
+	f.joins++
+	c.number = f.joins
 	var lost []*binding
 	if old := f.connected[serverID]; old != nil {
 		lost = f.unbindLocked(old)
@@ -300,6 +305,30 @@ func (f *Fleet) chooseLocked(deployment string) (*connection, error) {
 	}
 	slices.SortFunc(fewest, func(a, b *connection) int { return strings.Compare(a.server, b.server) }) // a stable order for Pick
 	return fewest[f.Pick(len(fewest))], nil
+}
+
+// Testable is an instance connected here whose deployment has a test.
+type Testable struct {
+	Server, Deployment string
+	Test               apptest.Test
+	Link               Link
+	Tunnel             uint64 // changes when the server connects again
+}
+
+// Testables are the instances connected here whose deployments have a test,
+// in rotation or not.
+func (f *Fleet) Testables() []Testable {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Testable
+	for id, c := range f.connected {
+		for _, d := range f.servers[id].Deployments {
+			if dep, ok := f.deployments[d]; ok && dep.Test.Defined() {
+				out = append(out, Testable{Server: id, Deployment: d, Test: dep.Test, Link: c.link, Tunnel: c.number})
+			}
+		}
+	}
+	return out
 }
 
 // Link returns a connected server's current tunnel.

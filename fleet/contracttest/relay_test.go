@@ -24,6 +24,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 )
 
 // The relay in dev/relay.json registers deployment "echo" as this app.
@@ -153,16 +155,43 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	t.Run("an instance enters rotation once its test passes, and one that fails never does", func(t *testing.T) {
+		var gpu1 contracts.Server
+		waitFor(t, "echo to pass its test and broken to fail its own", 15*time.Second, func() bool {
+			stack.operator(t, http.MethodGet, "/v1/servers/gpu-1", "", &gpu1)
+			echo, broken := instanceOf(gpu1, "echo"), instanceOf(gpu1, "broken")
+			return echo.Rotation == "in" && broken.Failures > 0
+		})
+		if echo := instanceOf(gpu1, "echo"); echo.Reason != "passed its test" || echo.Hold {
+			t.Errorf("echo is in rotation by its test: %+v", echo)
+		}
+		if broken := instanceOf(gpu1, "broken"); broken.Rotation != "probation" {
+			t.Errorf("broken stays on probation: %+v", broken)
+		}
+		var results contracts.TestResultList
+		stack.operator(t, http.MethodGet, "/v1/servers/gpu-1/test-results", "", &results)
+		found := false
+		for _, r := range results.Results {
+			found = found || (r.DeploymentID == "broken" && !r.OK && strings.HasPrefix(r.Detail, "answer has no data[0].id"))
+		}
+		if !found {
+			t.Errorf("want broken's failure, saying why, among %+v", results.Results)
+		}
+		if body, err := get(stack.node + "/discovery"); err != nil || strings.Contains(body, "/apps/relay-1-broken/") {
+			t.Errorf("the node lists broken, which has no instance in rotation: %v\n%s", err, body)
+		}
+	})
+
 	t.Run("an instance held out of rotation takes its capacity off the node", func(t *testing.T) {
-		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/echo/hold", `{"rotation":"out","reason":""}`)
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/echo/hold", `{"rotation":"out","reason":""}`, nil)
 		waitForDiscovery(t, stack, false, 15*time.Second)
-		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/echo/hold", `{"rotation":"in","reason":""}`)
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/echo/hold", `{"rotation":"in","reason":""}`, nil)
 		waitForDiscovery(t, stack, true, 15*time.Second)
 	})
 
 	t.Run("a credential replaced in fleet control disconnects its server at once", func(t *testing.T) {
 		replaced := time.Now()
-		stack.operator(t, http.MethodPost, "/v1/servers/gpu-1/credential", "")
+		stack.operator(t, http.MethodPost, "/v1/servers/gpu-1/credential", "", nil)
 		waitFor(t, "the relay to disconnect gpu-1", 10*time.Second, func() bool {
 			return hasField(stack.logs("relay", replaced), "server_disconnected", "server_id", "gpu-1")
 		})
@@ -388,9 +417,9 @@ func (s *stack) seed() {
 }
 
 // logs returns a service's logs, from since on unless since is zero.
-// operator calls the Control API with the operator's token, and fails the
-// test unless fleet control answers 200.
-func (s *stack) operator(t *testing.T, method, path, body string) {
+// operator calls the Control API with the operator's token, fails the test
+// unless fleet control answers 200, and decodes the answer into out, if any.
+func (s *stack) operator(t *testing.T, method, path, body string, out any) {
 	t.Helper()
 	req, _ := http.NewRequest(method, s.control+path, strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer "+s.apiToken)
@@ -399,10 +428,25 @@ func (s *stack) operator(t *testing.T, method, path, body string) {
 		t.Fatalf("%s %s: %v", method, path, err)
 	}
 	defer resp.Body.Close()
+	answer, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode != http.StatusOK {
-		answer, _ := io.ReadAll(resp.Body)
 		t.Fatalf("%s %s: fleet control answered %d: %s", method, path, resp.StatusCode, answer)
 	}
+	if out != nil {
+		if err := json.Unmarshal(answer, out); err != nil {
+			t.Fatalf("%s %s: the answer breaks its contract: %v", method, path, err)
+		}
+	}
+}
+
+// instanceOf is a server's instance of a deployment.
+func instanceOf(s contracts.Server, deployment string) contracts.Instance {
+	for _, in := range s.Instances {
+		if in.DeploymentID == deployment {
+			return in
+		}
+	}
+	return contracts.Instance{}
 }
 
 func (s *stack) logs(service string, since time.Time) string {

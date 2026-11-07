@@ -28,8 +28,9 @@ reaching an app only through an agent's tunnel, with capacity following the
 agent, the runner stop callback releasing a session whose server left, the
 tunnel over QUIC with its fallback to TCP, and a live session's app
 publishing media to the node over its public address, directly and through
-the tunnel, and apps told of their sessions' events, an instance held out of rotation
-taking its capacity off the node, and a credential replaced in fleet control
+the tunnel, and apps told of their sessions' events, an instance entering rotation once
+its test passes and one whose test fails never entering it, an instance held
+out of rotation taking its capacity off the node, and a credential replaced in fleet control
 disconnecting its server, so far; the rest of the
 row arrives with the work that needs it.
 

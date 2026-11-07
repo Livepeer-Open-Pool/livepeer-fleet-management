@@ -74,11 +74,15 @@ func TestSeedingCreatesTheStackAndHandsEachAgentItsCredential(t *testing.T) {
 	}
 	first := strings.Join(ctl.took(), "|")
 	for _, want := range []string{"PUT /v1/deployments/echo", "PUT /v1/deployments/live", "PUT /v1/deployments/live-far",
-		"GET /v1/servers/gpu-1", "POST /v1/servers",
-		"PUT /v1/servers/gpu-1/instances/echo/hold", "PUT /v1/servers/gpu-1/instances/live/hold", "PUT /v1/servers/gpu-2/instances/live-far/hold"} {
+		"PUT /v1/deployments/broken", "PUT /v1/deployments/echo/test", "PUT /v1/deployments/live/test",
+		"PUT /v1/deployments/live-far/test", "PUT /v1/deployments/broken/test",
+		"GET /v1/servers/gpu-1", "POST /v1/servers"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("the first seeding did not %s: %s", want, first)
 		}
+	}
+	if strings.Contains(first, "/hold") {
+		t.Errorf("nothing is held: the instances' tests put them in rotation: %s", first)
 	}
 	for _, id := range []string{"gpu-1", "gpu-2"} {
 		data, err := os.ReadFile(filepath.Join(dir, id+".credential"))

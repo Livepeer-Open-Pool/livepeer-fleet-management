@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/store"
@@ -123,5 +124,36 @@ func TestTheLastCatalogIsKeptForWhenFleetControlIsDown(t *testing.T) {
 	got, ok, err := cache.Load()
 	if err != nil || !ok || got.Revision != 3 || !reflect.DeepEqual(got.Deployments, want.Deployments) || !reflect.DeepEqual(got.Servers, want.Servers) {
 		t.Fatalf("got %+v, %v, %v", got, ok, err)
+	}
+}
+
+func TestResultsAreReportedToFleetControlWithTheRelayToken(t *testing.T) {
+	var got string
+	status := http.StatusNoContent
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.Path + " " + r.Header.Get("Authorization") + " " + r.Header.Get("Content-Type") + " " + string(body)
+		w.WriteHeader(status)
+		if status != http.StatusNoContent {
+			_, _ = io.WriteString(w, `{"error":"the body does not hold"}`)
+		}
+	}))
+	defer control.Close()
+	c, _ := store.NewControl(control.URL, "relay-token", control.Client())
+	at := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC)
+	results := []types.TestResult{{ID: strings.Repeat("1", 32), ServerID: "gpu-1", DeploymentID: "chat", At: at,
+		OK: false, LatencyMs: 80, Detail: "answered 500, expected 200: CUDA out of memory"}}
+	if err := c.ReportTestResults(context.Background(), results); err != nil {
+		t.Fatal(err)
+	}
+	want := `POST /v1/relay/test-results Bearer relay-token application/json {"results":[{"id":"11111111111111111111111111111111",` +
+		`"server_id":"gpu-1","deployment_id":"chat","at":"2026-11-06T20:00:00Z","ok":false,"latency_ms":80,` +
+		`"detail":"answered 500, expected 200: CUDA out of memory"}]}`
+	if strings.TrimSpace(got) != want {
+		t.Fatalf("fleet control got\n  %s\nwant\n  %s", got, want)
+	}
+	status = http.StatusBadRequest
+	if err := c.ReportTestResults(context.Background(), results); err == nil || !strings.Contains(err.Error(), "the body does not hold") {
+		t.Fatalf("a refusal carries fleet control's reason: %v", err)
 	}
 }

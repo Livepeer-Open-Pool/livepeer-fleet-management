@@ -10,7 +10,9 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/tls"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -107,6 +109,9 @@ func run(ctx context.Context, path string) error {
 	}
 
 	go func() { _ = (&service.Sync{Control: control, Cache: cache, Fleet: fleet, Log: log}).Run(runCtx) }()
+	tester := &service.Tester{Fleet: fleet, Prober: runtime.Prober{}, Reporter: control, Log: log,
+		Interval: testInterval, Now: time.Now, NewID: newResultID}
+	go tester.Run(runCtx, time.Second)
 
 	sessions := service.NewSessions(fleet, cfg.RelayID, log)
 	sessions.OnEvent = runtime.SessionEvents(fleet, log)
@@ -147,4 +152,15 @@ func serve(addr string, handler http.Handler, failed chan<- error, cancel contex
 
 func tunnelsFor(cfg config.Config, fleet *service.Fleet, log *slog.Logger) runtime.Tunnels {
 	return runtime.Tunnels{Fleet: fleet, NodeTLS: cfg.NodeTLSAddress, Log: log}
+}
+
+// testInterval is how often a connected instance is tested again: the
+// go-livepeer pool's default.
+const testInterval = 10 * time.Minute
+
+// newResultID names a test result, so fleet control counts it once.
+func newResultID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b) // crypto/rand does not fail on supported platforms
+	return hex.EncodeToString(b)
 }

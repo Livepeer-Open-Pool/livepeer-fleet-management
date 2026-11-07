@@ -122,7 +122,7 @@ flowchart LR
 | Tunnel endpoint | Relay | Accepts servers' outbound connections (QUIC, with TCP 443 as fallback) and checks each server's credential. |
 | Usage outbox | Relay | Usage records written locally in batches and delivered to fleet control at least once. |
 | Control API | Fleet control | Servers, credentials, deployments, prices, assignments, rotation and tests. |
-| Test scheduler | Fleet control | Asks the relay holding a server to run a deployment's test on it, and records the result. |
+| Tester | Relay | Sends each deployment's test straight to the app on every instance connected here, when its server connects and every 10 minutes, and reports the results to fleet control, which decides rotation. |
 | Usage log | Fleet control | Every usage record, append-only and numbered, read by the pool with a cursor. |
 | Fleet agent | GPU server | Opens the tunnel, applies the signed desired state, reports. Under fallback A, routes the node's hostname through the tunnel. |
 | Fleet console and CLI | Operator tools | The operator's view of servers, deployments, prices, rotation, tests and usage, through the Control API. |
@@ -192,8 +192,7 @@ sequenceDiagram
   G->>G: docker compose up
   G->>R: report: containers running, GPUs found
   R->>C: report
-  C->>R: run the deployment's test on this instance
-  R->>G: test request over the tunnel
+  R->>G: the deployment's test, over the tunnel, straight to the app
   G-->>R: answer
   R->>C: test result
   opt Pool operator

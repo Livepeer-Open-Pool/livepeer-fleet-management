@@ -113,4 +113,18 @@ Written when `lfm-6sx` closes.
   report sent twice is counted once. Only a change of rotation raises the
   revision, since that is all relays need. Results are kept two weeks.
 - **2026-11-06. Until relays run tests (`lfm-6sx.9`), the local stack holds
-  its instances in rotation**, as an operator would by hand.
+  its instances in rotation**, as an operator would by hand. Superseded below:
+  the stack's deployments have tests.
+- **2026-11-06. Relays run the tests, not fleet control** (`lfm-6sx.9`). The
+  design had fleet control ask the relay holding a server to test it, but
+  only the relay knows when a server connects, and fleet control has no
+  channel to relays except their long poll. So each relay tests the
+  instances connected to it when the server connects and every 10 minutes
+  (the fork's interval, fixed for now), and reports; fleet control still
+  decides rotation. A test goes straight to the app over the tunnel, under
+  `/d/<deployment>/`, without the node, so nobody pays for it and no session
+  is opened. Answers are read as the fork's prober read them: the first
+  16 MB, and the last 64 kB of a longer one.
+- **2026-11-06. The local stack tests its instances**: every deployment has a
+  test the fake app passes, and a `broken` deployment's test asks for
+  something the fake app does not have, so its instance stays on probation.

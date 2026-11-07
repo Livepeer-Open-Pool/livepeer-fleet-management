@@ -78,12 +78,6 @@ services:
     depends_on:
       vector: {condition: service_started, required: false}
 
-  # A relay serving what fleet control says: in this stack, deployments "echo"
-  # (single-shot) and "live" (persistent) on server gpu-1, and "live-far" on
-  # gpu-2. It registers
-  # with the node using the bootstrap secret, read from a file; the node
-  # reaches it at http://relay:7000, and servers dial it on port 7443: QUIC
-  # over UDP, or a WebSocket at ws://relay:7443/tunnel over TCP.
   # Fleet control: the system of record for the stack's deployments and
   # servers, which dev/up.sh seeds through the Control API (tools/devseed).
   # The operator's API is on the control port; relays use the relay token.
@@ -109,6 +103,13 @@ services:
     depends_on:
       vector: {condition: service_started, required: false}
 
+  # A relay serving what fleet control says: in this stack, deployments "echo"
+  # (single-shot), "live" (persistent) and "broken" (whose test the fake app
+  # fails, so it never enters rotation) on server gpu-1, and "live-far" on
+  # gpu-2. It registers with the node using the bootstrap secret, read from a
+  # file; the node reaches it at http://relay:7000, and servers dial it on
+  # port 7443: QUIC over UDP, or a WebSocket at ws://relay:7443/tunnel over
+  # TCP. It tests each instance when its server connects.
   relay:
     build:
       context: ..
@@ -349,6 +350,7 @@ configs:
         "relay_ca_file": "/etc/fleet/relay-ca.pem",
         "credential_file": "/run/secrets/server_credential",
         "apps": [
+          {"deployment": "broken", "url": "http://fakeapp:9000"},
           {"deployment": "echo", "url": "http://fakeapp:9000"},
           {"deployment": "live", "url": "http://fakeapp:9000"}
         ]
@@ -362,6 +364,7 @@ configs:
         "relay_ca_file": "/etc/fleet/relay-ca.pem",
         "credential_file": "/run/secrets/server_credential",
         "apps": [
+          {"deployment": "broken", "url": "http://fakeapp:9000"},
           {"deployment": "echo", "url": "http://fakeapp:9000"},
           {"deployment": "live", "url": "http://fakeapp:9000"}
         ]
