@@ -34,8 +34,9 @@ the console and the CLI are its clients and hold no state of their own.
 
 | Pull request | Bead | Needs |
 | --- | --- | --- |
-| Relays meter usage; fleet control keeps the usage log | `lfm-qrh.1` | — |
-| Usage summaries for the operator | `lfm-qrh.2` | `lfm-qrh.1` |
+| Fleet control keeps the usage log | `lfm-qrh.1` | — |
+| Relays meter usage and deliver it | `lfm-qrh.7` | `lfm-qrh.1` |
+| Usage summaries for the operator | `lfm-qrh.2` | `lfm-qrh.1`, `lfm-qrh.7` |
 | The fleet CLI | `lfm-qrh.3` | `lfm-qrh.2` |
 | The fleet console: sign-in and servers | `lfm-qrh.4` | — |
 | The fleet console: deployments, prices and tests | `lfm-qrh.5` | `lfm-qrh.4` |
@@ -55,10 +56,17 @@ journey's order; the CLI wraps the same calls.
   appended to a JSON-lines file in the relay's state directory and removed once
   fleet control has taken them. A record's id makes delivery idempotent, so a
   relay that crashes between sending and removing sends it again, harmlessly.
+- **2026-11-07. A deployment's mode and price unit pair** (`lfm-qrh.1`): a
+  single-shot deployment is priced per request and a persistent one per hour,
+  as usage values them; fleet control refuses any other pairing.
 - **2026-11-07. The console signs in with an API token** for now, as the CLI
   does; operator accounts wait until more than one person runs a fleet.
 
 ## Surprises
+
+- **2026-11-07.** SQLite's `INSERT OR IGNORE` with `AUTOINCREMENT` uses up a
+  number even when it ignores the row, so the usage log checks for a record
+  before adding it: readers get numbers without gaps.
 
 ## Outcome
 
