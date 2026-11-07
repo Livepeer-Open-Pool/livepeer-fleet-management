@@ -2,12 +2,13 @@
   "title": "MemberServer",
   "description": "A member's server, as the pool holds it: what they declared, the deployments the operator assigned, and whether fleet control has it yet.",
   "type": "object",
-  "required": ["id", "label", "gpus", "deployments", "registration", "problem"],
+  "required": ["id", "label", "gpus", "deployments", "capacities", "registration", "problem"],
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "The server's id in fleet control." },
     "label": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,40}$", "description": "The member's name for it." },
     "gpus": { "type": "array", "items": { "$ref": "declared-gpu.schema.json" } },
     "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "What it runs: the deployments assigned when the application was approved, or as the operator changed them since." },
+    "capacities": { "type": "array", "items": { "$ref": "deployment-cap.schema.json" }, "description": "The caps the operator set on its instances; one not named takes its deployment's capacity." },
     "registration": { "type": "string", "enum": ["registering", "registered", "refused", "retired"], "description": "Waiting for fleet control to take it, which the pool keeps trying; taken, owned by the member; refused, for the reason in problem; or retired through the pool, by the operator or the member: it finishes its sessions, then leaves the fleet." },
     "problem": { "type": "string", "pattern": "^[\\s\\S]*$", "description": "Why fleet control refused it; empty otherwise." }
   }

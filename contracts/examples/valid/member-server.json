@@ -1,1 +1,1 @@
-{ "id": "3f9a2c1b7d4e-1", "label": "big", "gpus": [{ "model": "NVIDIA RTX 4090", "count": 2 }], "deployments": ["chat"], "registration": "registered", "problem": "" }
+{"id":"3f9a2c1b7d4e-1","label":"big","gpus":[{"model":"NVIDIA RTX 4090","count":2}],"deployments":["chat"],"capacities":[],"registration":"registered","problem":""}

@@ -200,3 +200,11 @@ func (f Fleet) AssignDeployments(ctx context.Context, id string, deployments []s
 	var s contracts.Server
 	return f.serverCall(ctx, http.MethodPut, id, "/deployments", "assigning deployments", contracts.ServerDeployments{Deployments: deployments}, &s)
 }
+
+// CapInstance caps the sessions the server's instance of a deployment takes;
+// 0 gives it its deployment's capacity.
+func (f Fleet) CapInstance(ctx context.Context, id, deployment string, capacity int) error {
+	var in contracts.Instance
+	return f.serverCall(ctx, http.MethodPut, id, "/instances/"+url.PathEscape(deployment)+"/capacity", "capping an instance",
+		contracts.InstanceCapacity{Capacity: int64(capacity)}, &in)
+}

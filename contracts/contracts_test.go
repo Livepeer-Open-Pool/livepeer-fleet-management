@@ -72,6 +72,8 @@ var decoders = map[string]func([]byte) (any, error){
 	"rejection":                decode[Rejection],
 	"approval":                 decode[Approval],
 	"member-server":            decode[MemberServer],
+	"member-server-assignment": decode[MemberServerAssignment],
+	"deployment-cap":           decode[DeploymentCap],
 	"member":                   decode[Member],
 	"member-server-state":      decode[MemberServerState],
 	"member-server-state-list": decode[MemberServerStateList],

@@ -78,8 +78,13 @@ export interface OneState {
   readonly member: Answers<Member>;
   readonly banning: string | undefined; // the reason being written
   readonly retiring: MemberServer | undefined; // the server the operator is about to retire
-  /** The server whose deployments the operator is choosing, and what they have chosen so far. */
-  readonly moving: { readonly server: MemberServer; readonly chosen: readonly string[] } | undefined;
+  /**
+   * The server whose deployments the operator is choosing, what they have
+   * chosen so far, and the sessions each capped instance takes.
+   */
+  readonly moving:
+    | { readonly server: MemberServer; readonly chosen: readonly string[]; readonly caps: Readonly<Record<string, number>> }
+    | undefined;
   /** The region's deployments, once asked for: what a server may run. */
   readonly deployments: readonly Deployment[] | undefined;
   readonly busy: boolean;
@@ -101,6 +106,7 @@ export type OneMsg =
   | { readonly _tag: 'StartMove'; readonly server: string }
   | { readonly _tag: 'DeploymentsListed'; readonly deployments: readonly Deployment[] }
   | { readonly _tag: 'Choose'; readonly deployment: string; readonly checked: boolean }
+  | { readonly _tag: 'CapEdited'; readonly deployment: string; readonly value: string }
   | { readonly _tag: 'CancelMove' }
   | { readonly _tag: 'Move' }
   | { readonly _tag: 'Moved' }
@@ -164,6 +170,10 @@ export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-me
       const deployment = target.getAttribute('data-deployment');
       return deployment === null || checked === undefined ? undefined : { _tag: 'Choose', deployment, checked };
     },
+    CapEdited: ({ target, value }) => {
+      const deployment = target.getAttribute('data-deployment');
+      return deployment === null ? undefined : { _tag: 'CapEdited', deployment, value: value ?? '' };
+    },
     CancelMove: true,
     Move: true,
   },
@@ -189,7 +199,14 @@ export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-me
       const server = a?._tag === 'Answered' ? a.value.servers.find((x) => x.id === m.server) : undefined;
       return server === undefined
         ? s
-        : [{ ...s, moving: { server, chosen: server.deployments }, error: undefined }, s.deployments === undefined ? [listDeployments(p)] : []];
+        : [
+            {
+              ...s,
+              moving: { server, chosen: server.deployments, caps: Object.fromEntries(server.capacities.map((c) => [c.deployment_id, c.capacity])) },
+              error: undefined,
+            },
+            s.deployments === undefined ? [listDeployments(p)] : [],
+          ];
     },
     DeploymentsListed: (s, m) => ({ ...s, deployments: m.deployments }),
     Choose: (s, m) => {
@@ -199,6 +216,16 @@ export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-me
       const others = s.moving.chosen.filter((d) => d !== m.deployment);
       return { ...s, moving: { ...s.moving, chosen: m.checked ? [...others, m.deployment] : others } };
     },
+    CapEdited: (s, m) => {
+      if (s.moving === undefined) {
+        return s;
+      }
+      // Blank, or not a number of sessions, leaves the instance its deployment's capacity.
+      const { [m.deployment]: _, ...others } = s.moving.caps;
+      const sessions = Number(m.value.trim());
+      const caps = m.value.trim() !== '' && Number.isInteger(sessions) && sessions > 0 ? { ...others, [m.deployment]: sessions } : others;
+      return { ...s, moving: { ...s.moving, caps } };
+    },
     CancelMove: (s) => ({ ...s, moving: undefined }),
     Move: (s, _m, { props: p }) =>
       s.busy || s.moving === undefined
@@ -207,7 +234,13 @@ export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-me
             { ...s, busy: true, error: undefined },
             [
               call(regionAt(p), p.ctx.token, 'PUT', path(p, `/servers/${encodeURIComponent(s.moving.server.id)}/deployments`), {
-                body: { deployments: s.moving.chosen },
+                body: {
+                  deployments: s.moving.chosen,
+                  capacities: s.moving.chosen.flatMap((d) => {
+                    const capacity = s.moving?.caps[d];
+                    return capacity === undefined ? [] : [{ deployment_id: d, capacity }];
+                  }),
+                },
                 schema: MemberServer,
                 onSuccess: (): OneMsg => ({ _tag: 'Moved' }),
                 onFailure: (reason, status): OneMsg => ({ _tag: 'MoveFailed', reason, status }),
@@ -278,7 +311,7 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
           (x) => html`<tr>
             <th scope="row">${x.label} <code class="badge">${x.id}</code></th>
             <td>${x.gpus.map((g) => `${String(g.count)} × ${g.model}`).join(', ')}</td>
-            <td>${x.deployments.length === 0 ? html`<span class="muted">nothing</span>` : x.deployments.join(', ')}</td>
+            <td>${x.deployments.length === 0 ? html`<span class="muted">nothing</span>` : runs(x)}</td>
             <td>${x.registration === 'retired' ? 'retired: it finishes its sessions, then leaves the fleet' : x.registration}${x.problem === '' ? '' : `: ${x.problem}`}</td>
             <td>${x.registration === 'retired'
               ? nothing
@@ -300,14 +333,41 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
       ? nothing
       : reasonDialog(`Ban ${m.display_name}`, s.banning, s.busy, { edited: one.ReasonEdited, confirm: one.Ban, cancel: one.CancelBan }, 'Ban member')}
     ${s.retiring === undefined ? nothing : retireDialog(m, s.retiring, s.busy)}
-    ${s.moving === undefined ? nothing : moveDialog(s.moving.server, s.moving.chosen, s.deployments, s.busy)}
+    ${s.moving === undefined ? nothing : moveDialog(s.moving.server, s.moving.chosen, s.moving.caps, s.deployments, s.busy)}
   `;
 }
 
-function moveDialog(x: MemberServer, chosen: readonly string[], deployments: readonly Deployment[] | undefined, busy: boolean): TemplateResult {
+/** What a server runs, with the sessions each capped instance takes. */
+const runs = (x: MemberServer): string =>
+  x.deployments
+    .map((d) => {
+      const cap = x.capacities.find((c) => c.deployment_id === d);
+      return cap === undefined ? d : `${d}, at most ${String(cap.capacity)} sessions`;
+    })
+    .join('; ');
+
+function moveDialog(
+  x: MemberServer,
+  chosen: readonly string[],
+  caps: Readonly<Record<string, number>>,
+  deployments: readonly Deployment[] | undefined,
+  busy: boolean,
+): TemplateResult {
   return html`<dialog open aria-labelledby="move-title">
     <h3 id="move-title">Change what ${x.label} runs</h3>
     ${choices(one.Choose, 'move', 0, x, deployments, chosen, busy)}
+    ${chosen.length === 0
+      ? nothing
+      : html`<fieldset>
+          <legend>The most sessions each takes on ${x.label}; blank for its deployment’s capacity</legend>
+          ${chosen.map(
+            (d) => html`<label>
+              ${d}
+              <input type="number" min="1" max="10000" placeholder="its deployment’s" data-intent=${one.CapEdited} data-deployment=${d}
+                aria-label=${`Sessions ${x.label}’s ${d} takes`} value=${caps[d] === undefined ? '' : String(caps[d])} ?disabled=${busy} />
+            </label>`,
+          )}
+        </fieldset>`}
     <p class="muted">What it newly runs starts on probation, and enters rotation once its tests pass.</p>
     <div class="buttons">
       <button type="button" data-intent=${one.Move} aria-busy=${busy} ?disabled=${busy || deployments === undefined}>Save what it runs</button>

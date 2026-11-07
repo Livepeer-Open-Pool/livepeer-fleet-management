@@ -91,6 +91,7 @@ type fleetServer struct {
 	credentials int               // issued since it was added, the first by adding it
 	holds       map[string]string // each held instance's reason, by deployment; every hold here is out of rotation
 	retiring    bool
+	caps        map[string]int // the sessions each capped instance takes
 }
 
 var errDown = errors.New("fleet control did not answer")

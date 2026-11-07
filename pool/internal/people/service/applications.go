@@ -49,6 +49,10 @@ type Fleet interface {
 	// AssignDeployments replaces the deployments the server runs. A
 	// types.NotFound when fleet control has no such server.
 	AssignDeployments(ctx context.Context, id string, deployments []string) error
+	// CapInstance caps the sessions the server's instance of a deployment
+	// takes; 0 gives it its deployment's capacity. A types.NotFound when
+	// fleet control has no such instance.
+	CapInstance(ctx context.Context, id, deployment string, capacity int) error
 }
 
 // Applications takes applications to join the pool in this region, and
@@ -324,6 +328,9 @@ func register(ctx context.Context, store *store.Store, fleet Fleet, log *slog.Lo
 		case errors.As(err, &refusal):
 			registration, problem, err = types.Refused, refusal.Reason, nil
 		}
+		if err == nil && registration == types.Registered {
+			err = applyCaps(ctx, fleet, s) // a server capped while it waited
+		}
 		if err != nil {
 			log.Warn("fleet control did not take a member's server; trying again later", "event", "member_server_waiting",
 				"server", s.ID, "error", err.Error())
@@ -341,4 +348,17 @@ func register(ctx context.Context, store *store.Store, fleet Fleet, log *slog.Lo
 		}
 		log.Info("member's server registered", "event", "member_server_registered", "server", s.ID, "member", s.MemberID)
 	}
+}
+
+// applyCaps has fleet control cap each of the server's instances the pool
+// keeps a cap for.
+func applyCaps(ctx context.Context, fleet Fleet, s types.MemberServer) error {
+	for _, d := range s.Deployments {
+		if capacity := s.Capacities[d]; capacity > 0 {
+			if err := fleet.CapInstance(ctx, s.ID, d, capacity); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }

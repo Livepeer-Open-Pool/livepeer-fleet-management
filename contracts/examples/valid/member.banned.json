@@ -19,6 +19,7 @@
       "deployments": [
         "chat"
       ],
+      "capacities": [],
       "registration": "registered",
       "problem": ""
     },
@@ -32,6 +33,7 @@
         }
       ],
       "deployments": [],
+      "capacities": [],
       "registration": "registering",
       "problem": ""
     }

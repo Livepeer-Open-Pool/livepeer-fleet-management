@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 
@@ -30,7 +31,7 @@ var peopleCommands = []command{
 	{name: "unban", args: "<id>", about: "lift a member's ban", min: 1, max: 1, run: unban},
 	{name: "retire-server", args: "<member> <server>", about: "retire a member's server: it finishes its sessions, then leaves the fleet",
 		min: 2, max: 2, run: retireServer},
-	{name: "set-server-deployments", args: "<member> <server> <deployments>", about: "change what a member's server runs: its deployments as a,b or -",
+	{name: "set-server-deployments", args: "<member> <server> <deployments>", about: "change what a member's server runs: its deployments as a,b or -, each capped as chat:4 if you cap it",
 		min: 3, max: 3, run: setServerDeployments},
 }
 
@@ -123,6 +124,25 @@ func deployments(arg string) []string {
 		return []string{}
 	}
 	return strings.Split(arg, ",")
+}
+
+// assignment reads deployments as a,b or -, each capped as name:sessions if
+// the operator caps it: chat:4,image.
+func assignment(arg string) (contracts.MemberServerAssignment, error) {
+	a := contracts.MemberServerAssignment{Deployments: []string{}, Capacities: []contracts.DeploymentCap{}}
+	for _, d := range deployments(arg) {
+		name, cap, capped := strings.Cut(d, ":")
+		a.Deployments = append(a.Deployments, name)
+		if !capped {
+			continue
+		}
+		sessions, err := strconv.Atoi(cap)
+		if err != nil || sessions < 1 {
+			return a, fmt.Errorf("%s: a cap is a number of sessions, as in chat:4", d)
+		}
+		a.Capacities = append(a.Capacities, contracts.DeploymentCap{DeploymentID: name, Capacity: int64(sessions)})
+	}
+	return a, nil
 }
 
 func servers(out io.Writer, servers []contracts.MemberServer) error {
@@ -262,7 +282,11 @@ func retireServer(ctx context.Context, env Env, args []string, asJSON bool) erro
 func setServerDeployments(ctx context.Context, env Env, args []string, asJSON bool) error {
 	var s contracts.MemberServer
 	path := "/v1/members/" + url.PathEscape(args[0]) + "/servers/" + url.PathEscape(args[1]) + "/deployments"
-	if err := env.Client.Do(ctx, "PUT", path, contracts.ServerDeployments{Deployments: deployments(args[2])}, &s); err != nil {
+	body, err := assignment(args[2])
+	if err != nil {
+		return err
+	}
+	if err := env.Client.Do(ctx, "PUT", path, body, &s); err != nil {
 		return err
 	}
 	return show(env, asJSON, s, func(out io.Writer, s contracts.MemberServer) error {

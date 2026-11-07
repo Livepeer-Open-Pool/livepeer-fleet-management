@@ -130,6 +130,22 @@ func (c *control) handler(t *testing.T) http.Handler {
 		c.servers[r.PathValue("id")] = s
 		answer(w, http.StatusOK, s)
 	})
+	mux.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/capacity", func(w http.ResponseWriter, r *http.Request) {
+		var body contracts.InstanceCapacity
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			answer(w, http.StatusBadRequest, contracts.Error{Error: err.Error()})
+			return
+		}
+		s, ok := c.servers[r.PathValue("id")]
+		for i := range s.Instances {
+			if ok && s.Instances[i].DeploymentID == r.PathValue("deployment") {
+				s.Instances[i].Capacity = body.Capacity
+				answer(w, http.StatusOK, s.Instances[i])
+				return
+			}
+		}
+		answer(w, http.StatusNotFound, contracts.Error{Error: "this server is not assigned this deployment"})
+	})
 	mux.HandleFunc("PUT /v1/servers/{id}/deployments", func(w http.ResponseWriter, r *http.Request) {
 		var body contracts.ServerDeployments
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -142,6 +158,18 @@ func (c *control) handler(t *testing.T) http.Handler {
 			return
 		}
 		s.Deployments = body.Deployments
+		// One instance for each deployment: those it keeps, and new ones on probation.
+		instances := []contracts.Instance{}
+		for _, d := range body.Deployments {
+			in := contracts.Instance{DeploymentID: d, Rotation: "probation"}
+			for _, kept := range s.Instances {
+				if kept.DeploymentID == d {
+					in = kept
+				}
+			}
+			instances = append(instances, in)
+		}
+		s.Instances = instances
 		c.servers[r.PathValue("id")] = s
 		answer(w, http.StatusOK, s)
 	})
