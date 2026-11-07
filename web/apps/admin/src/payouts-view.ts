@@ -23,7 +23,7 @@ export function weeks(r: Region, payouts: readonly Payout[], wallet: Answer<Payo
     <p>${walletLine(r, wallet)}</p>
     ${payouts.length === 0
       ? html`<p class="muted">No week has closed yet.</p>`
-      : html`<table>
+      : html`<div class="scroll"><table>
           <thead><tr><th scope="col">Week of</th><th scope="col">Status</th><th scope="col" class="number">Pays</th><th scope="col" class="number">Members</th></tr></thead>
           <tbody>
             ${payouts.map(
@@ -35,7 +35,7 @@ export function weeks(r: Region, payouts: readonly Payout[], wallet: Answer<Payo
               </tr>`,
             )}
           </tbody>
-        </table>`}
+        </table></div>`}
   `;
 }
 
@@ -76,10 +76,10 @@ function payout(r: Region, p: Payout, s: OneState): TemplateResult {
     ${p.problem === '' ? nothing : html`<p class="error">${p.problem}</p>`}
     <p>${included.length === 0 ? `Pays no one: ${eth(p.paying_wei)}.` : `Pays ${members}: ${eth(p.paying_wei)}.`}
       <span class="muted">The week’s batch pays ${eth(p.payable_wei)} to every owner, the operator included.</span></p>
-    <table>
+    <div class="scroll"><table>
       <thead><tr><th scope="col">Member</th><th scope="col">Address</th><th scope="col" class="number">Amount</th><th scope="col">Pay</th><th scope="col">Payment</th></tr></thead>
       <tbody>${p.lines.map((l) => line(l, waiting, s.pending[l.owner_id]))}</tbody>
-    </table>
+    </table></div>
     ${alert(s.error)}
     <div class="buttons">
       ${waiting && included.length > 0

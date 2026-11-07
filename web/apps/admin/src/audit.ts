@@ -85,7 +85,7 @@ function table(r: Region, log: Log, busy: boolean, error: string | undefined): T
     return html`<p class="muted">Nothing has been changed in ${r.name} yet.</p>`;
   }
   return html`
-    <table>
+    <div class="scroll"><table>
       <thead><tr><th scope="col">When</th><th scope="col">Who</th><th scope="col">What</th><th scope="col">To</th><th scope="col">Detail</th></tr></thead>
       <tbody>
         ${log.entries.map(
@@ -98,7 +98,7 @@ function table(r: Region, log: Log, busy: boolean, error: string | undefined): T
           </tr>`,
         )}
       </tbody>
-    </table>
+    </table></div>
     ${log.before === 0
       ? nothing
       : html`<button type="button" data-intent=${i.Older} data-region=${r.id} aria-busy=${busy} ?disabled=${busy}>Older entries</button>`}

@@ -241,6 +241,63 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
+  pool-admin header {
+    flex-wrap: wrap;
+  }
+  pool-admin :is(.site, .who) {
+    margin: 0;
+  }
+  pool-admin .site {
+    font-weight: 700;
+  }
+  pool-admin main h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+  pool-admin :is(td, dd) code {
+    overflow-wrap: anywhere;
+  }
+  /* Each page lays out its parts with even gaps, and never wider than the screen. */
+  pool-admin main > :not(nav, p) {
+    display: grid;
+    align-content: start;
+    gap: calc(var(--space) * 1.25);
+    min-inline-size: 0;
+  }
+  pool-admin .regions > section {
+    min-inline-size: 0;
+  }
+  pool-admin .scroll {
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+  pool-admin .facts {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding-inline-start: 1.25rem;
+  }
+  pool-admin .region-note {
+    padding: var(--space);
+    border: 1px solid var(--warn);
+    border-radius: var(--radius);
+  }
+  pool-admin .region-note :is(p, ul) {
+    margin: 0;
+  }
+  pool-admin label.check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  pool-admin .sign-in {
+    display: grid;
+    gap: var(--space);
+    max-inline-size: 30rem;
+  }
+  pool-admin .sign-in :is(h1, p) {
+    margin: 0;
+  }
   pool-admin .regions {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));

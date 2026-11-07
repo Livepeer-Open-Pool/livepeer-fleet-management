@@ -48,7 +48,7 @@ export const PoolMembers = define<ListState, ListMsg, PageProps, PageOut>()('poo
 });
 
 function table(r: Region, members: readonly Member[]): TemplateResult {
-  return html`<table>
+  return html`<div class="scroll"><table>
     <thead><tr><th scope="col">Name</th><th scope="col">Wallet</th><th scope="col">Status</th><th scope="col" class="number">Servers</th><th scope="col">Joined</th></tr></thead>
     <tbody>
       ${members.map(
@@ -61,7 +61,7 @@ function table(r: Region, members: readonly Member[]): TemplateResult {
         </tr>`,
       )}
     </tbody>
-  </table>`;
+  </table></div>`;
 }
 
 /** One member in one region: what the address names. */
@@ -170,7 +170,7 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
         ? m.status === 'banned' ? 'Fleet control holds their servers out of rotation.' : 'Their servers rotate as their tests say.'
         : 'The pool is telling fleet control; this takes up to a minute.'}
     </p>
-    <table>
+    <div class="scroll"><table>
       <caption>Servers</caption>
       <thead><tr><th scope="col">Server</th><th scope="col">GPUs</th><th scope="col">Runs</th><th scope="col">In fleet control</th></tr></thead>
       <tbody>
@@ -183,7 +183,7 @@ function member(r: Region, m: Member, s: OneState): TemplateResult {
           </tr>`,
         )}
       </tbody>
-    </table>
+    </table></div>
     <div class="buttons">
       ${m.status === 'banned'
         ? html`<button type="button" data-intent=${one.Unban} aria-busy=${s.busy} ?disabled=${s.busy}>Lift the ban</button>`
