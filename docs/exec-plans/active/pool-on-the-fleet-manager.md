@@ -335,6 +335,13 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   command is not on the public site: the member site shows the real one
   with each credential.
 
+- **2026-11-07. `make contract` pays on a dev chain** (`lfm-g1u`). Foundry's
+  anvil, pinned by digest and run in Docker as the node is, mines only when
+  the test says, so the test can crash the pool between broadcast and
+  mining. The pool is built from the checkout and runs with a payout
+  wallet, as the operator runs it; Alice applies and is approved through its
+  API, and the test checks her balance and the wallet's nonce on chain.
+
 ## Surprises
 
 - **2026-11-07.** A survey of the fork's pool, made for this plan, found
