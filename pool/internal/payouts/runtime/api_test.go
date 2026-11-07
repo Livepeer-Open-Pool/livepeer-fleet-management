@@ -159,7 +159,7 @@ func TestAPayoutIsMadeOnTheTickAfterItsWeekCloses(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	tick := make(chan time.Time)
 	done := make(chan struct{})
-	go func() { runtime.Run(ctx, payouts, tick); close(done) }()
+	go func() { runtime.Run(ctx, payouts, nil, tick); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 
 	b.mu.Lock()
@@ -177,5 +177,41 @@ func TestAPayoutIsMadeOnTheTickAfterItsWeekCloses(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("no payout")
 		}
+	}
+}
+
+func TestTheOperatorReadsTheWalletAndRetriesFailedPayments(t *testing.T) {
+	url, operator, wallet, b, payouts := serve(t)
+	b.closed[monday] = ledger.Batch{PayableWei: "425", Lines: []ledger.Line{{OwnerID: "member:aaaaaaaaaaaa", PaymentWei: "85", Paid: true}}}
+	payouts.MakeDue(context.Background())
+
+	var w contracts.PayoutWallet
+	if code := call(t, http.MethodGet, url+"/v1/payout-wallet", operator, "", &w); code != http.StatusOK || w.Configured || w.OwedWei != "0" {
+		t.Fatalf("before approval, without a wallet: %d %+v", code, w)
+	}
+	var refusal contracts.Error
+	if code := call(t, http.MethodGet, url+"/v1/payout-wallet", wallet, "", &refusal); code != http.StatusUnauthorized {
+		t.Fatalf("a wallet session reads the payout wallet: %d", code)
+	}
+	var p contracts.Payout
+	if code := call(t, http.MethodPost, url+"/v1/payouts/2026-11-02/approve", operator, "", &p); code != http.StatusOK ||
+		p.Lines[0].Payment != "to_pay" {
+		t.Fatalf("%d %+v", code, p)
+	}
+	if code := call(t, http.MethodGet, url+"/v1/payout-wallet", operator, "", &w); code != http.StatusOK || w.OwedWei != "85" {
+		t.Fatalf("after approval: %d %+v", code, w)
+	}
+	if code := call(t, http.MethodPost, url+"/v1/payouts/2026-11-02/retry", operator, "", &refusal); code != http.StatusConflict {
+		t.Fatalf("a retry with nothing failed: %d %+v", code, refusal)
+	}
+	if err := payouts.Store.Fail(context.Background(), monday, "member:aaaaaaaaaaaa", "refused"); err != nil {
+		t.Fatal(err)
+	}
+	if code := call(t, http.MethodPost, url+"/v1/payouts/2026-11-02/retry", wallet, "", &refusal); code != http.StatusUnauthorized {
+		t.Fatalf("a wallet session retries: %d", code)
+	}
+	if code := call(t, http.MethodPost, url+"/v1/payouts/2026-11-02/retry", operator, "", &p); code != http.StatusOK ||
+		p.Lines[0].Payment != "to_pay" {
+		t.Fatalf("retried: %d %+v", code, p)
 	}
 }

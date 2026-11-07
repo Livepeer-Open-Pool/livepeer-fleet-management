@@ -136,9 +136,10 @@ type querier interface {
 func read(ctx context.Context, q querier, start string) (types.Payout, error) {
 	var p types.Payout
 	var created string
-	var approved sql.NullString
-	err := q.QueryRowContext(ctx, `SELECT window_start, status, payable_wei, created_at, approved_at, approved_by FROM payouts
-		WHERE window_start = ?`, start).Scan(&start, &p.Status, &p.PayableWei, &created, &approved, &p.ApprovedBy)
+	var approved, paid sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT window_start, status, payable_wei, created_at, approved_at, approved_by, paid_at, problem
+		FROM payouts WHERE window_start = ?`, start).Scan(&start, &p.Status, &p.PayableWei, &created, &approved, &p.ApprovedBy, &paid,
+		&p.Problem)
 	if errors.Is(err, sql.ErrNoRows) {
 		return p, types.NotFound{Reason: fmt.Sprintf("the week of %s has no payout", start)}
 	}
@@ -151,13 +152,22 @@ func read(ctx context.Context, q querier, start string) (types.Payout, error) {
 	if p.CreatedAt, err = time.Parse(stamp, created); err != nil {
 		return p, err
 	}
-	if approved.Valid {
-		if p.ApprovedAt, err = time.Parse(stamp, approved.String); err != nil {
-			return p, err
+	for _, t := range []struct {
+		text sql.NullString
+		to   *time.Time
+	}{{approved, &p.ApprovedAt}, {paid, &p.PaidAt}} {
+		if t.text.Valid {
+			if *t.to, err = time.Parse(stamp, t.text.String); err != nil {
+				return p, err
+			}
 		}
 	}
-	rows, err := q.QueryContext(ctx, `SELECT owner_id, member_id, display_name, address, amount_wei, state, reason, set_by_operator
-		FROM payout_lines WHERE window_start = ? ORDER BY owner_id`, start)
+	rows, err := q.QueryContext(ctx, `SELECT l.owner_id, l.member_id, l.display_name, l.address, l.amount_wei, l.state, l.reason,
+		l.set_by_operator, COALESCE(p.state, 'none'),
+		COALESCE(NULLIF(p.tx_hash, ''), (SELECT t.hash FROM payment_txs t WHERE t.window_start = l.window_start
+			AND t.owner_id = l.owner_id ORDER BY t.signed_at DESC, t.rowid DESC LIMIT 1), ''), COALESCE(p.problem, '')
+		FROM payout_lines l LEFT JOIN payments p ON p.window_start = l.window_start AND p.owner_id = l.owner_id
+		WHERE l.window_start = ? ORDER BY l.owner_id`, start)
 	if err != nil {
 		return p, err
 	}
@@ -165,7 +175,7 @@ func read(ctx context.Context, q querier, start string) (types.Payout, error) {
 	for rows.Next() {
 		var l types.Line
 		if err := rows.Scan(&l.OwnerID, &l.MemberID, &l.DisplayName, &l.Address, &l.AmountWei, &l.State, &l.Reason,
-			&l.SetByOperator); err != nil {
+			&l.SetByOperator, &l.Payment, &l.TxHash, &l.Problem); err != nil {
 			return p, err
 		}
 		p.Lines = append(p.Lines, l)
@@ -279,6 +289,12 @@ func (s *Store) Approve(ctx context.Context, start time.Time, decisions map[stri
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE payouts SET status = ?, approved_at = ?, approved_by = ? WHERE window_start = ?`,
 			types.Approved, at.UTC().Format(stamp), strings.TrimSpace(by), week); err != nil {
+			return err
+		}
+		// Each included line is now a payment, in line to be paid.
+		if _, err := tx.ExecContext(ctx, `INSERT INTO payments (window_start, owner_id, state)
+			SELECT window_start, owner_id, ? FROM payout_lines WHERE window_start = ? AND state = ?`,
+			types.ToPay, week, types.Included); err != nil {
 			return err
 		}
 		if also != nil {

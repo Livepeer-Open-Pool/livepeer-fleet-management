@@ -10,8 +10,18 @@ import (
 // Payout statuses.
 const (
 	Waiting  = "waiting"  // made from a closed week's batch, waiting for the operator's approval
-	Approved = "approved" // approved: its lines are fixed
+	Approved = "approved" // approved: its lines are fixed, and its included lines being paid
+	Paid     = "paid"     // every included line paid
 	Empty    = "empty"    // the week's batch paid no member
+)
+
+// Payment states of a line.
+const (
+	NoPayment = "none"    // not approved, or excluded
+	ToPay     = "to_pay"  // approved and included, nothing signed yet
+	Sending   = "sending" // a transaction is stored, and may be on chain
+	Failed    = "failed"  // never paid by what was signed, and safe to pay again
+	// A paid payment's state is Paid.
 )
 
 // Line states.
@@ -28,7 +38,9 @@ type Payout struct {
 	CreatedAt   time.Time
 	ApprovedAt  time.Time // zero until approved
 	ApprovedBy  string
-	Lines       []Line // by owner
+	PaidAt      time.Time // zero until every included line is paid
+	Problem     string    // what holds its payments up
+	Lines       []Line    // by owner
 }
 
 // Line is one owner's payment in a payout.
@@ -41,6 +53,40 @@ type Line struct {
 	State         string // Included or Excluded
 	Reason        string // why it is excluded, or that the operator included it
 	SetByOperator bool   // the operator chose State; approval keeps it
+	Payment       string // NoPayment, ToPay, Sending, Paid or Failed
+	TxHash        string // the transaction that paid it, or the latest sent for it
+	Problem       string // why it failed, or what it waits for
+}
+
+// Payment is an included line of an approved payout, as the payout wallet
+// sends it.
+type Payment struct {
+	WindowStart time.Time
+	OwnerID     string
+	Address     string
+	AmountWei   string
+	State       string // ToPay, Sending, Paid or Failed
+	Nonce       uint64 // the wallet's nonce its transactions use, once signed
+	Txs         []Tx   // every transaction signed for it, oldest first; at most one can be mined
+	Problem     string
+}
+
+// Tx is a transaction signed for a payment, stored before it is broadcast.
+type Tx struct {
+	Hash        string // 0x and 64 hex digits
+	Raw         []byte // the signed transaction, as sent
+	GasPriceWei string
+	SignedAt    time.Time
+}
+
+// Wallet is the payout wallet as the operator sees it.
+type Wallet struct {
+	Configured bool
+	Address    string
+	ChainID    int64
+	BalanceWei string // empty when the chain did not answer
+	OwedWei    string // what approved payouts still have to pay
+	Problem    string
 }
 
 // PayingWei is what the payout's included lines add up to.

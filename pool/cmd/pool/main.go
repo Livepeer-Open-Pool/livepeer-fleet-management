@@ -20,7 +20,8 @@
 // holds; either is applied on a later pass when fleet control does not
 // answer. Each closed week becomes a payout, its lines to members' sign-in
 // addresses, which the operator approves, or the pool approves itself when
-// batches need no approval.
+// batches need no approval. The payout wallet, when the config names one,
+// sends approved payouts, each payment once, on the chain the config names.
 //
 //	pool -config pool.json
 package main
@@ -35,9 +36,13 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/ethereum/go-ethereum/crypto"
+	"github.com/ethereum/go-ethereum/ethclient"
+
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
+	payoutsconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/config"
 	payoutsruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/runtime"
 	payoutsservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/service"
 	payoutsstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/store"
@@ -76,7 +81,7 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	sections, rest, err := configfile.Split(data, "sign_in", "mail", "people", "settings")
+	sections, rest, err := configfile.Split(data, "sign_in", "mail", "people", "settings", "payouts")
 	if err != nil {
 		return err
 	}
@@ -93,6 +98,10 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	first, err := settingsconfig.Parse(sections["settings"])
+	if err != nil {
+		return err
+	}
+	wallet, paying, err := payoutsconfig.Parse(sections["payouts"], os.ReadFile)
 	if err != nil {
 		return err
 	}
@@ -169,7 +178,21 @@ func run(ctx context.Context, path string) error {
 		OperatorEmail: signIn.OperatorEmail, Region: region.Region, RegionName: region.RegionName, AdminSite: region.AdminSite,
 		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log,
 	}
-	payoutsruntime.API{Payouts: payouts, Gate: gate, Log: log}.Register(mux)
+	var sender *payoutsservice.Sender
+	if paying {
+		chain, err := ethclient.DialContext(ctx, wallet.RPC)
+		if err != nil {
+			return fmt.Errorf("the payout chain: %w", err)
+		}
+		defer chain.Close()
+		sender = &payoutsservice.Sender{Store: payoutsStore, Chain: chain, Key: wallet.Key, ChainID: wallet.ChainID,
+			ReplaceAfter: wallet.ReplaceAfter, Now: time.Now, Log: log}
+		log.Info("the payout wallet sends approved payouts", "event", "payout_wallet", "address",
+			crypto.PubkeyToAddress(wallet.Key.PublicKey).Hex(), "chain_id", wallet.ChainID)
+	} else {
+		log.Warn("no payout wallet: payouts are approved and not sent", "event", "payout_wallet_missing")
+	}
+	payoutsruntime.API{Payouts: payouts, Sender: sender, Gate: gate, Log: log}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
@@ -185,9 +208,9 @@ func run(ctx context.Context, path string) error {
 	registerEvery := time.NewTicker(30 * time.Second)
 	defer registerEvery.Stop()
 	go peopleruntime.Repeat(ctx, registerEvery.C, applications.RegisterWaiting, members.ApplyStandings)
-	payoutEvery := time.NewTicker(30 * time.Second)
+	payoutEvery := time.NewTicker(10 * time.Second)
 	defer payoutEvery.Stop()
-	go payoutsruntime.Run(ctx, payouts, payoutEvery.C)
+	go payoutsruntime.Run(ctx, payouts, sender, payoutEvery.C)
 
 	select {
 	case err := <-served:
