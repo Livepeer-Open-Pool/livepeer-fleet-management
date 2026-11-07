@@ -107,3 +107,33 @@ func TestTheNodesEventsAreToldWithTheSessionsServer(t *testing.T) {
 		t.Fatalf("want %v, got %v", want, told)
 	}
 }
+
+// The node may send reserved after the session's first request reached the
+// relay, which bound it then: the session stays where it went, metered once.
+func TestReservedArrivingAfterTheFirstRequestKeepsTheSessionWhereItWent(t *testing.T) {
+	f := fleet(1, "gpu-1", "gpu-2") // one session each; ties go to the last
+	f.Connect("gpu-1", link("a"))
+	f.Connect("gpu-2", link("b"))
+	sessions := service.NewSessions(f, "relay-1", quiet())
+	meter := &service.Meter{Fleet: f, RelayID: "relay-1"}
+	sessions.Meter = meter
+
+	first, _, err := f.Bind("echo", "s1", "tok-s1") // the first request
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Now()
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-echo", Session: "s1", Token: "tok-s1", At: at})
+	if server, _ := f.ServerOf("s1"); server != first {
+		t.Fatalf("s1 moved from %s to %s", first, server)
+	}
+	other, _, err := f.Bind("echo", "s2", "tok-s2")
+	if err != nil || other == first {
+		t.Fatalf("s1 should hold one place only: s2 went to %s, %v", other, err)
+	}
+	sessions.Observe(nodetypes.SessionEvent{Kind: nodetypes.Released, AppID: "relay-1-echo", Session: "s1", At: at.Add(time.Second)})
+	records := meter.Take(at.Add(time.Hour))
+	if len(records) != 1 || records[0].ServerID != first || records[0].Requests != 1 {
+		t.Fatalf("s1 metered as %+v", records)
+	}
+}

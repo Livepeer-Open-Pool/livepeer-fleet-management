@@ -90,7 +90,8 @@ func nodeUnit(unit string) string {
 // Beat sends one heartbeat and says when to send the next. The first beat
 // uses the credential saved before a restart, if there is one. A refused
 // credential means the node no longer knows this runner, so the next beat
-// registers again with the bootstrap secret, under the same ids.
+// registers again with the bootstrap secret, under the same ids, and the
+// sessions the node had end.
 func (r *Registrar) Beat(ctx context.Context) (time.Duration, error) {
 	if !r.loaded {
 		r.loaded = true
@@ -110,6 +111,12 @@ func (r *Registrar) Beat(ctx context.Context) (time.Duration, error) {
 		if errors.As(err, &refusal) && refusal.Status == http.StatusUnauthorized {
 			r.secret, r.reattaching = "", false
 			r.save("")
+			// The node no longer knows this runner: it restarted, and its
+			// sessions ended with it, though it will never release them.
+			if ended := r.sessions.EndAll(time.Now()); ended > 0 {
+				r.log.Warn("the node forgot this relay and its sessions; their usage ends now", "event", "sessions_ended_by_node",
+					"sessions", ended)
+			}
 		}
 		return retryAfter, err
 	}
