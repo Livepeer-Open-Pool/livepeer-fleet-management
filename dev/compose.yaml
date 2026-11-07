@@ -357,7 +357,8 @@ configs:
         "database": "/var/lib/fleet-control/fleet.db",
         "api_token_file": "/run/secrets/api_token",
         "relay_token_file": "/run/secrets/relay_token",
-        "signing_key_file": "/var/lib/fleet-control/signing.key"
+        "signing_key_file": "/var/lib/fleet-control/signing.key",
+        "console_origins": ["http://127.0.0.1:5173", "http://localhost:5173"]
       }
   relay:
     content: |

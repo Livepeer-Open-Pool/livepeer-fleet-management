@@ -1,6 +1,7 @@
 # Frontend
 
-Four sites, one pnpm workspace in `web/` *(planned)*. Each builds to static files
+Four sites, one pnpm workspace in `web/`; the fleet console exists, the other
+three are planned. Each builds to static files
 that any web server or CDN can host, and calls APIs from the visitor's browser.
 
 | Site | For | Rendering |
@@ -47,6 +48,24 @@ that any web server or CDN can host, and calls APIs from the visitor's browser.
    and the API origins in its config.
 
 Rules 2, 3, 5 and 6 come from defects found in the first Open Pool sites.
+
+## The fleet console
+
+`web/apps/fleet-console` builds, with `vite build`, to static files: one page
+and its assets. A host serving them must:
+
+- serve `/config.json` naming fleet control, as `{ "api": "https://fleet.example.com" }`;
+- send `Content-Security-Policy: default-src 'self'; script-src 'self';
+  style-src 'self'; connect-src 'self' <fleet control's origin>; img-src 'self'
+  data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
+  (`contentSecurityPolicy` in `vite.config.ts` writes it);
+- be listed in fleet control's `console_origins`, so its browser may call the
+  operator's API (CORS).
+
+The operator signs in with an API token, which the console keeps in the
+browser's local storage until they sign out, or until fleet control stops
+knowing it. In development, `FLEET_API_URL=<fleet control> pnpm -C
+web/apps/fleet-console dev` serves `/config.json` and the policy itself.
 
 ## Acceptance specs
 

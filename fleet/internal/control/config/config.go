@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"path/filepath"
 	"strings"
 )
@@ -23,6 +24,10 @@ type Config struct {
 	// SigningKeyFile holds the key servers' desired state is signed with,
 	// an absolute path; fleet control creates it the first time.
 	SigningKeyFile string `json:"signing_key_file"`
+	// ConsoleOrigins are the origins the fleet console is served from, such
+	// as https://console.example.com, which may call the operator's API from
+	// a browser. None by default.
+	ConsoleOrigins []string `json:"console_origins"`
 }
 
 // Parse reads fleet control's JSON config, and the operator's API token from
@@ -41,6 +46,12 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		return Config{}, fmt.Errorf("fleet control config: database %q must be an absolute path", cfg.Database)
 	case !filepath.IsAbs(cfg.SigningKeyFile):
 		return Config{}, fmt.Errorf("fleet control config: signing_key_file %q must be an absolute path", cfg.SigningKeyFile)
+	}
+	for _, o := range cfg.ConsoleOrigins {
+		u, err := url.Parse(o)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
+			return Config{}, fmt.Errorf("fleet control config: console_origins %q must be an origin, as https://console.example.com", o)
+		}
 	}
 	var err error
 	if cfg.APITokenSHA256, err = hashedToken(read, "api_token_file", cfg.APITokenFile); err != nil {
