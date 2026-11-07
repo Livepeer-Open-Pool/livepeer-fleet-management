@@ -21,6 +21,7 @@ import (
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
 
 // bodyLimit bounds a request body.
@@ -59,6 +60,7 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("DELETE /v1/servers/{id}", a.removeServer)
 	v1.HandleFunc("PUT /v1/servers/{id}/deployments", a.assignDeployments)
 	v1.HandleFunc("POST /v1/servers/{id}/credential", a.replaceCredential)
+	v1.HandleFunc("POST /v1/servers/{id}/retire", a.retire)
 	v1.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/hold", a.holdInstance)
 	v1.HandleFunc("DELETE /v1/servers/{id}/instances/{deployment}/hold", a.releaseInstance)
 	v1.HandleFunc("GET /v1/servers/{id}/test-results", a.testResults)
@@ -66,6 +68,7 @@ func (x API) Handler() http.Handler {
 	relays := http.NewServeMux()
 	relays.HandleFunc("GET /v1/relay/config", a.relayConfig)
 	relays.HandleFunc("POST /v1/relay/test-results", a.recordTestResults)
+	relays.HandleFunc("POST /v1/relay/status", a.recordStatus)
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
@@ -286,6 +289,59 @@ func (a *api) recordTestResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) retire(w http.ResponseWriter, r *http.Request) {
+	s, err := a.c.Retire(r.Context(), r.PathValue("id"))
+	if a.failed(w, err, "server") {
+		return
+	}
+	a.log.Info("server retiring", "event", "server_retiring", "server_id", s.ID)
+	reply(w, http.StatusOK, toServer(s))
+}
+
+// recordStatus takes a relay's report of the servers connected to it.
+func (a *api) recordStatus(w http.ResponseWriter, r *http.Request) {
+	var body contracts.RelayStatus
+	if !parse(w, r, &body) {
+		return
+	}
+	servers := make([]types.ServerStatus, 0, len(body.Servers))
+	for _, s := range body.Servers {
+		servers = append(servers, types.ServerStatus{ServerID: s.ServerID, Sessions: int(s.Sessions)})
+	}
+	removed, err := a.c.RecordStatus(r.Context(), body.RelayID, body.Revision, servers)
+	a.logRetired(removed)
+	if a.failed(w, err, "") {
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) logRetired(ids []string) {
+	for _, id := range ids {
+		a.log.Info("server retired", "event", "server_retired", "server_id", id)
+	}
+}
+
+// FinishRetirements removes, every interval until ctx ends, the retiring
+// servers no relay reports any more.
+func (x API) FinishRetirements(ctx context.Context, every time.Duration) {
+	a := &api{c: x.Control, log: x.Log}
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+		removed, err := a.c.FinishRetirements(ctx)
+		a.logRetired(removed)
+		if err != nil && ctx.Err() == nil {
+			a.log.Error("finishing retirements failed", "event", "retirements_failed", "error", err)
+		}
+	}
 }
 
 // parse decodes the body strictly, as its contract says, answering 400 with

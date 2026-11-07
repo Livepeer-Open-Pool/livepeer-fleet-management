@@ -200,6 +200,48 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 		waitForDiscovery(t, stack, false, 15*time.Second)
 	})
+
+	t.Run("a retired server finishes its session and is then refused", func(t *testing.T) {
+		// gpu-2's agent may still be finding the relay restarted above: over
+		// QUIC that takes up to its 15 s idle timeout.
+		waitFor(t, "the node to offer live-far", 45*time.Second, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-live-far/session")
+		})
+		session, _ := reserve(t, stack, "relay-1-live-far")
+		waitFor(t, "the relay to bind the session to gpu-2", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
+		})
+		retired := time.Now()
+		var gpu2 contracts.Server
+		stack.operator(t, http.MethodPost, "/v1/servers/gpu-2/retire", "", &gpu2)
+		if !gpu2.Retiring || instanceOf(gpu2, "live-far").Rotation != "out" {
+			t.Fatalf("gpu-2 retires out of rotation: %+v", gpu2)
+		}
+		waitFor(t, "the node to stop offering live-far", 15*time.Second, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && !strings.Contains(body, "/apps/relay-1-live-far/")
+		})
+		waitFor(t, "the relay to report gpu-2 with its session", 15*time.Second, func() bool {
+			stack.operator(t, http.MethodGet, "/v1/servers/gpu-2", "", &gpu2)
+			return gpu2.RelayID == "relay-1" && gpu2.Sessions == 1
+		})
+		if hasField(stack.logs("relay", retired), "server_disconnected", "server_id", "gpu-2") {
+			t.Fatal("gpu-2 was disconnected with its session still running")
+		}
+
+		resp, err := http.Post(stack.node+"/apps/relay-1-live-far/session/"+session+"/stop", "application/json", nil)
+		if err != nil || resp.StatusCode/100 != 2 {
+			t.Fatalf("stopping the session through the node: %v, %v", resp, err)
+		}
+		resp.Body.Close()
+		waitFor(t, "fleet control to remove gpu-2 and the relay to disconnect it", 30*time.Second, func() bool {
+			return hasField(stack.logs("relay", retired), "server_disconnected", "server_id", "gpu-2")
+		})
+		waitFor(t, "gpu-2's credential to be refused", 30*time.Second, func() bool {
+			return hasEvent(stack.logs("agent2", retired), "tunnel_refused")
+		})
+	})
 }
 
 // waitForDiscovery waits until the node lists the relay's app, or until it

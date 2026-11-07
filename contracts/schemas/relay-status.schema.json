@@ -1,0 +1,11 @@
+{
+  "title": "RelayStatus",
+  "description": "What a relay reports every few seconds: the servers connected to it, as of the revision of fleet control's state it holds. A server it no longer lists has left it.",
+  "type": "object",
+  "required": ["relay_id", "revision", "servers"],
+  "properties": {
+    "relay_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "revision": { "type": "integer", "minimum": -1, "description": "The revision of the catalog the relay serves; -1 before its first." },
+    "servers": { "type": "array", "items": { "$ref": "server-status.schema.json" } }
+  }
+}

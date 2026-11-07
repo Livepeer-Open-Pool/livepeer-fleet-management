@@ -88,7 +88,7 @@ func (c *Control) AddServer(ctx context.Context, id string, deployments []string
 	if err := c.notify(c.store.AddServer(ctx, id, deployments, sha, c.Now())); err != nil {
 		return types.Server{}, "", err
 	}
-	server, err := c.store.Server(ctx, id)
+	server, err := c.Server(ctx, id)
 	return server, credential, err
 }
 
@@ -102,7 +102,7 @@ func (c *Control) ReplaceCredential(ctx context.Context, id string) (types.Serve
 	if err := c.notify(c.store.ReplaceCredential(ctx, id, sha)); err != nil {
 		return types.Server{}, "", err
 	}
-	server, err := c.store.Server(ctx, id)
+	server, err := c.Server(ctx, id)
 	return server, credential, err
 }
 
@@ -132,14 +132,21 @@ func (c *Control) DeleteDeployment(ctx context.Context, id string) error {
 	return c.notify(c.store.DeleteDeployment(ctx, id))
 }
 func (c *Control) Server(ctx context.Context, id string) (types.Server, error) {
-	return c.store.Server(ctx, id)
+	s, err := c.store.Server(ctx, id)
+	return c.withFreshStatus(s), err
 }
-func (c *Control) Servers(ctx context.Context) ([]types.Server, error) { return c.store.Servers(ctx) }
+func (c *Control) Servers(ctx context.Context) ([]types.Server, error) {
+	all, err := c.store.Servers(ctx)
+	for i := range all {
+		all[i] = c.withFreshStatus(all[i])
+	}
+	return all, err
+}
 func (c *Control) AssignDeployments(ctx context.Context, id string, deployments []string) (types.Server, error) {
 	if err := c.notify(c.store.AssignDeployments(ctx, id, deployments)); err != nil {
 		return types.Server{}, err
 	}
-	return c.store.Server(ctx, id)
+	return c.Server(ctx, id)
 }
 func (c *Control) RemoveServer(ctx context.Context, id string) error {
 	return c.notify(c.store.RemoveServer(ctx, id))

@@ -24,13 +24,29 @@ func (c *Control) ReportTestResults(ctx context.Context, results []types.TestRes
 		list.Results = append(list.Results, contracts.TestResult{ID: r.ID, ServerID: r.ServerID, DeploymentID: r.DeploymentID,
 			At: r.At.UTC().Format(time.RFC3339Nano), OK: r.OK, LatencyMs: r.LatencyMs, Detail: r.Detail})
 	}
-	body, err := json.Marshal(list)
+	return c.post(ctx, "/v1/relay/test-results", list)
+}
+
+// ReportStatus tells fleet control which servers are connected to this
+// relay, with their sessions, as of the catalog revision it serves.
+func (c *Control) ReportStatus(ctx context.Context, relayID string, revision int64, servers []types.ServerStatus) error {
+	status := contracts.RelayStatus{RelayID: relayID, Revision: revision, Servers: make([]contracts.ServerStatus, 0, len(servers))}
+	for _, s := range servers {
+		status.Servers = append(status.Servers, contracts.ServerStatus{ServerID: s.ServerID, Sessions: int64(s.Sessions)})
+	}
+	return c.post(ctx, "/v1/relay/status", status)
+}
+
+// post sends body to fleet control as JSON, with the relays' token, and
+// wants 204 back.
+func (c *Control) post(ctx context.Context, path string, body any) error {
+	data, err := json.Marshal(body)
 	if err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, reportTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.String()+"/v1/relay/test-results", bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.base.String()+path, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
@@ -44,8 +60,8 @@ func (c *Control) ReportTestResults(ctx context.Context, results []types.TestRes
 	if resp.StatusCode == http.StatusNoContent {
 		return nil
 	}
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
-	return refusal(resp.StatusCode, data)
+	answer, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<10))
+	return refusal(resp.StatusCode, answer)
 }
 
 // refusal is fleet control's answer other than success, as an error.

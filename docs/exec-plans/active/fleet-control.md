@@ -128,3 +128,12 @@ Written when `lfm-6sx` closes.
 - **2026-11-06. The local stack tests its instances**: every deployment has a
   test the fake app passes, and a `broken` deployment's test asks for
   something the fake app does not have, so its instance stays on probation.
+- **2026-11-06. Relays report the servers connected to them** (`lfm-6sx.6`),
+  every 5 seconds, with the sessions bound to each and the revision they
+  serve. Fleet control shows the relay and sessions on each server, and
+  forgets a report 20 seconds old. Only a relay knows a server's sessions,
+  so retiring a server holds its instances out of rotation and waits for a
+  report, from a relay serving the revision that began the retirement, of no
+  session on it; a server no relay has reported for 20 seconds since then is
+  connected to none and is removed too. Removal revokes its credential, so
+  the relay closes its tunnel at once.

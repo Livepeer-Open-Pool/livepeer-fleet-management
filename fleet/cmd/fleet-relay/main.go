@@ -112,6 +112,7 @@ func run(ctx context.Context, path string) error {
 	tester := &service.Tester{Fleet: fleet, Prober: runtime.Prober{}, Reporter: control, Log: log,
 		Interval: testInterval, Now: time.Now, NewID: newResultID}
 	go tester.Run(runCtx, time.Second)
+	go (&service.Status{Fleet: fleet, Reporter: control, RelayID: cfg.RelayID, Log: log}).Run(runCtx, statusInterval)
 
 	sessions := service.NewSessions(fleet, cfg.RelayID, log)
 	sessions.OnEvent = runtime.SessionEvents(fleet, log)
@@ -153,6 +154,11 @@ func serve(addr string, handler http.Handler, failed chan<- error, cancel contex
 func tunnelsFor(cfg config.Config, fleet *service.Fleet, log *slog.Logger) runtime.Tunnels {
 	return runtime.Tunnels{Fleet: fleet, NodeTLS: cfg.NodeTLSAddress, Log: log}
 }
+
+// statusInterval is how often the relay tells fleet control which servers
+// are connected to it; service.StatusFresh in fleet control allows for four
+// reports missed.
+const statusInterval = 5 * time.Second
 
 // testInterval is how often a connected instance is tested again: the
 // go-livepeer pool's default.

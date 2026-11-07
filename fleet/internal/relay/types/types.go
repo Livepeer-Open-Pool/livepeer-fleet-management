@@ -127,6 +127,13 @@ type TestResult struct {
 	Detail                 string // what was wrong; empty when it passed
 }
 
+// ServerStatus is a server connected to the relay, as it reports it to
+// fleet control.
+type ServerStatus struct {
+	ServerID string
+	Sessions int // bound to it here
+}
+
 // Catalog is what a relay serves, as of a revision of fleet control's state.
 type Catalog struct {
 	Revision    int64

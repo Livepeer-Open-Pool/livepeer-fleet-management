@@ -211,6 +211,12 @@ out, and three passes in a row bring it back. An operator overrides them by
 holding an instance on probation, in rotation or out of it; the pool's trust
 policy will set rotation the same way.
 
+Retiring a server holds its instances out of rotation. Each relay reports
+every few seconds the servers connected to it and their sessions; once the
+relay holding the retiring server reports, knowing of the retirement, that
+no session is left on it, or once no relay has reported it for 20 seconds,
+fleet control removes it, and its relay closes its tunnel.
+
 ### A paid live-video session
 
 ```mermaid

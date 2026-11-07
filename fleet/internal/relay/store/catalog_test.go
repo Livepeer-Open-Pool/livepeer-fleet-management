@@ -157,3 +157,24 @@ func TestResultsAreReportedToFleetControlWithTheRelayToken(t *testing.T) {
 		t.Fatalf("a refusal carries fleet control's reason: %v", err)
 	}
 }
+
+func TestAStatusIsReportedToFleetControlWithTheRelayToken(t *testing.T) {
+	var got string
+	control := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got = r.Method + " " + r.URL.Path + " " + r.Header.Get("Authorization") + " " + strings.TrimSpace(string(body))
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer control.Close()
+	c, _ := store.NewControl(control.URL, "relay-token", control.Client())
+	if err := c.ReportStatus(context.Background(), "relay-1", 7, []types.ServerStatus{{ServerID: "gpu-1", Sessions: 2}}); err != nil {
+		t.Fatal(err)
+	}
+	want := `POST /v1/relay/status Bearer relay-token {"relay_id":"relay-1","revision":7,"servers":[{"server_id":"gpu-1","sessions":2}]}`
+	if got != want {
+		t.Fatalf("fleet control got\n  %s\nwant\n  %s", got, want)
+	}
+	if err := c.ReportStatus(context.Background(), "relay-1", -1, nil); err != nil || !strings.HasSuffix(got, `"revision":-1,"servers":[]}`) {
+		t.Fatalf("before any catalog, with no server: %q, %v", got, err)
+	}
+}

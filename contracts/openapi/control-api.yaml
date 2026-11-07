@@ -402,6 +402,44 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/servers/{id}/retire:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    post:
+      operationId: retireServer
+      summary: Retire a server once its sessions finish
+      description: >
+        Every instance of the server is held out of rotation at once, so it
+        takes no new session. Once the relay holding its tunnel, knowing it
+        is retiring, reports no session on it, or once no relay has reported
+        it for 20 seconds, fleet control removes it, and its credential stops
+        working. Retiring a server already retiring changes nothing.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The server, retiring.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/server.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/servers/{id}/instances/{deployment}/hold:
     parameters:
       - name: id
@@ -578,6 +616,38 @@ paths:
           description: Counted.
         "400":
           description: The body is not a list of results.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid relay token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/relay/status:
+    post:
+      operationId: reportRelayStatus
+      summary: A relay reports the servers connected to it
+      description: >
+        Relays report every few seconds, with the revision they serve. A
+        server a relay no longer lists has left it; one no relay has reported
+        for 20 seconds shows no relay. Relays authenticate with the relay
+        token.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/relay-status.schema.json"
+      responses:
+        "204":
+          description: Taken.
+        "400":
+          description: The body is not a relay status.
           content:
             application/json:
               schema:
