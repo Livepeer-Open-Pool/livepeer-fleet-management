@@ -162,6 +162,8 @@ export type InstanceStatus = z.infer<typeof InstanceStatus>;
 export const NewServer = z.object({
   /** Names the server. */
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** Who owns the server: operator, unless the pool gives a member's reference. Usage records carry it. */
+  owner_id: z.string().regex(new RegExp("^[A-Za-z0-9._:-]{1,128}$")),
   /** The deployments to assign to it. */
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
 });
@@ -209,6 +211,8 @@ export type RelayTest = z.infer<typeof RelayTest>;
 /** A server as a relay knows it: by its credential's SHA-256, and what it serves. */
 export const RelayServer = z.object({
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** Who owns the server: operator, unless the pool gives a member's reference. Usage records carry it. */
+  owner_id: z.string().regex(new RegExp("^[A-Za-z0-9._:-]{1,128}$")),
   /** What the server's agent presents, hashed; the relay never sees the credential stored. */
   credential_sha256: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
   /** Every deployment assigned to it, which the relay tests. */
@@ -253,6 +257,8 @@ export type RelayStatus = z.infer<typeof RelayStatus>;
 export const Server = z.object({
   /** Names the server. */
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** Who owns the server: operator, unless the pool gives a member's reference. Usage records carry it. */
+  owner_id: z.string().regex(new RegExp("^[A-Za-z0-9._:-]{1,128}$")),
   /** The deployments assigned to it, in id order. */
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
   /** Each assignment and its rotation, in deployment id order. */
@@ -365,3 +371,9 @@ export const UsageFeedPage = z.object({
   next_after: z.int().min(0),
 });
 export type UsageFeedPage = z.infer<typeof UsageFeedPage>;
+
+/** Usage records a relay delivers to fleet control's usage log. Delivery is at least once: a record already in the log is not added again. */
+export const UsageReport = z.object({
+  records: z.array(UsageRecord),
+});
+export type UsageReport = z.infer<typeof UsageReport>;

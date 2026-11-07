@@ -85,6 +85,7 @@ func (d Deployment) AppID(relayID string) string { return relayID + "-" + d.ID }
 // Server is a GPU server allowed to open a tunnel to this relay.
 type Server struct {
 	ID               string   `json:"id"`
+	OwnerID          string   `json:"owner_id"`          // whose server it is; usage records carry it
 	CredentialSHA256 string   `json:"credential_sha256"` // hex; the credential itself is never stored
 	Deployments      []string `json:"deployments"`       // the deployments it serves
 	InRotation       []string `json:"in_rotation"`       // those it takes new sessions for
@@ -107,6 +108,15 @@ func (s Server) Validate() error {
 		}
 	}
 	return nil
+}
+
+// Owner is whose server it is: OwnerID, or the operator when fleet control
+// named no one.
+func (s Server) Owner() string {
+	if s.OwnerID == "" {
+		return "operator"
+	}
+	return s.OwnerID
 }
 
 // Accepts reports whether credential is this server's, in constant time.

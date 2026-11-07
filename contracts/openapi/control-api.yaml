@@ -684,6 +684,37 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/relay/usage:
+    post:
+      operationId: reportUsage
+      summary: A relay delivers usage records to the usage log
+      description: >
+        Delivery is at least once: a record whose record_id the log has is
+        not added again, so a relay may send a record twice. Each new record
+        gets the next number. Relays authenticate with the relay token.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/usage-report.schema.json"
+      responses:
+        "204":
+          description: Kept.
+        "400":
+          description: The body is not a usage report.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid relay token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/usage:
     get:
       operationId: listUsage
@@ -691,7 +722,7 @@ paths:
       description: >
         Readers keep the number of the last entry they applied and ask for the
         entries after it. Entries are never rewritten, so reading a page twice
-        is harmless.
+        is harmless, and numbers have no gaps. It takes the operator's token.
       security:
         - bearer: []
       parameters:

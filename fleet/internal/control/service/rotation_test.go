@@ -17,7 +17,7 @@ func TestTestResultsAreKeptForTwoWeeks(t *testing.T) {
 	c, s := control(t)
 	ctx := context.Background()
 	_ = s.PutDeployment(ctx, types.Deployment{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 1, PriceUSD: "1", PriceUnit: types.PerRequest})
-	if _, _, err := c.AddServer(ctx, "gpu-1", []string{"chat"}); err != nil {
+	if _, _, err := c.AddServer(ctx, "gpu-1", "operator", []string{"chat"}); err != nil {
 		t.Fatal(err)
 	}
 	start := c.Now()
@@ -41,7 +41,7 @@ func TestOnlyAMoveRaisesTheRevision(t *testing.T) {
 	c, s := control(t)
 	ctx := context.Background()
 	_ = s.PutDeployment(ctx, types.Deployment{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 1, PriceUSD: "1", PriceUnit: types.PerRequest})
-	_, _, _ = c.AddServer(ctx, "gpu-1", []string{"chat"})
+	_, _, _ = c.AddServer(ctx, "gpu-1", "operator", []string{"chat"})
 	before, _ := s.Revision(ctx)
 	_ = c.RecordTestResults(ctx, []types.TestResult{result(1, false), result(2, false)})
 	if now, _ := s.Revision(ctx); now != before {

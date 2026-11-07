@@ -24,7 +24,7 @@ func TestTheOperatorReadsThePublicKeyAgentsAreInstalledWith(t *testing.T) {
 func TestARelayGetsEachServersDesiredStateSignedForIt(t *testing.T) {
 	a := controlAPI(t)
 	twoDeployments(a)
-	a.call("POST", "/v1/servers", `{"id":"gpu-2","deployments":[]}`, nil)
+	a.call("POST", "/v1/servers", `{"id":"gpu-2","owner_id":"operator","deployments":[]}`, nil)
 	var cfg contracts.RelayConfig
 	before := time.Now().Unix()
 	a.callAs(relayToken, "GET", "/v1/relay/config", "", &cfg)

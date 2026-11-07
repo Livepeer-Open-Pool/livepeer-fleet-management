@@ -14,7 +14,7 @@ func twoDeployments(a api) {
 	a.t.Helper()
 	a.call("PUT", "/v1/deployments/chat", deployment("chat", "0.002"), nil)
 	a.call("PUT", "/v1/deployments/embed", deployment("embed", "0.001"), nil)
-	if status, body := a.call("POST", "/v1/servers", `{"id":"gpu-1","deployments":["chat"]}`, nil); status != 201 {
+	if status, body := a.call("POST", "/v1/servers", `{"id":"gpu-1","owner_id":"operator","deployments":["chat"]}`, nil); status != 201 {
 		a.t.Fatalf("add gpu-1: %d %s", status, body)
 	}
 }

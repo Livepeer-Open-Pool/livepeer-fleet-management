@@ -92,7 +92,7 @@ func parseCatalog(data []byte) (types.Catalog, error) {
 	}
 	for _, s := range cfg.Servers {
 		d := s.DesiredState
-		srv := types.Server{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments, InRotation: s.InRotation,
+		srv := types.Server{ID: s.ID, OwnerID: s.OwnerID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments, InRotation: s.InRotation,
 			DesiredState: desired.Signed{ServerID: d.ServerID, IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose,
 				Signature: d.Signature}}
 		if err := srv.Validate(); err != nil {
@@ -149,7 +149,7 @@ func (c *CatalogCache) Save(cat types.Catalog) error {
 	}
 	for _, s := range cat.Servers {
 		d := s.DesiredState
-		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256,
+		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, OwnerID: s.Owner(), CredentialSHA256: s.CredentialSHA256,
 			Deployments: orEmpty(s.Deployments), InRotation: orEmpty(s.InRotation), DesiredState: contracts.DesiredState{
 				ServerID: d.ServerID, IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose, Signature: d.Signature}})
 	}

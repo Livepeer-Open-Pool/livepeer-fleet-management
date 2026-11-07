@@ -31,7 +31,7 @@ func fromDeployment(d contracts.Deployment) types.Deployment {
 }
 
 func toServer(s types.Server) contracts.Server {
-	out := contracts.Server{ID: s.ID, Deployments: s.Deployments, Instances: make([]contracts.Instance, 0, len(s.Instances)),
+	out := contracts.Server{ID: s.ID, OwnerID: s.OwnerID, Deployments: s.Deployments, Instances: make([]contracts.Instance, 0, len(s.Instances)),
 		Retiring: s.Retiring, RelayID: s.Status.RelayID, Sessions: int64(s.Status.Sessions),
 		CreatedAt: s.CreatedAt.UTC().Format(time.RFC3339Nano)}
 	for _, in := range s.Instances {
@@ -80,9 +80,21 @@ func toRelayConfig(view types.RelayView) contracts.RelayConfig {
 	}
 	for _, s := range view.Servers {
 		d := s.DesiredState
-		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256,
+		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, OwnerID: s.OwnerID, CredentialSHA256: s.CredentialSHA256,
 			Deployments: s.Deployments, InRotation: s.InRotation, DesiredState: contracts.DesiredState{ServerID: d.ServerID,
 				IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose, Signature: d.Signature}})
 	}
 	return out
+}
+
+func fromUsage(r contracts.UsageRecord) types.UsageRecord {
+	return types.UsageRecord{RecordID: r.RecordID, Kind: r.Kind, RelayID: r.RelayID, ServerID: r.ServerID,
+		DeploymentID: r.DeploymentID, OwnerID: r.OwnerID, SessionID: r.SessionID, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+		DurationMs: r.DurationMs, Requests: r.Requests, PriceUSD: r.PriceUSD, PriceUnit: r.PriceUnit, ValueUSD: r.ValueUSD}
+}
+
+func toUsage(r types.UsageRecord) contracts.UsageRecord {
+	return contracts.UsageRecord{RecordID: r.RecordID, Kind: r.Kind, RelayID: r.RelayID, ServerID: r.ServerID,
+		DeploymentID: r.DeploymentID, OwnerID: r.OwnerID, SessionID: r.SessionID, StartedAt: r.StartedAt, EndedAt: r.EndedAt,
+		DurationMs: r.DurationMs, Requests: r.Requests, PriceUSD: r.PriceUSD, PriceUnit: r.PriceUnit, ValueUSD: r.ValueUSD}
 }

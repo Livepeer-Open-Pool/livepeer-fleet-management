@@ -33,7 +33,7 @@ func hash(credential string) string {
 
 func TestANewServersCredentialIsShownOnceAndKnownByItsHash(t *testing.T) {
 	c, s := control(t)
-	server, credential, err := c.AddServer(context.Background(), "gpu-1", []string{})
+	server, credential, err := c.AddServer(context.Background(), "gpu-1", "operator", []string{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,7 +47,7 @@ func TestANewServersCredentialIsShownOnceAndKnownByItsHash(t *testing.T) {
 
 func TestANewCredentialEndsTheOldOne(t *testing.T) {
 	c, s := control(t)
-	_, old, _ := c.AddServer(context.Background(), "gpu-1", []string{})
+	_, old, _ := c.AddServer(context.Background(), "gpu-1", "operator", []string{})
 	_, fresh, err := c.ReplaceCredential(context.Background(), "gpu-1")
 	if err != nil || fresh == old {
 		t.Fatalf("got %q, %v", fresh, err)
@@ -62,7 +62,7 @@ func TestANewCredentialEndsTheOldOne(t *testing.T) {
 
 func TestWaitingAnswersAtOnceWhenTheStateIsAlreadyPast(t *testing.T) {
 	c, _ := control(t)
-	_, _, _ = c.AddServer(context.Background(), "gpu-1", []string{})
+	_, _, _ = c.AddServer(context.Background(), "gpu-1", "operator", []string{})
 	rev, err := c.Wait(context.Background(), 0)
 	if err != nil || rev < 1 {
 		t.Fatalf("got %d, %v", rev, err)
@@ -74,7 +74,7 @@ func TestWaitingEndsWithTheNextChange(t *testing.T) {
 	now, _ := c.Wait(context.Background(), -1) // the current revision
 	go func() {
 		time.Sleep(50 * time.Millisecond)
-		_, _, _ = c.AddServer(context.Background(), "gpu-1", []string{})
+		_, _, _ = c.AddServer(context.Background(), "gpu-1", "operator", []string{})
 	}()
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()

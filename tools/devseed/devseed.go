@@ -124,7 +124,7 @@ func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir,
 		var answer []byte
 		switch {
 		case status == http.StatusNotFound:
-			if answer, err = api.body(ctx, http.MethodPost, "/v1/servers", map[string]any{"id": s.id, "deployments": s.deployments}, http.StatusCreated); err != nil {
+			if answer, err = api.body(ctx, http.MethodPost, "/v1/servers", map[string]any{"id": s.id, "owner_id": "operator", "deployments": s.deployments}, http.StatusCreated); err != nil {
 				return err
 			}
 		default:

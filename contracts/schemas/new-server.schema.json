@@ -2,9 +2,10 @@
   "title": "NewServer",
   "description": "A server to add, with the deployments assigned to it.",
   "type": "object",
-  "required": ["id", "deployments"],
+  "required": ["id", "owner_id", "deployments"],
   "properties": {
     "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "Names the server." },
+    "owner_id": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$", "description": "Who owns the server: operator, unless the pool gives a member's reference. Usage records carry it." },
     "deployments": { "type": "array", "items": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }, "description": "The deployments to assign to it." }
   }
 }

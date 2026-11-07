@@ -567,13 +567,19 @@ type NewServer struct {
 	// Names the server.
 	ID string `json:"id"`
 
+	// Who owns the server: operator, unless the pool gives a member's reference.
+	// Usage records carry it.
+	OwnerID string `json:"owner_id"`
+
 	// The deployments to assign to it.
 	Deployments []string `json:"deployments"`
 }
 
-var newServerKeys = []string{"id", "deployments"}
+var newServerKeys = []string{"id", "owner_id", "deployments"}
 
 var newServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var newServerOwnerIDPattern = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
 
 var newServerDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -593,6 +599,7 @@ func (v *NewServer) UnmarshalJSON(data []byte) error {
 func (v *NewServer) Validate() error {
 	return firstError(
 		checkPattern("NewServer.id", v.ID, newServerIDPattern),
+		checkPattern("NewServer.owner_id", v.OwnerID, newServerOwnerIDPattern),
 		checkStrings("NewServer.deployments", v.Deployments, newServerDeploymentsPattern),
 	)
 }
@@ -754,6 +761,10 @@ func (v *RelayTest) Validate() error {
 type RelayServer struct {
 	ID string `json:"id"`
 
+	// Who owns the server: operator, unless the pool gives a member's reference.
+	// Usage records carry it.
+	OwnerID string `json:"owner_id"`
+
 	// What the server's agent presents, hashed; the relay never sees the
 	// credential stored.
 	CredentialSHA256 string `json:"credential_sha256"`
@@ -768,9 +779,11 @@ type RelayServer struct {
 	DesiredState DesiredState `json:"desired_state"`
 }
 
-var relayServerKeys = []string{"id", "credential_sha256", "deployments", "in_rotation", "desired_state"}
+var relayServerKeys = []string{"id", "owner_id", "credential_sha256", "deployments", "in_rotation", "desired_state"}
 
 var relayServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var relayServerOwnerIDPattern = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
 
 var relayServerCredentialSHA256Pattern = regexp.MustCompile("^[0-9a-f]{64}$")
 
@@ -794,6 +807,7 @@ func (v *RelayServer) UnmarshalJSON(data []byte) error {
 func (v *RelayServer) Validate() error {
 	return firstError(
 		checkPattern("RelayServer.id", v.ID, relayServerIDPattern),
+		checkPattern("RelayServer.owner_id", v.OwnerID, relayServerOwnerIDPattern),
 		checkPattern("RelayServer.credential_sha256", v.CredentialSHA256, relayServerCredentialSHA256Pattern),
 		checkStrings("RelayServer.deployments", v.Deployments, relayServerDeploymentsPattern),
 		checkStrings("RelayServer.in_rotation", v.InRotation, relayServerInRotationPattern),
@@ -919,6 +933,10 @@ type Server struct {
 	// Names the server.
 	ID string `json:"id"`
 
+	// Who owns the server: operator, unless the pool gives a member's reference.
+	// Usage records carry it.
+	OwnerID string `json:"owner_id"`
+
 	// The deployments assigned to it, in id order.
 	Deployments []string `json:"deployments"`
 
@@ -940,9 +958,11 @@ type Server struct {
 	CreatedAt string `json:"created_at"`
 }
 
-var serverKeys = []string{"id", "deployments", "instances", "retiring", "relay_id", "sessions", "created_at"}
+var serverKeys = []string{"id", "owner_id", "deployments", "instances", "retiring", "relay_id", "sessions", "created_at"}
 
 var serverIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var serverOwnerIDPattern = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
 
 var serverDeploymentsPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -964,6 +984,7 @@ func (v *Server) UnmarshalJSON(data []byte) error {
 func (v *Server) Validate() error {
 	return firstError(
 		checkPattern("Server.id", v.ID, serverIDPattern),
+		checkPattern("Server.owner_id", v.OwnerID, serverOwnerIDPattern),
 		checkStrings("Server.deployments", v.Deployments, serverDeploymentsPattern),
 		checkList("Server.instances", v.Instances),
 		checkPattern("Server.relay_id", v.RelayID, serverRelayIDPattern),
@@ -1334,5 +1355,32 @@ func (v *UsageFeedPage) Validate() error {
 	return firstError(
 		checkList("UsageFeedPage.entries", v.Entries),
 		checkMin("UsageFeedPage.next_after", v.NextAfter, 0),
+	)
+}
+
+// UsageReport is usage records a relay delivers to fleet control's usage log.
+// Delivery is at least once: a record already in the log is not added again.
+type UsageReport struct {
+	Records []UsageRecord `json:"records"`
+}
+
+var usageReportKeys = []string{"records"}
+
+// UnmarshalJSON decodes an UsageReport strictly: every field must be present and valid.
+func (v *UsageReport) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "UsageReport", usageReportKeys); err != nil {
+		return err
+	}
+	type plain UsageReport
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *UsageReport) Validate() error {
+	return firstError(
+		checkList("UsageReport.records", v.Records),
 	)
 }
