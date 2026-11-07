@@ -2,7 +2,7 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet lint test contract generate generate-check web-deps web-check web-browser docs up down prime ready
+.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -12,7 +12,7 @@ GO_FILES = $(shell find $(GO_DIRS) -name '*.go' -not -path '*/testdata/*')
 help: ## List the targets
 	@grep -E '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-check: fmt-check vet lint test contract generate-check web-check web-browser docs ## Run everything CI runs
+check: fmt-check vet tidy-check lint test contract generate-check web-check web-browser docs ## Run everything CI runs
 
 fmt: ## Format all Go code
 	@gofmt -w $(GO_FILES)
@@ -35,6 +35,11 @@ test: ## Unit, schema and structure tests; no Docker needed
 
 contract: ## Run fleet components and the redemption reader against the pinned livepeer/node image, the pool's ledger against fleet control, the pool's payout wallet against a dev chain, and the agent's Docker driver against Docker (needs Docker)
 	@go test -tags contract -count=1 -timeout 15m ./fleet/contracttest/ ./fleet/internal/agent/store/ ./pool/contracttest/
+
+tidy-check: ## Fail if a module's go.mod or go.sum is not what go mod tidy writes for it alone, as its image builds it
+	@for d in $(GO_DIRS); do \
+	  (cd $$d && GOWORK=off go mod tidy -diff >/dev/null) || { echo "$$d is not tidy: run (cd $$d && GOWORK=off go mod tidy)" >&2; exit 1; }; \
+	done
 
 generate: ## Regenerate Go types and Zod schemas from contracts/schemas
 	@go run ./tools/cmd/contractgen
