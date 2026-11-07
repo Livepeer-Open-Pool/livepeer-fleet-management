@@ -1132,6 +1132,95 @@ func (v *InstanceStatus) Validate() error {
 	)
 }
 
+// Leader is a member on a region's leaderboard: what the period's closed
+// weeks pay them, and what their servers served.
+type Leader struct {
+	DisplayName string `json:"display_name"`
+
+	// Where the member is paid, which their payouts show on chain anyway; a site
+	// adds a member up across regions by it.
+	Address string `json:"address"`
+
+	EarnedWei string `json:"earned_wei"`
+
+	// What their servers served, at the operator's prices.
+	UsageUSD string `json:"usage_usd"`
+
+	// The weeks of the period they served in, or were paid for.
+	Weeks int64 `json:"weeks"`
+}
+
+var leaderKeys = []string{"display_name", "address", "earned_wei", "usage_usd", "weeks"}
+
+var leaderDisplayNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+var leaderAddressPattern = regexp.MustCompile("^0x[0-9a-fA-F]{40}$")
+
+var leaderEarnedWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var leaderUsageUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+// UnmarshalJSON decodes a Leader strictly: every field must be present and valid.
+func (v *Leader) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Leader", leaderKeys); err != nil {
+		return err
+	}
+	type plain Leader
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Leader) Validate() error {
+	return firstError(
+		checkPattern("Leader.display_name", v.DisplayName, leaderDisplayNamePattern),
+		checkPattern("Leader.address", v.Address, leaderAddressPattern),
+		checkPattern("Leader.earned_wei", v.EarnedWei, leaderEarnedWeiPattern),
+		checkPattern("Leader.usage_usd", v.UsageUSD, leaderUsageUSDPattern),
+		checkMin("Leader.weeks", v.Weeks, 1),
+	)
+}
+
+// Leaderboard is a region's active members ranked by what the period's closed
+// weeks pay them, then by what their servers served.
+type Leaderboard struct {
+	// The latest closed week, or every closed week since the pool began.
+	Period string `json:"period"`
+
+	// The Monday the last week starts; empty for all time, or before any week
+	// has closed.
+	WeekStart string `json:"week_start"`
+
+	Leaders []Leader `json:"leaders"`
+}
+
+var leaderboardKeys = []string{"period", "week_start", "leaders"}
+
+var leaderboardWeekStartPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2})?$")
+
+// UnmarshalJSON decodes a Leaderboard strictly: every field must be present and valid.
+func (v *Leaderboard) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Leaderboard", leaderboardKeys); err != nil {
+		return err
+	}
+	type plain Leaderboard
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Leaderboard) Validate() error {
+	return firstError(
+		checkEnum("Leaderboard.period", v.Period, "last_week", "all"),
+		checkPattern("Leaderboard.week_start", v.WeekStart, leaderboardWeekStartPattern),
+		checkList("Leaderboard.leaders", v.Leaders),
+	)
+}
+
 // LineDecision is the operator includes or excludes one line of a payout
 // waiting for approval.
 type LineDecision struct {
@@ -1984,6 +2073,146 @@ func (v *PayoutWallet) Validate() error {
 		checkPattern("PayoutWallet.balance_wei", v.BalanceWei, payoutWalletBalanceWeiPattern),
 		checkPattern("PayoutWallet.owed_wei", v.OwedWei, payoutWalletOwedWeiPattern),
 		checkPattern("PayoutWallet.problem", v.Problem, payoutWalletProblemPattern),
+	)
+}
+
+// PublicDeployment is a deployment a region's fleet serves, as anyone may
+// read it: what it does and costs, and how many servers serve it in rotation.
+// Its image and settings are not shown.
+type PublicDeployment struct {
+	ID string `json:"id"`
+
+	Capability string `json:"capability"`
+
+	// Single requests, or sessions.
+	Mode string `json:"mode"`
+
+	// The GPUs a server gives it: all, none, or a number.
+	GPUs string `json:"gpus"`
+
+	// The operator's price in US dollars.
+	PriceUSD string `json:"price_usd"`
+
+	PriceUnit string `json:"price_unit"`
+
+	// Servers that serve it in rotation and are not retiring.
+	Servers int64 `json:"servers"`
+}
+
+var publicDeploymentKeys = []string{"id", "capability", "mode", "gpus", "price_usd", "price_unit", "servers"}
+
+var publicDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var publicDeploymentCapabilityPattern = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
+
+var publicDeploymentGPUsPattern = regexp.MustCompile("^(all|none|[1-9][0-9]?)$")
+
+var publicDeploymentPriceUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+// UnmarshalJSON decodes a PublicDeployment strictly: every field must be present and valid.
+func (v *PublicDeployment) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "PublicDeployment", publicDeploymentKeys); err != nil {
+		return err
+	}
+	type plain PublicDeployment
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *PublicDeployment) Validate() error {
+	return firstError(
+		checkPattern("PublicDeployment.id", v.ID, publicDeploymentIDPattern),
+		checkPattern("PublicDeployment.capability", v.Capability, publicDeploymentCapabilityPattern),
+		checkEnum("PublicDeployment.mode", v.Mode, "single-shot", "persistent"),
+		checkPattern("PublicDeployment.gpus", v.GPUs, publicDeploymentGPUsPattern),
+		checkPattern("PublicDeployment.price_usd", v.PriceUSD, publicDeploymentPriceUSDPattern),
+		checkEnum("PublicDeployment.price_unit", v.PriceUnit, "hour", "request"),
+		checkMin("PublicDeployment.servers", v.Servers, 0),
+	)
+}
+
+// PublicDeploymentList is a region's deployments, by id.
+type PublicDeploymentList struct {
+	Deployments []PublicDeployment `json:"deployments"`
+}
+
+var publicDeploymentListKeys = []string{"deployments"}
+
+// UnmarshalJSON decodes a PublicDeploymentList strictly: every field must be present and valid.
+func (v *PublicDeploymentList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "PublicDeploymentList", publicDeploymentListKeys); err != nil {
+		return err
+	}
+	type plain PublicDeploymentList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *PublicDeploymentList) Validate() error {
+	return firstError(
+		checkList("PublicDeploymentList.deployments", v.Deployments),
+	)
+}
+
+// PublicPool is a region's terms of payout, as anyone may read them: its
+// commission, how its weeks are paid, and whether it takes applications.
+type PublicPool struct {
+	Region string `json:"region"`
+
+	RegionName string `json:"region_name"`
+
+	// The operator's share of each week's pot, a fraction such as 0.15.
+	Commission string `json:"commission"`
+
+	// Whether the operator approves each week's payout before it is sent.
+	BatchesNeedApproval bool `json:"batches_need_approval"`
+
+	// The first day the pool counts. Its weeks run from Monday, 00:00 UTC.
+	CountsFrom string `json:"counts_from"`
+
+	// Whether it takes applications: the whole pool's terms are published there.
+	Applying bool `json:"applying"`
+
+	// Its active members.
+	Members int64 `json:"members"`
+}
+
+var publicPoolKeys = []string{"region", "region_name", "commission", "batches_need_approval", "counts_from", "applying", "members"}
+
+var publicPoolRegionPattern = regexp.MustCompile("^[a-z0-9][a-z0-9-]{0,31}$")
+
+var publicPoolRegionNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{1,40}$")
+
+var publicPoolCommissionPattern = regexp.MustCompile("^0(\\.[0-9]{1,18})?$")
+
+var publicPoolCountsFromPattern = regexp.MustCompile("^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
+
+// UnmarshalJSON decodes a PublicPool strictly: every field must be present and valid.
+func (v *PublicPool) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "PublicPool", publicPoolKeys); err != nil {
+		return err
+	}
+	type plain PublicPool
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *PublicPool) Validate() error {
+	return firstError(
+		checkPattern("PublicPool.region", v.Region, publicPoolRegionPattern),
+		checkPattern("PublicPool.region_name", v.RegionName, publicPoolRegionNamePattern),
+		checkPattern("PublicPool.commission", v.Commission, publicPoolCommissionPattern),
+		checkPattern("PublicPool.counts_from", v.CountsFrom, publicPoolCountsFromPattern),
+		checkMin("PublicPool.members", v.Members, 0),
 	)
 }
 

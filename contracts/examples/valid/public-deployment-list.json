@@ -1,0 +1,2 @@
+{ "deployments": [{ "id": "chat", "capability": "llm", "mode": "single-shot", "gpus": "1", "price_usd": "0.002", "price_unit": "request", "servers": 3 },
+  { "id": "live", "capability": "live-video-to-video", "mode": "persistent", "gpus": "all", "price_usd": "0.6", "price_unit": "hour", "servers": 0 }] }

@@ -1,0 +1,11 @@
+{
+  "title": "Leaderboard",
+  "description": "A region's active members ranked by what the period's closed weeks pay them, then by what their servers served.",
+  "type": "object",
+  "required": ["period", "week_start", "leaders"],
+  "properties": {
+    "period": { "type": "string", "enum": ["last_week", "all"], "description": "The latest closed week, or every closed week since the pool began." },
+    "week_start": { "type": "string", "pattern": "^([0-9]{4}-[0-9]{2}-[0-9]{2})?$", "description": "The Monday the last week starts; empty for all time, or before any week has closed." },
+    "leaders": { "type": "array", "items": { "$ref": "leader.schema.json" } }
+  }
+}

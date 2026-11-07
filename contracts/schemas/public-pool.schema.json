@@ -1,0 +1,15 @@
+{
+  "title": "PublicPool",
+  "description": "A region's terms of payout, as anyone may read them: its commission, how its weeks are paid, and whether it takes applications.",
+  "type": "object",
+  "required": ["region", "region_name", "commission", "batches_need_approval", "counts_from", "applying", "members"],
+  "properties": {
+    "region": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$" },
+    "region_name": { "type": "string", "pattern": "^[^\\x00-\\x1f\\x7f]{1,40}$" },
+    "commission": { "type": "string", "pattern": "^0(\\.[0-9]{1,18})?$", "description": "The operator's share of each week's pot, a fraction such as 0.15." },
+    "batches_need_approval": { "type": "boolean", "description": "Whether the operator approves each week's payout before it is sent." },
+    "counts_from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "description": "The first day the pool counts. Its weeks run from Monday, 00:00 UTC." },
+    "applying": { "type": "boolean", "description": "Whether it takes applications: the whole pool's terms are published there." },
+    "members": { "type": "integer", "minimum": 0, "description": "Its active members." }
+  }
+}

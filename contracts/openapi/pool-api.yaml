@@ -1441,6 +1441,71 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/public/pool:
+    get:
+      operationId: publicPool
+      summary: The region's terms of payout, for anyone
+      description: >
+        Its commission, whether the operator approves each week's payout, the
+        first day it counts, whether it takes applications, and how many
+        members it has. No sign-in.
+      responses:
+        "200":
+          description: The region's terms of payout.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/public-pool.schema.json"
+  /v1/public/deployments:
+    get:
+      operationId: publicDeployments
+      summary: The deployments the region's fleet serves, with their prices, for anyone
+      description: >
+        Read from fleet control with the pool's own token, and shown without
+        their images or settings, each with the servers that serve it in
+        rotation. No sign-in.
+      responses:
+        "200":
+          description: The deployments, by id.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/public-deployment-list.schema.json"
+        "503":
+          description: Fleet control did not answer.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/public/leaderboard:
+    get:
+      operationId: publicLeaderboard
+      summary: The region's active members ranked by what they earned, for anyone
+      description: >
+        From the closed weeks' batches: the latest closed week, or every
+        closed week since the pool began. Each member is named by display
+        name and by the address they are paid at. No sign-in.
+      parameters:
+        - name: period
+          in: query
+          required: false
+          description: last_week, the default, or all.
+          schema:
+            type: string
+            enum: [last_week, all]
+      responses:
+        "200":
+          description: The leaderboard.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/leaderboard.schema.json"
+        "400":
+          description: The period is not one the leaderboard knows.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
 components:
   securitySchemes:
     bearer:

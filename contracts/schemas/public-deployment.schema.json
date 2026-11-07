@@ -1,0 +1,15 @@
+{
+  "title": "PublicDeployment",
+  "description": "A deployment a region's fleet serves, as anyone may read it: what it does and costs, and how many servers serve it in rotation. Its image and settings are not shown.",
+  "type": "object",
+  "required": ["id", "capability", "mode", "gpus", "price_usd", "price_unit", "servers"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "capability": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,62}$" },
+    "mode": { "type": "string", "enum": ["single-shot", "persistent"], "description": "Single requests, or sessions." },
+    "gpus": { "type": "string", "pattern": "^(all|none|[1-9][0-9]?)$", "description": "The GPUs a server gives it: all, none, or a number." },
+    "price_usd": { "type": "string", "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$", "description": "The operator's price in US dollars." },
+    "price_unit": { "type": "string", "enum": ["hour", "request"] },
+    "servers": { "type": "integer", "minimum": 0, "description": "Servers that serve it in rotation and are not retiring." }
+  }
+}
