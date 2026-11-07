@@ -12,7 +12,7 @@ const requests = (commands: Parameters<typeof inputsFor>[0]) => inputsFor(comman
 const server = (id: string): Server => ({
   id, owner_id: 'operator', deployments: ['chat'], retiring: false, relay_id: 'relay-1', sessions: 0,
   created_at: '2026-11-07T10:00:00Z',
-  instances: [{ deployment_id: 'chat', rotation: 'probation', hold: false, reason: '', failures: 0, passes: 0, moving: false, leaving: false }],
+  instances: [{ deployment_id: 'chat', rotation: 'probation', hold: false, reason: '', failures: 0, passes: 0, moving: false, leaving: false, capacity: 0 }],
 });
 
 const listed = (): State => ({ ...initial(spec, props).state, servers: [server('gpu-1'), server('gpu-2')] });
@@ -82,6 +82,13 @@ describe('servers', () => {
     expect(done.state.issued?.credential).toBe('b'.repeat(64));
   });
 
+  it('caps the sessions an instance takes', () => {
+    const asked = step(spec, listed(), { _tag: 'Act', action: { _tag: 'Cap', server: 'gpu-1', deployment: 'chat', capacity: 4 } }, props);
+    expect(requests(asked.commands)).toEqual([
+      expect.objectContaining({ url: `${api}/v1/servers/gpu-1/instances/chat/capacity`, method: 'PUT', body: { capacity: 4 } }),
+    ]);
+  });
+
   it('changes what a server runs, replacing its deployments', () => {
     const asked = step(spec, listed(), { _tag: 'Act', action: { _tag: 'SetDeployments', server: 'gpu-1', deployments: ['image', 'live'] } }, props);
     expect(requests(asked.commands)).toEqual([
@@ -101,6 +108,13 @@ describe("a row's form", () => {
     expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'out' }))).toEqual({ _tag: 'Hold', server: 'gpu-1', deployment: 'chat', rotation: 'out' });
     expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'release' }))).toEqual({ _tag: 'Release', server: 'gpu-1', deployment: 'chat' });
     expect(parseAction(form({ server: 'gpu-1', deployment: '', action: 'retire' }))).toEqual({ _tag: 'Retire', server: 'gpu-1' });
+    expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'capacity', capacity: '4' }))).toEqual({
+      _tag: 'Cap', server: 'gpu-1', deployment: 'chat', capacity: 4,
+    });
+    expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'capacity', capacity: '' }))).toEqual({
+      _tag: 'Cap', server: 'gpu-1', deployment: 'chat', capacity: 0,
+    });
+    expect(parseAction(form({ server: 'gpu-1', deployment: 'chat', action: 'capacity', capacity: '2.5' }))).toBeUndefined();
     expect(parseAction(form({ server: 'gpu-1', deployment: '', action: 'deployments', deployments: ' image, live ,' }))).toEqual({
       _tag: 'SetDeployments', server: 'gpu-1', deployments: ['image', 'live'],
     });

@@ -1086,9 +1086,13 @@ type Instance struct {
 	// Whether it was taken off its server: it takes no new session, and goes
 	// once its sessions finish.
 	Leaving bool `json:"leaving"`
+
+	// The most sessions it takes, as the operator capped it; 0 for its
+	// deployment's capacity.
+	Capacity int64 `json:"capacity"`
 }
 
-var instanceKeys = []string{"deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving", "leaving"}
+var instanceKeys = []string{"deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving", "leaving", "capacity"}
 
 var instanceDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -1114,6 +1118,36 @@ func (v *Instance) Validate() error {
 		checkPattern("Instance.reason", v.Reason, instanceReasonPattern),
 		checkMin("Instance.failures", v.Failures, 0),
 		checkMin("Instance.passes", v.Passes, 0),
+		checkRange("Instance.capacity", v.Capacity, 0, 10000),
+	)
+}
+
+// InstanceCapacity is the most sessions an operator lets an instance take,
+// below or above its deployment's capacity, as when its server's GPUs take
+// more or fewer than most.
+type InstanceCapacity struct {
+	// 1 to 10000 sessions; 0 gives it its deployment's capacity again.
+	Capacity int64 `json:"capacity"`
+}
+
+var instanceCapacityKeys = []string{"capacity"}
+
+// UnmarshalJSON decodes an InstanceCapacity strictly: every field must be present and valid.
+func (v *InstanceCapacity) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "InstanceCapacity", instanceCapacityKeys); err != nil {
+		return err
+	}
+	type plain InstanceCapacity
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *InstanceCapacity) Validate() error {
+	return firstError(
+		checkRange("InstanceCapacity.capacity", v.Capacity, 0, 10000),
 	)
 }
 
@@ -2395,6 +2429,38 @@ func (v *Rejection) Validate() error {
 	)
 }
 
+// RelayCapacity is the most sessions a server's instance of a deployment
+// takes: its cap, or its deployment's capacity.
+type RelayCapacity struct {
+	DeploymentID string `json:"deployment_id"`
+
+	Capacity int64 `json:"capacity"`
+}
+
+var relayCapacityKeys = []string{"deployment_id", "capacity"}
+
+var relayCapacityDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a RelayCapacity strictly: every field must be present and valid.
+func (v *RelayCapacity) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RelayCapacity", relayCapacityKeys); err != nil {
+		return err
+	}
+	type plain RelayCapacity
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RelayCapacity) Validate() error {
+	return firstError(
+		checkPattern("RelayCapacity.deployment_id", v.DeploymentID, relayCapacityDeploymentIDPattern),
+		checkRange("RelayCapacity.capacity", v.Capacity, 1, 10000),
+	)
+}
+
 // RelayDeployment is a deployment as a relay registers and serves it.
 type RelayDeployment struct {
 	ID string `json:"id"`
@@ -2500,10 +2566,14 @@ type RelayServer struct {
 	// capacity and places sessions only there.
 	InRotation []string `json:"in_rotation"`
 
+	// The most sessions each of its deployments' instances takes, one for each
+	// of its deployments.
+	Capacities []RelayCapacity `json:"capacities"`
+
 	DesiredState DesiredState `json:"desired_state"`
 }
 
-var relayServerKeys = []string{"id", "owner_id", "credential_sha256", "deployments", "in_rotation", "desired_state"}
+var relayServerKeys = []string{"id", "owner_id", "credential_sha256", "deployments", "in_rotation", "capacities", "desired_state"}
 
 var relayServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -2535,6 +2605,7 @@ func (v *RelayServer) Validate() error {
 		checkPattern("RelayServer.credential_sha256", v.CredentialSHA256, relayServerCredentialSHA256Pattern),
 		checkStrings("RelayServer.deployments", v.Deployments, relayServerDeploymentsPattern),
 		checkStrings("RelayServer.in_rotation", v.InRotation, relayServerInRotationPattern),
+		checkList("RelayServer.capacities", v.Capacities),
 		checkNested("RelayServer.desired_state", &v.DesiredState),
 	)
 }

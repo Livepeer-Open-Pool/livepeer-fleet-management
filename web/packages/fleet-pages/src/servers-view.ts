@@ -93,6 +93,7 @@ function instance(server: string, inst: Instance, busy: boolean): TemplateResult
     <li>
       <span class="deployment">${inst.deployment_id}</span>
       <span class=${`rotation rotation-${inst.rotation}`} title=${inst.reason}>${state}</span>
+      ${inst.capacity === 0 ? nothing : html`<span class="cap">takes ${inst.capacity}</span>`}
       ${
         inst.leaving
           ? nothing
@@ -101,6 +102,7 @@ function instance(server: string, inst: Instance, busy: boolean): TemplateResult
           : html`${action(server, inst.deployment_id, 'in', 'Hold in', busy)}
               ${action(server, inst.deployment_id, 'out', 'Hold out', busy)}`
       }
+      ${inst.leaving ? nothing : cap(server, inst, busy)}
     </li>
   `;
 }
@@ -113,6 +115,19 @@ function runs(srv: Server, busy: boolean): TemplateResult {
       <input type="hidden" name="deployment" value="" />
       <input name="deployments" aria-label=${`What ${srv.id} runs`} placeholder="chat, live" value=${srv.deployments.join(', ')} />
       <button type="submit" name="action" value="deployments" ?disabled=${busy}>Change what it runs</button>
+    </form>
+  `;
+}
+
+/** The most sessions an instance takes; blank for its deployment's capacity. */
+function cap(server: string, inst: Instance, busy: boolean): TemplateResult {
+  return html`
+    <form class="action cap" data-intent=${i.Act}>
+      <input type="hidden" name="server" value=${server} />
+      <input type="hidden" name="deployment" value=${inst.deployment_id} />
+      <input type="number" name="capacity" min="0" max="10000" placeholder="its deployment’s"
+        aria-label=${`Sessions ${server}’s ${inst.deployment_id} takes`} value=${inst.capacity === 0 ? '' : String(inst.capacity)} />
+      <button type="submit" name="action" value="capacity" ?disabled=${busy}>Cap</button>
     </form>
   `;
 }

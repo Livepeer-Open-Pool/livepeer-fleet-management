@@ -199,3 +199,26 @@ func TestASessionNoServerCanTakeIsDroppedOnce(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+func TestAnInstanceTakesTheCapacityFleetControlCapsItAt(t *testing.T) {
+	f := service.NewFleet([]types.Deployment{{ID: "echo", Capacity: 4}}, []types.Server{
+		{ID: "gpu-1", Deployments: []string{"echo"}, InRotation: []string{"echo"}, Capacities: map[string]int{"echo": 1}},
+		{ID: "gpu-2", Deployments: []string{"echo"}, InRotation: []string{"echo"}, Capacities: map[string]int{"echo": 4}},
+	})
+	f.Pick = func(n int) int { return n - 1 }
+	f.Connect("gpu-1", link("a"))
+	if got := f.Capacity("echo"); got != 1 {
+		t.Fatalf("gpu-1 capped at 1: want 1, got %d", got)
+	}
+	bind(t, f, "s1")
+	if _, _, err := f.Bind("echo", "s2", "tok-s2"); !errors.Is(err, service.ErrFull) {
+		t.Fatalf("a second session on an instance capped at 1: want ErrFull, got %v", err)
+	}
+	f.Connect("gpu-2", link("b"))
+	if got := f.Capacity("echo"); got != 5 {
+		t.Fatalf("with gpu-2's 4: want 5, got %d", got)
+	}
+	if server := bind(t, f, "s2"); server != "gpu-2" {
+		t.Fatalf("s2 went to %s", server)
+	}
+}

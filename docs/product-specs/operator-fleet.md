@@ -31,7 +31,9 @@ does not want to keep a static list of them in the node's configuration.
    keep the one they started at.
 8. **Change what a server runs.** Dana gives a server other deployments from
    the console. Each instance it no longer runs leaves rotation and finishes
-   its sessions before it goes; the new ones start on probation.
+   its sessions before it goes; the new ones start on probation. Where a
+   server's GPUs take more or fewer sessions than most, Dana caps what its
+   instance takes, above or below the deployment's capacity.
 9. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
    and is removed; its credential stops working.
 

@@ -42,7 +42,7 @@ func toServer(s types.Server) contracts.Server {
 
 func toInstance(in types.Instance) contracts.Instance {
 	return contracts.Instance{DeploymentID: in.DeploymentID, Rotation: in.Rotation, Hold: in.Hold, Reason: in.Reason,
-		Failures: int64(in.Failures), Passes: int64(in.Passes), Moving: in.Moving(), Leaving: in.Leaving()}
+		Failures: int64(in.Failures), Passes: int64(in.Passes), Moving: in.Moving(), Leaving: in.Leaving(), Capacity: int64(in.Capacity)}
 }
 
 func toTestResults(results []types.TestResult) contracts.TestResultList {
@@ -80,8 +80,12 @@ func toRelayConfig(view types.RelayView) contracts.RelayConfig {
 	}
 	for _, s := range view.Servers {
 		d := s.DesiredState
+		capacities := make([]contracts.RelayCapacity, 0, len(s.Deployments))
+		for _, deployment := range s.Deployments { // in order, one for each
+			capacities = append(capacities, contracts.RelayCapacity{DeploymentID: deployment, Capacity: int64(s.Capacities[deployment])})
+		}
 		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, OwnerID: s.OwnerID, CredentialSHA256: s.CredentialSHA256,
-			Deployments: s.Deployments, InRotation: s.InRotation, DesiredState: contracts.DesiredState{ServerID: d.ServerID,
+			Deployments: s.Deployments, InRotation: s.InRotation, Capacities: capacities, DesiredState: contracts.DesiredState{ServerID: d.ServerID,
 				IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose, Signature: d.Signature}})
 	}
 	return out

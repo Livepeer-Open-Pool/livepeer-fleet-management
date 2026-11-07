@@ -27,7 +27,7 @@ const relayConfigTemplate = `{"revision":7,
  "deployments":[{"id":"chat","capability":"chat","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":""},
                 {"id":"embed","capability":"embed","mode":"single-shot","capacity":8,"price_usd":"0.001","price_unit":"request","events_path":""}],
  "tests":[{"deployment_id":"chat","test":` + modelsTest + `}],
- "servers":[{"id":"gpu-1","owner_id":"member-42","credential_sha256":"%s","deployments":["chat","embed"],"in_rotation":["chat"],"desired_state":DESIRED}]}`
+ "servers":[{"id":"gpu-1","owner_id":"member-42","credential_sha256":"%s","deployments":["chat","embed"],"in_rotation":["chat"],"capacities":[{"deployment_id":"chat","capacity":2},{"deployment_id":"embed","capacity":4}],"desired_state":DESIRED}]}`
 
 // signedState is a server's desired state, signed with a key of zeros.
 func signedState(server string) desired.Signed {
@@ -70,6 +70,9 @@ func TestTheCatalogComesFromFleetControlWithTheRelayToken(t *testing.T) {
 	if cat.Revision != 7 || len(cat.Deployments) != 2 || cat.Deployments[0].PriceUSD != "0.002" ||
 		len(cat.Servers) != 1 || cat.Servers[0].CredentialSHA256 != hash || !reflect.DeepEqual(cat.Servers[0].InRotation, []string{"chat"}) {
 		t.Fatalf("got %+v", cat)
+	}
+	if !reflect.DeepEqual(cat.Servers[0].Capacities, map[string]int{"chat": 2, "embed": 4}) {
+		t.Fatalf("relays know the sessions each instance takes: %+v", cat.Servers[0].Capacities)
 	}
 	if cat.Servers[0].OwnerID != "member-42" {
 		t.Fatalf("relays know whose server it is: %+v", cat.Servers[0])

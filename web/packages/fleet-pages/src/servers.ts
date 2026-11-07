@@ -1,6 +1,7 @@
 // The servers page: each server with its relay, sessions and instances; add a
-// server and see its credential once; change what it runs, hold, release,
-// retire and replace credentials, one row never blocking another.
+// server and see its credential once; change what it runs, cap the sessions
+// an instance takes, hold, release, retire and replace credentials, one row
+// never blocking another.
 import { define, type Command } from '@gyral/core';
 import { Instance, Server, ServerCredential, ServerList } from '@lfm/contracts';
 import { call, type Session } from './api.ts';
@@ -32,7 +33,8 @@ export type Action =
   | { readonly _tag: 'Release'; readonly server: string; readonly deployment: string }
   | { readonly _tag: 'Retire'; readonly server: string }
   | { readonly _tag: 'NewCredential'; readonly server: string }
-  | { readonly _tag: 'SetDeployments'; readonly server: string; readonly deployments: readonly string[] };
+  | { readonly _tag: 'SetDeployments'; readonly server: string; readonly deployments: readonly string[] }
+  | { readonly _tag: 'Cap'; readonly server: string; readonly deployment: string; readonly capacity: number };
 
 export type Msg =
   | { readonly _tag: 'Refresh' }
@@ -76,6 +78,10 @@ function request(s: Session, a: Action): Command<Msg> {
       return call(s, 'POST', `/v1/servers/${encodeURIComponent(a.server)}/credential`, {
         schema: ServerCredential, onSuccess: (issued) => done(issued), onFailure: failed, key,
       });
+    case 'Cap':
+      return call(s, 'PUT', `/v1/servers/${encodeURIComponent(a.server)}/instances/${encodeURIComponent(a.deployment)}/capacity`, {
+        body: { capacity: a.capacity }, schema: Instance, onSuccess: () => done(), onFailure: failed, key,
+      });
     case 'SetDeployments':
       return call(s, 'PUT', `/v1/servers/${encodeURIComponent(a.server)}/deployments`, {
         body: { deployments: a.deployments }, schema: Server, onSuccess: () => done(), onFailure: failed, key,
@@ -113,6 +119,12 @@ export function parseAction(data: FormData | undefined): Action | undefined {
       return { _tag: 'NewCredential', server };
     case 'deployments':
       return { _tag: 'SetDeployments', server, deployments: ids(field(data, 'deployments')) };
+    case 'capacity': {
+      // Blank gives the instance its deployment's capacity again.
+      const typed = field(data, 'capacity').trim();
+      const capacity = typed === '' ? 0 : Number(typed);
+      return deployment === '' || !Number.isInteger(capacity) ? undefined : { _tag: 'Cap', server, deployment, capacity };
+    }
   }
   return undefined;
 }

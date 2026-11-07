@@ -253,10 +253,19 @@ func (f *Fleet) Capacity(deployment string) int {
 	total := 0
 	for _, c := range f.connected {
 		if f.inRotation[c.server][deployment] {
-			total += f.deployments[deployment].Capacity
+			total += f.capacityLocked(c.server, deployment)
 		}
 	}
 	return total
+}
+
+// capacityLocked is the most sessions a server's instance of a deployment
+// takes: its cap in fleet control, or its deployment's capacity.
+func (f *Fleet) capacityLocked(server, deployment string) int {
+	if capacity := f.servers[server].Capacities[deployment]; capacity > 0 {
+		return capacity
+	}
+	return f.deployments[deployment].Capacity
 }
 
 // Bind returns the server a session goes to. The first time, it chooses the
@@ -292,14 +301,13 @@ func (f *Fleet) Bind(deployment, session, token string) (serverID string, link L
 func (f *Fleet) chooseLocked(deployment string) (*connection, error) {
 	var fewest []*connection
 	any := false
-	perServer := f.deployments[deployment].Capacity
 	for _, c := range f.connected {
 		if !f.inRotation[c.server][deployment] {
 			continue
 		}
 		any = true
 		switch {
-		case c.sessions >= perServer:
+		case c.sessions >= f.capacityLocked(c.server, deployment):
 		case len(fewest) == 0 || c.sessions < fewest[0].sessions:
 			fewest = []*connection{c}
 		case c.sessions == fewest[0].sessions:

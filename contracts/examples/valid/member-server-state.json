@@ -1,2 +1,2 @@
 { "server": { "id": "5b0e7d2a91c4-1", "label": "big", "gpus": [{ "model": "NVIDIA RTX 4090", "count": 2 }], "deployments": ["chat"], "registration": "registered", "problem": "" }, "connected": true, "sessions": 1, "retiring": false,
-  "instances": [{ "deployment_id": "chat", "rotation": "in", "hold": false, "reason": "passed 3 tests in a row", "failures": 0, "passes": 3, "moving": false, "leaving": false }] }
+  "instances": [{ "deployment_id": "chat", "rotation": "in", "hold": false, "reason": "passed 3 tests in a row", "failures": 0, "passes": 3, "moving": false, "leaving": false, "capacity":0}] }

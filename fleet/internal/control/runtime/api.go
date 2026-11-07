@@ -71,6 +71,7 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("POST /v1/servers/{id}/retire", a.retire)
 	v1.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/hold", a.holdInstance)
 	v1.HandleFunc("DELETE /v1/servers/{id}/instances/{deployment}/hold", a.releaseInstance)
+	v1.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/capacity", a.capInstance)
 	v1.HandleFunc("GET /v1/servers/{id}/test-results", a.testResults)
 	v1.HandleFunc("GET /v1/test-files", a.listTestFiles)
 	v1.HandleFunc("POST /v1/test-files", a.uploadTestFile)
@@ -286,6 +287,20 @@ func (a *api) holdInstance(w http.ResponseWriter, r *http.Request) {
 	reply(w, http.StatusOK, toInstance(in))
 }
 
+func (a *api) capInstance(w http.ResponseWriter, r *http.Request) {
+	var body contracts.InstanceCapacity
+	if !parse(w, r, &body) {
+		return
+	}
+	in, err := a.c.CapInstance(r.Context(), r.PathValue("id"), r.PathValue("deployment"), int(body.Capacity))
+	if a.failed(w, err, "server") {
+		return
+	}
+	a.log.Info("instance capped", "event", "instance_capped", "server_id", r.PathValue("id"),
+		"deployment_id", r.PathValue("deployment"), "capacity", in.Capacity)
+	reply(w, http.StatusOK, toInstance(in))
+}
+
 func (a *api) releaseInstance(w http.ResponseWriter, r *http.Request) {
 	in, err := a.c.ReleaseInstance(r.Context(), r.PathValue("id"), r.PathValue("deployment"))
 	if a.failed(w, err, "server") {
@@ -415,7 +430,7 @@ func (a *api) failed(w http.ResponseWriter, err error, what string) bool {
 	case errors.Is(err, store.ErrInUse):
 		fail(w, http.StatusConflict, "servers are still assigned this deployment; assign them others first")
 	case errors.Is(err, store.ErrUnknownDeployment), errors.Is(err, apptest.ErrInvalid), errors.Is(err, service.ErrInvalidDeployment),
-		errors.Is(err, service.ErrInvalidFile):
+		errors.Is(err, service.ErrInvalidFile), errors.Is(err, service.ErrInvalidCapacity):
 		fail(w, http.StatusBadRequest, err.Error())
 	case errors.Is(err, store.ErrNoTest), errors.Is(err, store.ErrNotAssigned):
 		fail(w, http.StatusNotFound, err.Error())
