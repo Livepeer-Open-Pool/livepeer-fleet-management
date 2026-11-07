@@ -306,6 +306,12 @@ export const InstanceStatus = z.object({
 });
 export type InstanceStatus = z.infer<typeof InstanceStatus>;
 
+/** The operator includes or excludes one line of a payout waiting for approval. */
+export const LineDecision = z.object({
+  included: z.boolean(),
+});
+export type LineDecision = z.infer<typeof LineDecision>;
+
 /** A member's server, as the pool holds it: what they declared, the deployments the operator assigned, and whether fleet control has it yet. */
 export const MemberServer = z.object({
   /** The server's id in fleet control. */
@@ -430,6 +436,51 @@ export const OwnerUsage = z.object({
   usage_usd: z.string().regex(new RegExp("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")),
 });
 export type OwnerUsage = z.infer<typeof OwnerUsage>;
+
+/** One owner's payment in a week's payout: the amount the batch gives them, the address it goes to, and whether it is paid. */
+export const PayoutLine = z.object({
+  /** The owner the batch names, member:<id> for a member. */
+  owner_id: z.string().regex(new RegExp("^[A-Za-z0-9._:-]{1,128}$")),
+  /** The member; empty when no member has the owner's reference. */
+  member_id: z.string().regex(new RegExp("^([0-9a-f]{12})?$")),
+  display_name: z.string().regex(new RegExp("^[^\\x00-\\x1f\\x7f]{0,40}$")),
+  /** Where the payment goes: the address the member signs in with. Empty when no member has the owner's reference. */
+  address: z.string().regex(new RegExp("^(0x[0-9a-fA-F]{40})?$")),
+  amount_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)$")),
+  /** Paid with the payout, or not: what is not paid stays with the operator. */
+  state: z.enum(["included", "excluded"]),
+  /** Why the line is excluded, or that the operator included it; empty otherwise. */
+  reason: z.string().regex(new RegExp("^[\\s\\S]{0,500}$")),
+  /** Whether the operator chose the state; approval then keeps it, where it would otherwise exclude a member banned by then. */
+  set_by_operator: z.boolean(),
+});
+export type PayoutLine = z.infer<typeof PayoutLine>;
+
+/** What a closed week's batch pays members, and the operator's approval of it. Lines change only before approval; approval fixes them. */
+export const Payout = z.object({
+  /** The Monday the week starts, 00:00 UTC. */
+  window_start: z.iso.datetime({ offset: true }),
+  /** Waiting for the operator's approval, approved, or empty: the week paid no member. */
+  status: z.enum(["waiting", "approved", "empty"]),
+  /** What the batch pays every owner, the operator's own line included. */
+  payable_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)$")),
+  /** What the included lines add up to. */
+  paying_wei: z.string().regex(new RegExp("^(0|[1-9][0-9]*)$")),
+  created_at: z.iso.datetime({ offset: true }),
+  /** When it was approved, UTC; empty until then. */
+  approved_at: z.string().regex(new RegExp("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")),
+  /** Who approved it: the operator, api token, or pool when batches need no approval; empty until then. */
+  approved_by: z.string().regex(new RegExp("^[\\s\\S]{0,254}$")),
+  /** One per owner the batch pays, by owner. */
+  lines: z.array(PayoutLine),
+});
+export type Payout = z.infer<typeof Payout>;
+
+/** Every week's payout, newest first. */
+export const PayoutList = z.object({
+  payouts: z.array(Payout),
+});
+export type PayoutList = z.infer<typeof PayoutList>;
 
 /** A winning ticket the node redeemed, read from its payments database by the redemption reader. Its face value adds to the pot of the payout window it settled in. */
 export const Redemption = z.object({

@@ -1,6 +1,7 @@
 package types
 
 import (
+	"errors"
 	"fmt"
 	"math/big"
 	"regexp"
@@ -47,6 +48,11 @@ type Batch struct {
 	CarriedOutWei string // the pot, when there was no usage to share it by
 	Lines         []Line // by owner
 }
+
+// ErrNotClosed is the answer for the batch of a window that has not closed.
+// It is a type, not the store's alone, so that other parts of the pool can
+// tell it apart.
+var ErrNotClosed = errors.New("the window has not closed")
 
 // Settle applies the rule (docs/design-docs/settlement.md) to a window: its
 // pot is the redemptions booked in it plus any pot carried in; the payable is

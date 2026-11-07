@@ -1,0 +1,9 @@
+{
+  "title": "PayoutList",
+  "description": "Every week's payout, newest first.",
+  "type": "object",
+  "required": ["payouts"],
+  "properties": {
+    "payouts": { "type": "array", "items": { "$ref": "payout.schema.json" } }
+  }
+}

@@ -225,6 +225,19 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   as terms already in force or settings already set, write no entry. The
   settings' API also serves the log, since no domain owns it. This closes
   the earlier decision that terms were not audited yet.
+- **2026-11-07. Payouts are a domain of their own, made from the ledger's
+  closed batches** (`lfm-xnk.7`). The ledger closes each week into its
+  batch, as before; the payouts domain then makes the week's payout on its
+  next pass, reading the batch through a port the ledger's store meets, and
+  members through one the people's store meets, so neither imports the
+  other. A line is included or excluded, never left pending. A ban is
+  checked when the payout is made and again when it is approved, and an
+  approval never includes a line that started excluded; the operator's own
+  choices of lines are kept. What an excluded line would have paid stays
+  with the operator, as in the fork. When batches need no approval, the
+  pool approves each payout itself, as `pool` in the audit log. These fix
+  two defects listed under Surprises: bans checked only when the window
+  closed, and an excluded line left pending.
 
 ## Surprises
 

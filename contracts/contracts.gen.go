@@ -1132,6 +1132,31 @@ func (v *InstanceStatus) Validate() error {
 	)
 }
 
+// LineDecision is the operator includes or excludes one line of a payout
+// waiting for approval.
+type LineDecision struct {
+	Included bool `json:"included"`
+}
+
+var lineDecisionKeys = []string{"included"}
+
+// UnmarshalJSON decodes a LineDecision strictly: every field must be present and valid.
+func (v *LineDecision) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "LineDecision", lineDecisionKeys); err != nil {
+		return err
+	}
+	type plain LineDecision
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *LineDecision) Validate() error {
+	return firstError()
+}
+
 // MemberServer is a member's server, as the pool holds it: what they
 // declared, the deployments the operator assigned, and whether fleet control
 // has it yet.
@@ -1607,6 +1632,165 @@ func (v *OwnerUsage) Validate() error {
 	return firstError(
 		checkPattern("OwnerUsage.owner_id", v.OwnerID, ownerUsageOwnerIDPattern),
 		checkPattern("OwnerUsage.usage_usd", v.UsageUSD, ownerUsageUsageUSDPattern),
+	)
+}
+
+// PayoutLine is one owner's payment in a week's payout: the amount the batch
+// gives them, the address it goes to, and whether it is paid.
+type PayoutLine struct {
+	// The owner the batch names, member:<id> for a member.
+	OwnerID string `json:"owner_id"`
+
+	// The member; empty when no member has the owner's reference.
+	MemberID string `json:"member_id"`
+
+	DisplayName string `json:"display_name"`
+
+	// Where the payment goes: the address the member signs in with. Empty when
+	// no member has the owner's reference.
+	Address string `json:"address"`
+
+	AmountWei string `json:"amount_wei"`
+
+	// Paid with the payout, or not: what is not paid stays with the operator.
+	State string `json:"state"`
+
+	// Why the line is excluded, or that the operator included it; empty
+	// otherwise.
+	Reason string `json:"reason"`
+
+	// Whether the operator chose the state; approval then keeps it, where it
+	// would otherwise exclude a member banned by then.
+	SetByOperator bool `json:"set_by_operator"`
+}
+
+var payoutLineKeys = []string{"owner_id", "member_id", "display_name", "address", "amount_wei", "state", "reason", "set_by_operator"}
+
+var payoutLineOwnerIDPattern = regexp.MustCompile("^[A-Za-z0-9._:-]{1,128}$")
+
+var payoutLineMemberIDPattern = regexp.MustCompile("^([0-9a-f]{12})?$")
+
+var payoutLineDisplayNamePattern = regexp.MustCompile("^[^\\x00-\\x1f\\x7f]{0,40}$")
+
+var payoutLineAddressPattern = regexp.MustCompile("^(0x[0-9a-fA-F]{40})?$")
+
+var payoutLineAmountWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var payoutLineReasonPattern = regexp.MustCompile("^[\\s\\S]{0,500}$")
+
+// UnmarshalJSON decodes a PayoutLine strictly: every field must be present and valid.
+func (v *PayoutLine) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "PayoutLine", payoutLineKeys); err != nil {
+		return err
+	}
+	type plain PayoutLine
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *PayoutLine) Validate() error {
+	return firstError(
+		checkPattern("PayoutLine.owner_id", v.OwnerID, payoutLineOwnerIDPattern),
+		checkPattern("PayoutLine.member_id", v.MemberID, payoutLineMemberIDPattern),
+		checkPattern("PayoutLine.display_name", v.DisplayName, payoutLineDisplayNamePattern),
+		checkPattern("PayoutLine.address", v.Address, payoutLineAddressPattern),
+		checkPattern("PayoutLine.amount_wei", v.AmountWei, payoutLineAmountWeiPattern),
+		checkEnum("PayoutLine.state", v.State, "included", "excluded"),
+		checkPattern("PayoutLine.reason", v.Reason, payoutLineReasonPattern),
+	)
+}
+
+// Payout is what a closed week's batch pays members, and the operator's
+// approval of it. Lines change only before approval; approval fixes them.
+type Payout struct {
+	// The Monday the week starts, 00:00 UTC.
+	WindowStart string `json:"window_start"`
+
+	// Waiting for the operator's approval, approved, or empty: the week paid no
+	// member.
+	Status string `json:"status"`
+
+	// What the batch pays every owner, the operator's own line included.
+	PayableWei string `json:"payable_wei"`
+
+	// What the included lines add up to.
+	PayingWei string `json:"paying_wei"`
+
+	CreatedAt string `json:"created_at"`
+
+	// When it was approved, UTC; empty until then.
+	ApprovedAt string `json:"approved_at"`
+
+	// Who approved it: the operator, api token, or pool when batches need no
+	// approval; empty until then.
+	ApprovedBy string `json:"approved_by"`
+
+	// One per owner the batch pays, by owner.
+	Lines []PayoutLine `json:"lines"`
+}
+
+var payoutKeys = []string{"window_start", "status", "payable_wei", "paying_wei", "created_at", "approved_at", "approved_by", "lines"}
+
+var payoutPayableWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var payoutPayingWeiPattern = regexp.MustCompile("^(0|[1-9][0-9]*)$")
+
+var payoutApprovedAtPattern = regexp.MustCompile("^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z)?$")
+
+var payoutApprovedByPattern = regexp.MustCompile("^[\\s\\S]{0,254}$")
+
+// UnmarshalJSON decodes a Payout strictly: every field must be present and valid.
+func (v *Payout) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Payout", payoutKeys); err != nil {
+		return err
+	}
+	type plain Payout
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Payout) Validate() error {
+	return firstError(
+		checkDateTime("Payout.window_start", v.WindowStart),
+		checkEnum("Payout.status", v.Status, "waiting", "approved", "empty"),
+		checkPattern("Payout.payable_wei", v.PayableWei, payoutPayableWeiPattern),
+		checkPattern("Payout.paying_wei", v.PayingWei, payoutPayingWeiPattern),
+		checkDateTime("Payout.created_at", v.CreatedAt),
+		checkPattern("Payout.approved_at", v.ApprovedAt, payoutApprovedAtPattern),
+		checkPattern("Payout.approved_by", v.ApprovedBy, payoutApprovedByPattern),
+		checkList("Payout.lines", v.Lines),
+	)
+}
+
+// PayoutList is every week's payout, newest first.
+type PayoutList struct {
+	Payouts []Payout `json:"payouts"`
+}
+
+var payoutListKeys = []string{"payouts"}
+
+// UnmarshalJSON decodes a PayoutList strictly: every field must be present and valid.
+func (v *PayoutList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "PayoutList", payoutListKeys); err != nil {
+		return err
+	}
+	type plain PayoutList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *PayoutList) Validate() error {
+	return firstError(
+		checkList("PayoutList.payouts", v.Payouts),
 	)
 }
 

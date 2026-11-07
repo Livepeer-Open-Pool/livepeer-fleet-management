@@ -1,0 +1,9 @@
+{
+  "title": "LineDecision",
+  "description": "The operator includes or excludes one line of a payout waiting for approval.",
+  "type": "object",
+  "required": ["included"],
+  "properties": {
+    "included": { "type": "boolean" }
+  }
+}

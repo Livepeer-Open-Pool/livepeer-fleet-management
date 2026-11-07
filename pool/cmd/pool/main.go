@@ -18,7 +18,9 @@
 // operator bans members: every instance of their servers is held out of
 // rotation and every credential replaced, and lifting the ban releases the
 // holds; either is applied on a later pass when fleet control does not
-// answer.
+// answer. Each closed week becomes a payout, its lines to members' sign-in
+// addresses, which the operator approves, or the pool approves itself when
+// batches need no approval.
 //
 //	pool -config pool.json
 package main
@@ -36,6 +38,9 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
+	payoutsruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/runtime"
+	payoutsservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/service"
+	payoutsstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/store"
 	peopleconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/config"
 	peopleruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/runtime"
 	peopleservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
@@ -118,6 +123,11 @@ func run(ctx context.Context, path string) error {
 	}
 	defer settingsStore.Close()
 	settings := &settingsservice.Settings{Store: settingsStore, Now: time.Now}
+	payoutsStore, err := payoutsstore.Open(cfg.Database)
+	if err != nil {
+		return err
+	}
+	defer payoutsStore.Close()
 	people, err := peoplestore.Open(cfg.Database)
 	if err != nil {
 		return err
@@ -154,6 +164,12 @@ func run(ctx context.Context, path string) error {
 		Log:          log,
 	}.Register(mux)
 	settingsruntime.API{Settings: settings, Audit: auditLog, Gate: gate, Log: log}.Register(mux)
+	payouts := &payoutsservice.Payouts{
+		Store: payoutsStore, Ledger: ledger, Members: people, NeedApproval: settings.BatchesNeedApproval, Mail: mailer,
+		OperatorEmail: signIn.OperatorEmail, Region: region.Region, RegionName: region.RegionName, AdminSite: region.AdminSite,
+		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log,
+	}
+	payoutsruntime.API{Payouts: payouts, Gate: gate, Log: log}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: mux, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
@@ -169,6 +185,9 @@ func run(ctx context.Context, path string) error {
 	registerEvery := time.NewTicker(30 * time.Second)
 	defer registerEvery.Stop()
 	go peopleruntime.Repeat(ctx, registerEvery.C, applications.RegisterWaiting, members.ApplyStandings)
+	payoutEvery := time.NewTicker(30 * time.Second)
+	defer payoutEvery.Stop()
+	go payoutsruntime.Run(ctx, payouts, payoutEvery.C)
 
 	select {
 	case err := <-served:
