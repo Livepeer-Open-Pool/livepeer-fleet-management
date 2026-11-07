@@ -11,6 +11,7 @@
   "dependencies": {
     "@gyral/core": "0.3.10",
     "@gyral/http": "0.3.10",
+    "@gyral/router": "0.3.10",
     "@lfm/contracts": "workspace:*",
     "zod": "4.6.7"
   },

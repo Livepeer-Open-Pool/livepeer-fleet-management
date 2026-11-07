@@ -55,6 +55,8 @@ Rules 2, 3, 5 and 6 come from defects found in the first Open Pool sites.
 and its assets. A host serving them must:
 
 - serve `/config.json` naming fleet control, as `{ "api": "https://fleet.example.com" }`;
+- serve the page at each of the console's addresses (`/`, `/deployments`), so
+  a reload or a link opens the page it names;
 - send `Content-Security-Policy: default-src 'self'; script-src 'self';
   style-src 'self'; connect-src 'self' <fleet control's origin>; img-src 'self'
   data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
@@ -62,10 +64,13 @@ and its assets. A host serving them must:
 - be listed in fleet control's `console_origins`, so its browser may call the
   operator's API (CORS).
 
-The operator signs in with an API token, which the console keeps in the
-browser's local storage until they sign out, or until fleet control stops
+Each page is an element of its own (`fleet-servers`, `fleet-deployments`);
+the shell, `fleet-console`, routes between them by address and hands each the
+session. The operator signs in with an API token, which the console keeps in
+the browser's local storage until they sign out, or until fleet control stops
 knowing it. In development, `FLEET_API_URL=<fleet control> pnpm -C
-web/apps/fleet-console dev` serves `/config.json` and the policy itself.
+web/apps/fleet-console dev` serves `/config.json`, the policy and every
+address itself.
 
 ## Acceptance specs
 
