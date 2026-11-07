@@ -6,7 +6,7 @@
 import { define, html, nothing, outputs, prop, type Command } from '@gyral/core';
 import { Session } from '@lfm/contracts';
 import { z } from 'zod';
-import { Region, call, type Region as RegionT } from './regions.ts';
+import { Region, call, type Region as RegionT } from '@lfm/regions';
 
 export type SignInOut = { readonly _tag: 'SignedIn'; readonly session: Session };
 const emit = outputs<SignInOut>();

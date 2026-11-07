@@ -3,7 +3,7 @@ import { html, intentsOf, nothing, type TemplateResult } from '@gyral/core';
 import type { Payout, PayoutLine, PayoutWallet } from '@lfm/contracts';
 import { pages } from './routes.ts';
 import { alert } from './decide.ts';
-import { eth, regionNote, when, type Answer, type Region } from './regions.ts';
+import { eth, regionNote, when, type Answer, type Region } from '@lfm/regions';
 import { regionAt, type OneProps, type OneState, type PoolPayout } from './payouts.ts';
 
 const i = intentsOf<typeof PoolPayout>();

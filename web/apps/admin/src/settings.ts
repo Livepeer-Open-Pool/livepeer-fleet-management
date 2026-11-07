@@ -4,11 +4,11 @@
 import { define, html, intentsOf, type Command, type TemplateResult } from '@gyral/core';
 import { Settings } from '@lfm/contracts';
 import { fractionToPercent, percentToFraction } from './commission.ts';
-import { fanOut, fanOutDone, fanOutFailed, fanOutView, type FanOut } from './fanout.ts';
+import { fanOut, fanOutDone, fanOutFailed, fanOutView, type FanOut } from '@lfm/regions';
 import {
   answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, type Answers, type Ctx, type PageOut,
   type PageProps, type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 import { alert } from './decide.ts';
 
 /** A region's form, bound to state. */

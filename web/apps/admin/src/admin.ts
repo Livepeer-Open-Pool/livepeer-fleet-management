@@ -10,7 +10,7 @@ import { listen, setHead, type RouteLocation } from '@gyral/router';
 import { Session } from '@lfm/contracts';
 import { z } from 'zod';
 import { FleetDeployments, FleetServers, FleetUsage, type PageOut as FleetOut } from '@lfm/fleet-pages';
-import { Config, regionOf, type Ctx, type PageOut, type Region } from './regions.ts';
+import { Config, regionOf, type Ctx, type PageOut, type Region } from '@lfm/regions';
 import { pages, titleOf, type Route } from './routes.ts';
 import { PoolSignIn, type SignInOut } from './sign-in.ts';
 import { PoolOverview } from './overview.ts';

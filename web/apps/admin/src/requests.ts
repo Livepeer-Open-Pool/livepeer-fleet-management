@@ -6,7 +6,7 @@ import { define, prop, type Command } from '@gyral/core';
 import { DeploymentList, MemberList, MemberServer, ServerRequest, ServerRequestList, type Deployment, type Member } from '@lfm/contracts';
 import {
   answered, asking, call, failed, pageProps, unauthorized, type Answers, type Ctx, type PageOut, type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 import { Only } from './applications.ts';
 import { cardKey, parseChoice, toggle, type Choice } from './decide.ts';
 import { view } from './requests-view.ts';

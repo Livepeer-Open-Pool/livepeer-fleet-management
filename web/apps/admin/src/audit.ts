@@ -5,7 +5,7 @@ import { AuditPage, type AuditEntry } from '@lfm/contracts';
 import {
   answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, when, type Answers, type Ctx, type PageOut,
   type PageProps, type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 import { alert } from './decide.ts';
 
 const PAGE = 100;

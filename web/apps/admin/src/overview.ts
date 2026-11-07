@@ -7,7 +7,7 @@ import { pages } from './routes.ts';
 import {
   answered, asking, call, emitPage, eth, failed, pageProps, regionNote, unauthorized, type Answer, type Answers, type Ctx,
   type PageOut, type PageProps, type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 
 type Got =
   | { readonly q: 'health'; readonly value: true }
