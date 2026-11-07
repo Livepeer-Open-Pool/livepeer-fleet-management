@@ -303,6 +303,18 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   reads the operator's code and every mailed link, and stops and starts a
   region's pool. Test wallets sign with `@noble/curves`, a dev dependency
   of the tests only; the sites leave signing to the visitor's wallet.
+- **2026-11-07. The member site signs in once for every region, with the
+  wallet** (`lfm-xnk.12`). The first region that answers gives the nonce
+  and the session, as the admin site does with the code. The wallet is a
+  Gyral driver over `window.ethereum`, so the tests give the browser one
+  holding a test key. The fork's machines and runners pages become one
+  servers page, from the pool's view of fleet control; its payouts page
+  becomes the earnings page's last column. The agent's version and GPUs,
+  which the fork's machines reported, have no counterpart in fleet control
+  yet, and a declared server names its GPU models as free text.
+- **2026-11-07. The sites share their regions and their tests' regions as
+  packages** (`lfm-xnk.12`): `@lfm/regions` and `@lfm/test-regions`, moved
+  out of the admin site unchanged.
 
 ## Surprises
 

@@ -16,12 +16,12 @@
     "@gyral/time": "0.3.10",
     "@lfm/contracts": "workspace:*",
     "@lfm/fleet-pages": "workspace:*",
+    "@lfm/regions": "workspace:*",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@gyral/testing": "0.3.10",
-    "@noble/curves": "2.4.0",
-    "@noble/hashes": "2.4.0",
+    "@lfm/test-regions": "workspace:*",
     "@playwright/test": "1.58.2",
     "@types/node": "24.19.2",
     "typescript": "7.0.2",

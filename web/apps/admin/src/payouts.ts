@@ -8,7 +8,7 @@ import { z } from 'zod';
 import {
   answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, type Answers, type Ctx, type PageOut, type PageProps,
   type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 import { payoutView, weeks } from './payouts-view.ts';
 
 type ListState = { readonly lists: Answers<readonly Payout[]>; readonly wallets: Answers<PayoutWallet> };

@@ -3,11 +3,11 @@
 // a region's own go to the one region chosen, and only there.
 import { define, html, intentsOf, nothing, type Command, type TemplateResult } from '@gyral/core';
 import { Terms, TermsInForce } from '@lfm/contracts';
-import { fanOut, fanOutDone, fanOutFailed, fanOutView, type FanOut } from './fanout.ts';
+import { fanOut, fanOutDone, fanOutFailed, fanOutView, type FanOut } from '@lfm/regions';
 import {
   answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, when, type Answers, type Ctx, type PageOut,
   type PageProps, type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 
 type Scope = Terms['scope'];
 

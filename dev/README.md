@@ -76,8 +76,12 @@ against pools you start, each with `http://127.0.0.1:5173` in its
 POOL_REGIONS='[{"id":"us-east","name":"US East","api":"http://127.0.0.1:8090"}]' pnpm -C web/apps/admin dev
 ```
 
-Its browser tests start two such regions of their own:
-`pnpm -C web/apps/admin e2e`, as `make web-browser` does.
+The member site runs the same way, with `pnpm -C web/apps/member dev`; each
+pool must also list its host, `127.0.0.1:5173`, in `sign_in.domains`.
+
+Their browser tests start two such regions of their own:
+`pnpm -C web/apps/admin e2e` and `pnpm -C web/apps/member e2e`, as
+`make web-browser` does.
 
 ## How it is kept apart
 

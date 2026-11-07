@@ -7,7 +7,7 @@ import { Application, ApplicationList, DeploymentList, Member, type Deployment }
 import { z } from 'zod';
 import {
   answered, asking, call, failed, pageProps, unauthorized, type Answers, type Ctx, type PageOut, type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 import { cardKey, parseChoice, toggle, type Choice } from './decide.ts';
 import { view } from './applications-view.ts';
 

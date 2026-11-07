@@ -3,7 +3,7 @@ import { each, html, intentsOf, nothing, type TemplateResult } from '@gyral/core
 import type { Deployment, ServerRequest } from '@lfm/contracts';
 import { asker, regionsOf, type PoolRequests, type Props, type State } from './requests.ts';
 import { alert, cardKey, choices, declared, reasonDialog } from './decide.ts';
-import { regionNote, regionSections, valueIn, when, type Region } from './regions.ts';
+import { regionNote, regionSections, valueIn, when, type Region } from '@lfm/regions';
 
 const i = intentsOf<typeof PoolRequests>();
 

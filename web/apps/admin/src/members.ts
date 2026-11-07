@@ -10,7 +10,7 @@ import { alert, reasonDialog } from './decide.ts';
 import {
   answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, when, type Answers, type Ctx, type PageOut,
   type PageProps, type Region,
-} from './regions.ts';
+} from '@lfm/regions';
 
 const memberLink = (region: string, id: string): string => `${pages.href('member', { id })}?region=${region}`;
 

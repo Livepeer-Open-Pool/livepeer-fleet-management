@@ -1,0 +1,372 @@
+/* The member site's page styles: tokens first, both themes, then elements.  */
+@layer tokens, base, member;
+
+@layer tokens {
+  :root {
+    color-scheme: light dark;
+    --ink: light-dark(oklch(22% 0.02 260), oklch(93% 0.01 260));
+    --paper: light-dark(oklch(99% 0.005 260), oklch(18% 0.02 260));
+    --muted: light-dark(oklch(48% 0.02 260), oklch(70% 0.02 260));
+    --line: light-dark(oklch(88% 0.01 260), oklch(32% 0.02 260));
+    --accent: light-dark(oklch(48% 0.16 250), oklch(75% 0.12 250));
+    --warn: light-dark(oklch(50% 0.17 30), oklch(75% 0.14 30));
+    --good: light-dark(oklch(48% 0.13 150), oklch(75% 0.12 150));
+    --space: 1rem;
+    --radius: 0.5rem;
+  }
+}
+
+@layer base {
+  body {
+    margin: 0;
+    font: 1rem/1.5 system-ui, sans-serif;
+    color: var(--ink);
+    background: var(--paper);
+  }
+  button {
+    font: inherit;
+    padding: 0.25rem 0.75rem;
+    border: 1px solid var(--accent);
+    border-radius: var(--radius);
+    background: color-mix(in oklch, var(--accent) 10%, transparent);
+    color: inherit;
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  :is(button, input, select, textarea, a):focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  :is(input, select, textarea) {
+    font: inherit;
+    padding: 0.25rem 0.5rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+    background: transparent;
+    color: inherit;
+  }
+  textarea {
+    box-sizing: border-box;
+    inline-size: 100%;
+    font-family: ui-monospace, monospace;
+    resize: vertical;
+  }
+  input[readonly] {
+    color: var(--muted);
+  }
+  code {
+    font-family: ui-monospace, monospace;
+  }
+}
+
+@layer member {
+  pool-member {
+    display: block;
+  }
+  pool-member header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space);
+    padding: var(--space);
+    border-block-end: 1px solid var(--line);
+  }
+  pool-member h1 {
+    margin: 0;
+    font-size: 1.25rem;
+  }
+  pool-member nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space);
+    margin-inline-end: auto;
+  }
+  pool-member a {
+    color: var(--accent);
+  }
+  pool-member nav a {
+    padding-block: 0.25rem;
+    border-block-end: 2px solid transparent;
+    color: inherit;
+    text-decoration: none;
+  }
+  pool-member nav a[aria-current='page'] {
+    border-color: var(--accent);
+  }
+  pool-member main {
+    display: grid;
+    gap: calc(var(--space) * 2);
+    max-inline-size: 72rem;
+    margin-inline: auto;
+    padding: var(--space);
+  }
+  pool-member form:not(.action) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: var(--space);
+  }
+  pool-member label {
+    display: grid;
+    gap: 0.25rem;
+  }
+  pool-member table {
+    inline-size: 100%;
+    border-collapse: collapse;
+  }
+  pool-member :is(th, td) {
+    padding: 0.5rem;
+    border-block-end: 1px solid var(--line);
+    text-align: start;
+    vertical-align: top;
+  }
+  pool-member .instances {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  pool-member .instances li,
+  pool-member .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  pool-member form.action {
+    display: inline;
+  }
+  pool-member .rotation-in {
+    color: var(--good);
+  }
+  pool-member :is(.rotation-out, .error, [role='alert']) {
+    color: var(--warn);
+  }
+  pool-member :is(.muted, .rotation-probation) {
+    color: var(--muted);
+  }
+  pool-member .badge {
+    font-size: 0.875em;
+    color: var(--muted);
+  }
+  pool-member .issued {
+    padding: var(--space);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+  }
+  pool-member .secret,
+  pool-member .command {
+    overflow-wrap: anywhere;
+    user-select: all;
+  }
+  pool-member pre:has(> .command) {
+    white-space: pre-wrap;
+  }
+  pool-member .buttons {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  pool-member .editor {
+    display: grid;
+    gap: var(--space);
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  pool-member .editor :is(h2, h3, p) {
+    margin: 0;
+  }
+  pool-member .editor section {
+    display: grid;
+    gap: var(--space);
+  }
+  pool-member .editor form {
+    display: grid;
+    gap: var(--space);
+  }
+  pool-member fieldset {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: var(--space);
+    margin: 0;
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  pool-member legend {
+    padding-inline: 0.25rem;
+    font-weight: 600;
+  }
+  pool-member .wide {
+    grid-column: 1 / -1;
+  }
+  pool-member .field {
+    display: grid;
+    gap: 0.25rem;
+  }
+  pool-member .notice {
+    color: var(--good);
+  }
+  pool-member .number {
+    text-align: end;
+    font-variant-numeric: tabular-nums;
+  }
+  pool-member caption {
+    padding-block: 0.5rem;
+    font-weight: 600;
+    text-align: start;
+  }
+  pool-member :is(.hint, small) {
+    color: var(--muted);
+  }
+  pool-member .price {
+    font-variant-numeric: tabular-nums;
+  }
+  pool-member .danger {
+    border-color: var(--warn);
+    background: color-mix(in oklch, var(--warn) 10%, transparent);
+  }
+  .visually-hidden {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  pool-member header {
+    flex-wrap: wrap;
+  }
+  pool-member :is(.site, .who) {
+    margin: 0;
+  }
+  pool-member .site {
+    font-weight: 700;
+  }
+  pool-member main h1 {
+    margin: 0;
+    font-size: 1.5rem;
+  }
+  pool-member :is(td, dd) code {
+    overflow-wrap: anywhere;
+  }
+  /* Each page lays out its parts with even gaps, and never wider than the screen. */
+  pool-member main > :not(nav, p) {
+    display: grid;
+    align-content: start;
+    gap: calc(var(--space) * 1.25);
+    min-inline-size: 0;
+  }
+  pool-member .regions > section {
+    min-inline-size: 0;
+  }
+  pool-member .scroll {
+    max-inline-size: 100%;
+    overflow-x: auto;
+  }
+  pool-member .who {
+    overflow-wrap: anywhere;
+  }
+  pool-member form.ask {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 12rem), 1fr));
+    align-items: end;
+  }
+  pool-member form.ask :is(h3, [role='alert']) {
+    grid-column: 1 / -1;
+    margin: 0;
+  }
+  pool-member .terms {
+    display: grid;
+    gap: 0.5rem;
+  }
+  pool-member .terms :is(h2, h3, p) {
+    margin: 0;
+  }
+  pool-member .facts {
+    display: grid;
+    gap: 0.25rem;
+    margin: 0;
+    padding-inline-start: 1.25rem;
+  }
+  pool-member .region-note {
+    padding: var(--space);
+    border: 1px solid var(--warn);
+    border-radius: var(--radius);
+  }
+  pool-member .region-note :is(p, ul) {
+    margin: 0;
+  }
+  pool-member label.check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  pool-member .sign-in {
+    display: grid;
+    gap: var(--space);
+    max-inline-size: 30rem;
+  }
+  pool-member .sign-in :is(h1, p) {
+    margin: 0;
+  }
+  pool-member .regions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 26rem), 1fr));
+    gap: calc(var(--space) * 1.5);
+  }
+  pool-member .regions > section,
+  pool-member article {
+    display: grid;
+    align-content: start;
+    gap: var(--space);
+  }
+  pool-member .regions > section > h2 {
+    margin: 0;
+    font-size: 1.125rem;
+  }
+  pool-member article {
+    padding: var(--space);
+    border: 1px solid var(--line);
+    border-radius: var(--radius);
+  }
+  pool-member article :is(h3, p, ul) {
+    margin: 0;
+  }
+  pool-member dialog {
+    display: grid;
+    gap: var(--space);
+    position: static;
+    padding: var(--space);
+    border: 2px solid var(--accent);
+    border-radius: var(--radius);
+    background: var(--paper);
+    color: inherit;
+  }
+  pool-member dialog form {
+    display: grid;
+    gap: var(--space);
+  }
+  pool-member .who {
+    color: var(--muted);
+  }
+  pool-member dl {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 0.25rem var(--space);
+    margin: 0;
+  }
+  pool-member dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  pool-member .terms-body {
+    white-space: pre-wrap;
+  }
+}

@@ -3,8 +3,7 @@
 // another server, and the operator then works with him; Alice's week, which
 // the harness seeded, is then paid. They run in order.
 import { card, codeAfter, dave, expect, mailbox, regionSection, seeded, signInAsOperator, test } from './admin.ts';
-import { apply, asOperator, requestServer, toFleet } from './pool-api.ts';
-import { OPERATOR_EMAIL, lastMonday } from './stack.ts';
+import { OPERATOR_EMAIL, apply, asOperator, lastMonday, requestServer, toFleet } from './stack.ts';
 
 test.describe.configure({ mode: 'serial' });
 
