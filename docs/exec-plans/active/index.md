@@ -6,3 +6,4 @@ when no plan is active, so the folder does too.
 
 | Plan | Epic |
 | --- | --- |
+| [Fleet console and CLI](fleet-console.md) | `lfm-qrh` |
