@@ -2,7 +2,7 @@
   "title": "Instance",
   "description": "A server's assignment to a deployment, and whether it takes new sessions. A new instance is on probation until it passes its deployment's test.",
   "type": "object",
-  "required": ["deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving", "leaving"],
+  "required": ["deployment_id", "rotation", "hold", "reason", "failures", "passes", "moving", "leaving", "capacity"],
   "properties": {
     "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
     "rotation": { "type": "string", "enum": ["probation", "in", "out"], "description": "On probation, taking no sessions; in rotation, taking new sessions; or out, taking none until it passes its test enough times in a row." },
@@ -11,6 +11,7 @@
     "failures": { "type": "integer", "minimum": 0, "description": "Tests failed in a row, up to now." },
     "passes": { "type": "integer", "minimum": 0, "description": "Tests passed in a row, up to now." },
     "moving": { "type": "boolean", "description": "Whether a rollout is moving it to its deployment's new spec." },
-    "leaving": { "type": "boolean", "description": "Whether it was taken off its server: it takes no new session, and goes once its sessions finish." }
+    "leaving": { "type": "boolean", "description": "Whether it was taken off its server: it takes no new session, and goes once its sessions finish." },
+    "capacity": { "type": "integer", "minimum": 0, "maximum": 10000, "description": "The most sessions it takes, as the operator capped it; 0 for its deployment's capacity." }
   }
 }

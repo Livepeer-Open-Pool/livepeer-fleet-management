@@ -131,6 +131,9 @@ type Instance struct {
 	// session, and goes once its sessions finish.
 	LeavingSince    time.Time
 	LeavingRevision int64
+	// Capacity is the most sessions it takes, as the operator capped it; 0
+	// for its deployment's capacity.
+	Capacity int
 }
 
 // Moving says a rollout is moving the instance.
@@ -157,6 +160,7 @@ type RelayServer struct {
 	Deployments      []string
 	InRotation       []string          // those of Deployments it takes new sessions for
 	Deployed         map[string]string // the spec, as its Key, each instance was last given; empty if none was
+	Capacities       map[string]int    // the most sessions each instance takes: its cap, or its deployment's capacity
 	DesiredState     desired.Signed    // what it runs, signed for it
 }
 

@@ -22,10 +22,10 @@ func instance(tx *sql.Tx, serverID, deploymentID string) (types.Instance, error)
 	in := types.Instance{DeploymentID: deploymentID}
 	var since, leaving string
 	err := tx.QueryRow(`SELECT rotation, hold, reason, failures, passes, deployed, upgrading_since, upgrade_revision,
-		  leaving_since, leaving_revision
+		  leaving_since, leaving_revision, capacity
 		FROM assignments WHERE server_id = ? AND deployment_id = ?`, serverID, deploymentID).Scan(
 		&in.Rotation, &in.Hold, &in.Reason, &in.Failures, &in.Passes, &in.Deployed, &since, &in.UpgradeRevision,
-		&leaving, &in.LeavingRevision)
+		&leaving, &in.LeavingRevision, &in.Capacity)
 	if errors.Is(err, sql.ErrNoRows) {
 		if err := serverExists(tx, serverID); err != nil {
 			return in, err
@@ -48,9 +48,9 @@ func saveInstance(tx *sql.Tx, serverID string, in types.Instance) error {
 		since = in.UpgradingSince.UTC().Format(sortable)
 	}
 	_, err := tx.Exec(`UPDATE assignments SET rotation = ?, hold = ?, reason = ?, failures = ?, passes = ?,
-		  deployed = ?, upgrading_since = ?, upgrade_revision = ?
+		  deployed = ?, upgrading_since = ?, upgrade_revision = ?, capacity = ?
 		WHERE server_id = ? AND deployment_id = ?`, in.Rotation, in.Hold, in.Reason, in.Failures, in.Passes,
-		in.Deployed, since, in.UpgradeRevision, serverID, in.DeploymentID)
+		in.Deployed, since, in.UpgradeRevision, in.Capacity, serverID, in.DeploymentID)
 	return err
 }
 

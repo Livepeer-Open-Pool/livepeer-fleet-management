@@ -93,9 +93,16 @@ func parseCatalog(data []byte) (types.Catalog, error) {
 	}
 	for _, s := range cfg.Servers {
 		d := s.DesiredState
+		var capacities map[string]int // none: each instance takes its deployment's
+		for _, c := range s.Capacities {
+			if capacities == nil {
+				capacities = map[string]int{}
+			}
+			capacities[c.DeploymentID] = int(c.Capacity)
+		}
 		srv := types.Server{ID: s.ID, OwnerID: s.OwnerID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments, InRotation: s.InRotation,
-			DesiredState: desired.Signed{ServerID: d.ServerID, IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose,
-				Signature: d.Signature}}
+			Capacities: capacities, DesiredState: desired.Signed{ServerID: d.ServerID, IssuedAt: d.IssuedAt, Generation: d.Generation,
+				Compose: d.Compose, Signature: d.Signature}}
 		if err := srv.Validate(); err != nil {
 			return types.Catalog{}, fmt.Errorf("fleet control's catalog: %w", err)
 		}
@@ -150,8 +157,14 @@ func (c *CatalogCache) Save(cat types.Catalog) error {
 	}
 	for _, s := range cat.Servers {
 		d := s.DesiredState
+		capacities := []contracts.RelayCapacity{}
+		for _, deployment := range s.Deployments {
+			if c := s.Capacities[deployment]; c > 0 {
+				capacities = append(capacities, contracts.RelayCapacity{DeploymentID: deployment, Capacity: int64(c)})
+			}
+		}
 		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, OwnerID: s.Owner(), CredentialSHA256: s.CredentialSHA256,
-			Deployments: orEmpty(s.Deployments), InRotation: orEmpty(s.InRotation), DesiredState: contracts.DesiredState{
+			Deployments: orEmpty(s.Deployments), InRotation: orEmpty(s.InRotation), Capacities: capacities, DesiredState: contracts.DesiredState{
 				ServerID: d.ServerID, IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose, Signature: d.Signature}})
 	}
 	data, err := json.Marshal(out)

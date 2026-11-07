@@ -56,7 +56,27 @@ test('changes what a server runs, and says why when fleet control refuses', asyn
   await row.getByRole('button', { name: 'Change what it runs' }).click();
   await expect(row.getByRole('alert')).toHaveCount(0);
   // What it no longer runs leaves, finishing its sessions; what it runs now starts on probation.
-  await expect(row.locator('.instances li')).toHaveText([/^move-chat\s+out, held, leaving\s*$/, /^move-image\s+probation\s+Hold in\s+Hold out$/]);
+  await expect(row.locator('.instances li')).toHaveText([/^move-chat\s+out, held, leaving\s*$/, /^move-image\s+probation\s+Hold in\s+Hold out\s+Cap$/]);
   await page.reload();
   await expect(page.getByRole('row', { name: /move-gpu-1/ }).getByRole('textbox', { name: 'What move-gpu-1 runs' })).toHaveValue('move-image');
+});
+
+test('caps the sessions an instance takes, and gives it its deployment’s again', async ({ page, request }) => {
+  await operator(request, 'PUT', '/v1/deployments/cap-chat', deployment('cap-chat'));
+  await operator(request, 'POST', '/v1/servers', { id: 'cap-gpu-1', owner_id: 'operator', deployments: ['cap-chat'] });
+  await signIn(page);
+
+  const row = () => page.getByRole('row', { name: /cap-gpu-1/ });
+  const cap = () => row().getByRole('spinbutton', { name: 'Sessions cap-gpu-1’s cap-chat takes' });
+  await expect(cap()).toHaveValue('');
+  await cap().fill('2');
+  await row().getByRole('button', { name: 'Cap', exact: true }).click();
+  await expect(row()).toContainText('takes 2');
+  await page.reload();
+  await expect(cap()).toHaveValue('2');
+
+  await cap().fill('');
+  await row().getByRole('button', { name: 'Cap', exact: true }).click();
+  await expect(row()).not.toContainText('takes 2');
+  await expect(cap()).toHaveValue('');
 });

@@ -301,8 +301,17 @@ export const Instance = z.object({
   moving: z.boolean(),
   /** Whether it was taken off its server: it takes no new session, and goes once its sessions finish. */
   leaving: z.boolean(),
+  /** The most sessions it takes, as the operator capped it; 0 for its deployment's capacity. */
+  capacity: z.int().min(0).max(10000),
 });
 export type Instance = z.infer<typeof Instance>;
+
+/** The most sessions an operator lets an instance take, below or above its deployment's capacity, as when its server's GPUs take more or fewer than most. */
+export const InstanceCapacity = z.object({
+  /** 1 to 10000 sessions; 0 gives it its deployment's capacity again. */
+  capacity: z.int().min(0).max(10000),
+});
+export type InstanceCapacity = z.infer<typeof InstanceCapacity>;
 
 /** Where an operator holds an instance. While it is held, test results move it nowhere. */
 export const InstanceHold = z.object({
@@ -646,6 +655,13 @@ export const Rejection = z.object({
 });
 export type Rejection = z.infer<typeof Rejection>;
 
+/** The most sessions a server's instance of a deployment takes: its cap, or its deployment's capacity. */
+export const RelayCapacity = z.object({
+  deployment_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  capacity: z.int().min(1).max(10000),
+});
+export type RelayCapacity = z.infer<typeof RelayCapacity>;
+
 /** A deployment as a relay registers and serves it. */
 export const RelayDeployment = z.object({
   id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
@@ -677,6 +693,8 @@ export const RelayServer = z.object({
   deployments: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
   /** Those of its deployments it takes new sessions for; the relay counts capacity and places sessions only there. */
   in_rotation: z.array(z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$"))),
+  /** The most sessions each of its deployments' instances takes, one for each of its deployments. */
+  capacities: z.array(RelayCapacity),
   desired_state: DesiredState,
 });
 export type RelayServer = z.infer<typeof RelayServer>;

@@ -466,6 +466,61 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/servers/{id}/instances/{deployment}/capacity:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+      - name: deployment
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    put:
+      operationId: capInstance
+      summary: Cap the sessions an instance takes
+      description: >
+        Below or above its deployment's capacity, as when its server's GPUs
+        take more or fewer than most; 0 gives it its deployment's capacity
+        again. Relays register its capacity with the node and place sessions
+        by it, and hear of the change at once.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/instance-capacity.schema.json"
+      responses:
+        "200":
+          description: The instance, capped.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/instance.schema.json"
+        "400":
+          description: The cap is not 0 to 10000.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No server has this id, or it is not assigned this deployment.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/servers/{id}/instances/{deployment}/hold:
     parameters:
       - name: id

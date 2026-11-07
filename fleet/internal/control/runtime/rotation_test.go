@@ -219,3 +219,33 @@ func TestReassigningAServerKeepsTheRotationOfWhatItKeeps(t *testing.T) {
 		t.Fatalf("an assignment ended and made again starts over: %+v", got)
 	}
 }
+
+func TestTheOperatorCapsAnInstanceAndRelaysServeTheCap(t *testing.T) {
+	a := controlAPI(t)
+	twoDeployments(a)
+	var in contracts.Instance
+	if status, body := a.call("PUT", "/v1/servers/gpu-1/instances/chat/capacity", `{"capacity":1}`, &in); status != 200 || in.Capacity != 1 {
+		t.Fatalf("cap: %d %s %+v", status, body, in)
+	}
+	if got := a.instance("gpu-1", "chat"); got.Capacity != 1 {
+		t.Fatalf("the server shows %+v", got)
+	}
+	var cfg contracts.RelayConfig
+	a.callAs(relayToken, "GET", "/v1/relay/config", "", &cfg)
+	if caps := cfg.Servers[0].Capacities; len(caps) != 1 || caps[0].DeploymentID != "chat" || caps[0].Capacity != 1 {
+		t.Fatalf("relays serve %+v", caps)
+	}
+	for _, c := range []struct {
+		path, body string
+		status     int
+		why        string
+	}{
+		{"/v1/servers/gpu-1/instances/chat/capacity", `{"capacity":10001}`, 400, "10001 is more than 10000"},
+		{"/v1/servers/gpu-1/instances/embed/capacity", `{"capacity":2}`, 404, "this server is not assigned this deployment"},
+		{"/v1/servers/gpu-9/instances/chat/capacity", `{"capacity":2}`, 404, "no server has this id"},
+	} {
+		if status, why := a.call("PUT", c.path, c.body, nil); status != c.status || !strings.Contains(why, c.why) {
+			t.Errorf("PUT %s %s: want %d %q, got %d %q", c.path, c.body, c.status, c.why, status, why)
+		}
+	}
+}

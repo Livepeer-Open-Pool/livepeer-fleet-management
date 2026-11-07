@@ -274,6 +274,34 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		waitForDiscovery(t, stack, true, 15*time.Second)
 	})
 
+	t.Run("an instance capped takes only as many sessions as its cap", func(t *testing.T) {
+		// live takes 2 sessions an instance; gpu-1's, capped at 1, takes 1.
+		var in contracts.Instance
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/live/capacity", `{"capacity":1}`, &in)
+		if in.Capacity != 1 {
+			t.Fatalf("capped: %+v", in)
+		}
+		first, _ := reserve(t, stack, "relay-1-live")
+		defer stop(t, stack, "relay-1-live", first)
+		waitFor(t, "the node to refuse a second session on live", 15*time.Second, func() bool {
+			second, ok := tryReserve(stack, "relay-1-live")
+			if ok { // the relay has not registered the cap yet
+				stop(t, stack, "relay-1-live", second)
+			}
+			return !ok
+		})
+
+		// Uncapped, it takes its deployment's 2 again.
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-1/instances/live/capacity", `{"capacity":0}`, &in)
+		var second string
+		waitFor(t, "the node to take a second session on live", 15*time.Second, func() bool {
+			var ok bool
+			second, ok = tryReserve(stack, "relay-1-live")
+			return ok
+		})
+		stop(t, stack, "relay-1-live", second)
+	})
+
 	t.Run("a credential replaced in fleet control disconnects its server at once", func(t *testing.T) {
 		replaced := time.Now()
 		stack.operator(t, http.MethodPost, "/v1/servers/gpu-1/credential", "", nil)
@@ -447,6 +475,22 @@ func startLive(t *testing.T, appURL string) string {
 }
 
 // stop ends a persistent session through the node, as its gateway would.
+// tryReserve asks the node for a session on app, and reports whether it gave one.
+func tryReserve(stack *stack, app string) (string, bool) {
+	resp, err := http.Post(stack.node+"/apps/"+app+"/session", "application/json", nil)
+	if err != nil {
+		return "", false
+	}
+	defer resp.Body.Close()
+	var body struct {
+		SessionID string `json:"session_id"`
+	}
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&body) != nil || body.SessionID == "" {
+		return "", false
+	}
+	return body.SessionID, true
+}
+
 func stop(t *testing.T, stack *stack, app, session string) {
 	t.Helper()
 	resp, err := http.Post(stack.node+"/apps/"+app+"/session/"+session+"/stop", "application/json", nil)
