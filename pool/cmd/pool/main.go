@@ -22,6 +22,8 @@
 // addresses, which the operator approves, or the pool approves itself when
 // batches need no approval. The payout wallet, when the config names one,
 // sends approved payouts, each payment once, on the chain the config names.
+// Members read their earnings, week by week, with the transactions that
+// paid them.
 //
 //	pool -config pool.json
 package main
@@ -41,7 +43,9 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
+	ledgerservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
+	ledgertypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
 	payoutsconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/config"
 	payoutsruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/runtime"
 	payoutsservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/service"
@@ -176,7 +180,10 @@ func run(ctx context.Context, path string) error {
 	payouts := &payoutsservice.Payouts{
 		Store: payoutsStore, Ledger: ledger, Members: people, NeedApproval: settings.BatchesNeedApproval, Mail: mailer,
 		OperatorEmail: signIn.OperatorEmail, Region: region.Region, RegionName: region.RegionName, AdminSite: region.AdminSite,
-		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log,
+		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log, MemberOf: members.Active,
+		Weeks: func(ctx context.Context) ([]ledgertypes.WindowSummary, error) {
+			return ledgerservice.Windows(ctx, ledger, cfg.CountsFrom, time.Now())
+		},
 	}
 	var sender *payoutsservice.Sender
 	if paying {

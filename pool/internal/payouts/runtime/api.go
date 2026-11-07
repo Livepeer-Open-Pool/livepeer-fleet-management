@@ -15,6 +15,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/types"
+	people "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
 )
 
@@ -34,6 +35,7 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/payouts/{monday}/approve", a.approve)
 	mux.HandleFunc("POST /v1/payouts/{monday}/retry", a.retry)
 	mux.HandleFunc("GET /v1/payout-wallet", a.wallet)
+	mux.HandleFunc("GET /v1/me/earnings", a.earnings)
 }
 
 // Run makes the payout of each week the ledger has closed, and sends
@@ -175,6 +177,25 @@ func (a API) wallet(w http.ResponseWriter, r *http.Request) {
 		BalanceWei: wallet.BalanceWei, OwedWei: wallet.OwedWei, Problem: wallet.Problem})
 }
 
+// earnings answers a signed-in member their own earnings, week by week.
+func (a API) earnings(w http.ResponseWriter, r *http.Request) {
+	id, ok := a.Gate.Wallet(r)
+	if !ok {
+		fail(w, http.StatusUnauthorized, "sign in with your wallet first")
+		return
+	}
+	weeks, err := a.Payouts.Earnings(r.Context(), id.Subject)
+	if a.failed(w, err) {
+		return
+	}
+	out := contracts.MemberWeekList{Weeks: make([]contracts.MemberWeek, len(weeks))}
+	for i, wk := range weeks {
+		out.Weeks[i] = contracts.MemberWeek{WindowStart: wk.WindowStart.UTC().Format(time.RFC3339), ClosedAt: stamp(wk.ClosedAt),
+			UsageUSD: wk.UsageUSD, PaymentWei: wk.PaymentWei, Line: wk.Line, Reason: wk.Reason, Payment: wk.Payment, TxHash: wk.TxHash}
+	}
+	reply(w, out)
+}
+
 func stamp(t time.Time) string {
 	if t.IsZero() {
 		return ""
@@ -195,13 +216,14 @@ func toPayout(p types.Payout) contracts.Payout {
 }
 
 // failed answers an error the payouts' rules give with its status: a
-// refusal 400, something missing 404 and a conflict 409. Anything else is
-// 500. It says whether there was an error to answer.
+// refusal 400, a wallet the people do not let in 403, something missing
+// 404 and a conflict 409. Anything else is 500. It says whether there was an error to answer.
 func (a API) failed(w http.ResponseWriter, err error) bool {
 	var (
-		refusal  types.Refusal
-		notFound types.NotFound
-		conflict types.Conflict
+		refusal   types.Refusal
+		notFound  types.NotFound
+		conflict  types.Conflict
+		forbidden people.Forbidden
 	)
 	switch {
 	case err == nil:
@@ -212,6 +234,8 @@ func (a API) failed(w http.ResponseWriter, err error) bool {
 		fail(w, http.StatusNotFound, notFound.Reason)
 	case errors.As(err, &conflict):
 		fail(w, http.StatusConflict, conflict.Reason)
+	case errors.As(err, &forbidden):
+		fail(w, http.StatusForbidden, forbidden.Reason)
 	default:
 		a.Log.Error("the payouts failed", "event", "payouts_store_failed", "error", err.Error())
 		fail(w, http.StatusInternalServerError, "the pool could not do that; try again")
