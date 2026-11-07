@@ -225,3 +225,17 @@ test('publishes one region’s own terms, and saves settings in every region', a
   await expect(regionSection(page, 'EU West').getByLabel('Commission, in percent')).toHaveValue('12.5');
   expect((await asOperator<{ commission: string }>('eu-west', 'GET', '/v1/settings')).commission).toBe('0.125');
 });
+
+test('records what was done, and by whom', async ({ page }) => {
+  await signInAsOperator(page);
+  await page.getByRole('link', { name: 'Audit', exact: true }).click();
+  const east = regionSection(page, 'US East').getByRole('table');
+  const ban = east.getByRole('row', { name: /member\.ban\b/ }).first();
+  await expect(ban).toContainText(OPERATOR_EMAIL);
+  await expect(ban).toContainText('Served a modified image.');
+  await expect(east.getByRole('row', { name: /application\.approve/ }).first()).toContainText(OPERATOR_EMAIL);
+  await expect(east.getByRole('row', { name: /terms\.publish/ }).first()).toContainText(OPERATOR_EMAIL);
+  // The harness approved Alice with the pool's API token.
+  await expect(east.getByRole('row', { name: /application\.approve/ }).last()).toContainText('api token');
+  await expect(regionSection(page, 'EU West').getByRole('row', { name: /payout\.approve/ })).toContainText(OPERATOR_EMAIL);
+});
