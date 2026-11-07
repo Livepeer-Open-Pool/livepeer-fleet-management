@@ -15,6 +15,7 @@ Who can reach what, and which secret lives where.
 | Relays to fleet control | The relays' token, kept by fleet control as its SHA-256, opens only `/v1/relay/`; the operator's token opens the rest. A relay learns each server's credential only as its SHA-256, and a replaced or removed credential closes the server's tunnel at once. |
 | Fleet console and CLI | Reach only the Control API, after the operator signs in; the CLI uses an API token. |
 | Redemption reader | Read-only, on the node's host, as the node's user. It delivers to the pool's API with a token of its own, which the pool keeps only as its SHA-256 and accepts nowhere else. |
+| The pool's API | The reader's token opens only `POST /v1/redemptions`; the operator's token (`api_token_file`) opens only the operator's endpoints, windows and batches. The pool keeps each only as its SHA-256. |
 | The member's machine | The agent holds the Docker socket, which is effectively root on that machine. The pool's terms say so. It runs only what a desired state that passed its checks names, in a Compose project of its own, and puts its own container on its apps' networks. |
 | Customer data | A member's server sees the inputs and outputs of the sessions it serves. Tests, trust policy and bans are the defenses; nothing here prevents a member from reading what it serves. |
 

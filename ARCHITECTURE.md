@@ -71,8 +71,10 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/internal/agent` | The agent's domain: its apps, config, the tunnel loop with backoff, and routing the relay's requests to apps | exists |
 | `fleet/cmd/fleet` | The operator's CLI | exists: deployments, tests, servers, holds, retirement, credentials, the signing key and usage |
 | `fleet/internal/cli` | The CLI's commands and its Control API client | exists |
-| `pool/cmd/pool` | The pool service and its API | started: keeps the ledger of usage, read from fleet control's usage log, and of redemptions, which the reader delivers to its API (`contracts/openapi/pool-api.yaml`) |
+| `pool/cmd/pool` | The pool service and its API | started: keeps the ledger of usage, read from fleet control's usage log, and of redemptions, which the reader delivers to its API (`contracts/openapi/pool-api.yaml`); closes each week into its batch, and answers the operator its windows and batches |
 | `pool/internal/ledger` | The ledger's domain: payout windows, the usage and redemptions booked in them, closing each window into its batch by the settlement rule, reading fleet control's usage log, and the pool's API | exists |
+| `pool/cmd/openpool` | The operator's pool CLI | exists: each payout week, and what a closed week pays |
+| `pool/internal/cli` | The pool CLI's commands and its pool API client | exists |
 | `pool/contracttest` | The pool's parts against the pinned node's own payments database (`make contract`, needs Docker) | exists |
 | `pool/cmd/pool-redemption-reader` | Reads settled tickets from the node's database | exists: reads them read-only, delivers them to the pool's ledger, and stops on migrations it was not tested against |
 | `pool/internal/redemption` | The reader's domain: the node's payments database, the migration guard and the polling | exists |

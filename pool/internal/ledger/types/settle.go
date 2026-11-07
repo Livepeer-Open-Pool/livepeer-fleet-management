@@ -66,24 +66,10 @@ func Settle(redeemedWei, carriedInWei, commission string, usage []OwnerUsage) (B
 		return Batch{}, err
 	}
 	c, _ := decimal("the commission", commission)
-	byOwner := map[string]*big.Int{}
-	for _, u := range usage {
-		v, err := decimal("the usage of "+u.OwnerID, u.ValueUSD)
-		if err != nil {
-			return Batch{}, err
-		}
-		if byOwner[u.OwnerID] == nil {
-			byOwner[u.OwnerID] = new(big.Int)
-		}
-		byOwner[u.OwnerID].Add(byOwner[u.OwnerID], v)
+	owners, byOwner, total, err := tally(usage)
+	if err != nil {
+		return Batch{}, err
 	}
-	owners := make([]string, 0, len(byOwner))
-	total := new(big.Int)
-	for o, v := range byOwner {
-		owners = append(owners, o)
-		total.Add(total, v)
-	}
-	sort.Strings(owners)
 
 	pot := new(big.Int).Add(redeemed, carried)
 	b := Batch{PotWei: pot.String(), CarriedInWei: carried.String(), Commission: commission, CommissionWei: "0", PayableWei: "0",
@@ -105,6 +91,57 @@ func Settle(redeemedWei, carriedInWei, commission string, usage []OwnerUsage) (B
 	}
 	b.RemainderWei = left.String()
 	return b, nil
+}
+
+// Tally adds each owner's usage up exactly: one entry per owner, in owner
+// order, and every owner's together.
+func Tally(usage []OwnerUsage) ([]OwnerUsage, string, error) {
+	owners, byOwner, total, err := tally(usage)
+	if err != nil {
+		return nil, "", err
+	}
+	out := make([]OwnerUsage, 0, len(owners))
+	for _, o := range owners {
+		out = append(out, OwnerUsage{OwnerID: o, ValueUSD: usd(byOwner[o])})
+	}
+	return out, usd(total), nil
+}
+
+// TotalWei adds redemptions' face values up exactly.
+func TotalWei(rs []Redemption) (string, error) {
+	total := new(big.Int)
+	for _, r := range rs {
+		v, err := wei("the face value of "+r.TicketID, r.FaceValueWei)
+		if err != nil {
+			return "", err
+		}
+		total.Add(total, v)
+	}
+	return total.String(), nil
+}
+
+// tally reads each value, in integer 10^-18 dollars, and adds them up by
+// owner; it answers the owners in order, their sums and the total.
+func tally(usage []OwnerUsage) ([]string, map[string]*big.Int, *big.Int, error) {
+	byOwner := map[string]*big.Int{}
+	for _, u := range usage {
+		v, err := decimal("the usage of "+u.OwnerID, u.ValueUSD)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if byOwner[u.OwnerID] == nil {
+			byOwner[u.OwnerID] = new(big.Int)
+		}
+		byOwner[u.OwnerID].Add(byOwner[u.OwnerID], v)
+	}
+	owners := make([]string, 0, len(byOwner))
+	total := new(big.Int)
+	for o, v := range byOwner {
+		owners = append(owners, o)
+		total.Add(total, v)
+	}
+	sort.Strings(owners)
+	return owners, byOwner, total, nil
 }
 
 // CheckCommission says why commission is not a fraction from 0 up to, but not

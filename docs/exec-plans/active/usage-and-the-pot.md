@@ -120,6 +120,15 @@ when that one has closed, so a late arrival is paid late rather than lost.
   commission (`commission`, 0.15) is read from the config and kept with each
   batch.
 
+- **2026-11-07. The operator reads windows and batches through the pool's
+  API, and the pool CLI, `openpool`** (`lfm-7n7.5`): `GET /v1/windows`
+  answers each week from the first day through the one open now, with what is
+  booked in it so far; `GET /v1/windows/{start}/batch` a closed week's batch,
+  every amount exact in wei. `openpool windows` and `openpool batch <monday>`
+  print them in ether; `--json` prints the answers. The operator has a token
+  of its own for the pool, as it has for fleet control; the CLI reads it as
+  the fleet CLI reads its own, from `OPENPOOL_TOKEN` or a file.
+
 ## Surprises
 
 - **2026-11-07.** The node writes settled times as RFC 3339 text with

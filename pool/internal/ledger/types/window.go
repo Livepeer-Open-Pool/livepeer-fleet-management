@@ -62,3 +62,12 @@ type Redemption struct {
 	TxHash       string
 	SettledAt    time.Time
 }
+
+// WindowSummary is a window and what is booked in it so far.
+type WindowSummary struct {
+	Window      Window
+	ClosedAt    time.Time // zero while it is open
+	RedeemedWei string    // the redemptions booked in it, before any pot carried in
+	UsageUSD    string    // every owner's usage booked in it
+	Owners      []OwnerUsage
+}
