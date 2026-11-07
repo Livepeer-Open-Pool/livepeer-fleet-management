@@ -69,7 +69,8 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/contracttest` | Fleet components against the pinned node image (`make contract`, needs Docker) | exists |
 | `fleet/cmd/fleet-agent` | The agent on each GPU server | keeps its tunnel open, verifies and keeps the desired state fleet control signs for it, and, given a Compose project, runs it with Docker Compose and routes to its apps; a deployment its config names still goes there |
 | `fleet/internal/agent` | The agent's domain: its apps, config, the tunnel loop with backoff, and routing the relay's requests to apps | exists |
-| `fleet/cmd/fleet` | The operator's CLI | planned |
+| `fleet/cmd/fleet` | The operator's CLI | exists: deployments, tests, servers, holds, retirement, credentials, the signing key and usage |
+| `fleet/internal/cli` | The CLI's commands and its Control API client | exists |
 | `pool/cmd/pool` | The pool service and its API | planned |
 | `pool/cmd/pool-redemption-reader` | Reads settled tickets from the node's database | planned |
 | `contracts/` | Go module: the schemas, the Control API (OpenAPI), examples, and the generated Go types | exists |
