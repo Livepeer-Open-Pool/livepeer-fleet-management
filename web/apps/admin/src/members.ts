@@ -1,0 +1,197 @@
+// The members: every region's, and one member's page, with their servers,
+// where the operator bans them with a reason or lifts the ban. A ban holds
+// the member's servers out of rotation in fleet control, which the pool does
+// shortly after; the page says whether it has yet.
+import { define, html, intentsOf, nothing, prop, type Command, type TemplateResult } from '@gyral/core';
+import { Member, MemberList } from '@lfm/contracts';
+import { z } from 'zod';
+import { pages } from './routes.ts';
+import { alert, reasonDialog } from './decide.ts';
+import {
+  answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, when, type Answers, type Ctx, type PageOut,
+  type PageProps, type Region,
+} from './regions.ts';
+
+const memberLink = (region: string, id: string): string => `${pages.href('member', { id })}?region=${region}`;
+
+type ListState = { readonly lists: Answers<readonly Member[]> };
+type ListMsg =
+  | { readonly _tag: 'Listed'; readonly region: string; readonly members: readonly Member[] }
+  | { readonly _tag: 'ListFailed'; readonly region: string; readonly reason: string; readonly status: number };
+
+const listAll = (ctx: Ctx): Command<ListMsg>[] =>
+  ctx.regions.map((r) =>
+    call(r, ctx.token, 'GET', '/v1/members', {
+      schema: MemberList,
+      onSuccess: (l): ListMsg => ({ _tag: 'Listed', region: r.id, members: l.members }),
+      onFailure: (reason, status): ListMsg => ({ _tag: 'ListFailed', region: r.id, reason, status }),
+      key: `list:${r.id}`,
+    }),
+  );
+
+export const PoolMembers = define<ListState, ListMsg, PageProps, PageOut>()('pool-members', {
+  shadow: false,
+  props: pageProps,
+  init: (p) => [{ lists: asking(p.ctx.regions) }, listAll(p.ctx)],
+  intent: {},
+  update: {
+    Listed: (s, m) => ({ lists: answered(s.lists, m.region, m.members) }),
+    ListFailed: (s, m) => [{ lists: failed(s.lists, m.region, m.reason) }, unauthorized(m.status)],
+  },
+  view: (s, _i, { props }) => html`
+    <h1>Members</h1>
+    ${regionNote(props.ctx.regions, s.lists)}
+    ${regionSections(props.ctx.regions, s.lists, (r, members) =>
+      members.length === 0 ? html`<p class="muted">No members yet.</p>` : table(r, members),
+    )}
+  `,
+});
+
+function table(r: Region, members: readonly Member[]): TemplateResult {
+  return html`<div class="scroll"><table>
+    <thead><tr><th scope="col">Name</th><th scope="col">Wallet</th><th scope="col">Status</th><th scope="col" class="number">Servers</th><th scope="col">Joined</th></tr></thead>
+    <tbody>
+      ${members.map(
+        (m) => html`<tr>
+          <th scope="row"><a href=${memberLink(r.id, m.id)}>${m.display_name}</a></th>
+          <td><code>${m.address}</code></td>
+          <td>${m.status}</td>
+          <td class="number">${m.servers.length}</td>
+          <td>${when(m.created_at)}</td>
+        </tr>`,
+      )}
+    </tbody>
+  </table></div>`;
+}
+
+/** One member in one region: what the address names. */
+export const At = z.object({ region: z.string(), id: z.string() });
+export type At = z.infer<typeof At>;
+
+interface OneProps {
+  readonly ctx: Ctx;
+  readonly at: At;
+}
+
+export interface OneState {
+  readonly member: Answers<Member>;
+  readonly banning: string | undefined; // the reason being written
+  readonly busy: boolean;
+  readonly error: string | undefined;
+}
+
+export type OneMsg =
+  | { readonly _tag: 'Got'; readonly member: Member }
+  | { readonly _tag: 'GetFailed'; readonly reason: string; readonly status: number }
+  | { readonly _tag: 'StartBan' }
+  | { readonly _tag: 'ReasonEdited'; readonly value: string }
+  | { readonly _tag: 'CancelBan' }
+  | { readonly _tag: 'Ban' }
+  | { readonly _tag: 'Unban' }
+  | { readonly _tag: 'Changed'; readonly member: Member }
+  | { readonly _tag: 'ChangeFailed'; readonly reason: string; readonly status: number };
+
+const regionAt = (p: OneProps): Region => p.ctx.regions.find((r) => r.id === p.at.region)!;
+const path = (p: OneProps, more = ''): string => `/v1/members/${encodeURIComponent(p.at.id)}${more}`;
+
+const change = (p: OneProps, more: string, body: unknown): Command<OneMsg> =>
+  call(regionAt(p), p.ctx.token, 'POST', path(p, more), {
+    body,
+    schema: Member,
+    onSuccess: (member): OneMsg => ({ _tag: 'Changed', member }),
+    onFailure: (reason, status): OneMsg => ({ _tag: 'ChangeFailed', reason, status }),
+    key: 'change',
+  });
+
+export const PoolMember = define<OneState, OneMsg, OneProps, PageOut>()('pool-member', {
+  shadow: false,
+  props: { ...pageProps, at: prop.value(At, { required: true }) },
+  init: (p) => [
+    { member: asking([regionAt(p)]), banning: undefined, busy: false, error: undefined },
+    [
+      call(regionAt(p), p.ctx.token, 'GET', path(p), {
+        schema: Member,
+        onSuccess: (member): OneMsg => ({ _tag: 'Got', member }),
+        onFailure: (reason, status): OneMsg => ({ _tag: 'GetFailed', reason, status }),
+        key: 'member',
+      }),
+    ],
+  ],
+  intent: {
+    StartBan: true,
+    ReasonEdited: ({ value }) => ({ _tag: 'ReasonEdited', value: value ?? '' }),
+    CancelBan: true,
+    Ban: true,
+    Unban: true,
+  },
+  update: {
+    Got: (s, m, { props: p }) => ({ ...s, member: answered(s.member, p.at.region, m.member) }),
+    GetFailed: (s, m, { props: p }) => [{ ...s, member: failed(s.member, p.at.region, m.reason) }, unauthorized(m.status)],
+    StartBan: (s) => ({ ...s, banning: '', error: undefined }),
+    ReasonEdited: (s, m) => (s.banning === undefined ? s : { ...s, banning: m.value }),
+    CancelBan: (s) => ({ ...s, banning: undefined }),
+    Ban: (s, _m, { props: p }) =>
+      s.busy || s.banning === undefined || s.banning.trim() === ''
+        ? s
+        : [{ ...s, busy: true, error: undefined }, [change(p, '/ban', { reason: s.banning.trim() })]],
+    Unban: (s, _m, { props: p }) => (s.busy ? s : [{ ...s, busy: true, error: undefined }, [change(p, '/unban', {})]]),
+    Changed: (s, m, { props: p }) => ({ ...s, busy: false, banning: undefined, member: answered(s.member, p.at.region, m.member) }),
+    ChangeFailed: (s, m) => [{ ...s, busy: false, error: m.reason }, unauthorized(m.status)],
+  },
+  view: (s, _i, { props }) => {
+    const r = regionAt(props);
+    const a = s.member[r.id];
+    return html`
+      <p><a href=${pages.href('members', {})}>All members</a></p>
+      ${a?._tag === 'Answered' ? html`<h1>${a.value.display_name}</h1>` : html`<h1>Member</h1>`}
+      ${regionNote([r], s.member)}
+      ${a?._tag === 'Answered' ? member(r, a.value, s) : a?._tag === 'Asking' ? html`<p class="muted">Asking ${r.name}…</p>` : nothing}
+    `;
+  },
+});
+
+const one = intentsOf<typeof PoolMember>();
+
+function member(r: Region, m: Member, s: OneState): TemplateResult {
+  const standing =
+    m.status === 'banned'
+      ? html`<p class="error">Banned in ${r.name}: ${m.reason}</p>`
+      : html`<p>Active in ${r.name}.</p>`;
+  return html`
+    <dl>
+      <dt>Wallet</dt>
+      <dd><code>${m.address}</code></dd>
+      <dt>Joined</dt>
+      <dd>${when(m.created_at)}</dd>
+    </dl>
+    ${standing}
+    <p class="muted">
+      ${m.standing_applied
+        ? m.status === 'banned' ? 'Fleet control holds their servers out of rotation.' : 'Their servers rotate as their tests say.'
+        : 'The pool is telling fleet control; this takes up to a minute.'}
+    </p>
+    <div class="scroll"><table>
+      <caption>Servers</caption>
+      <thead><tr><th scope="col">Server</th><th scope="col">GPUs</th><th scope="col">Runs</th><th scope="col">In fleet control</th></tr></thead>
+      <tbody>
+        ${m.servers.map(
+          (x) => html`<tr>
+            <th scope="row">${x.label} <code class="badge">${x.id}</code></th>
+            <td>${x.gpus.map((g) => `${String(g.count)} × ${g.model}`).join(', ')}</td>
+            <td>${x.deployments.length === 0 ? html`<span class="muted">nothing</span>` : x.deployments.join(', ')}</td>
+            <td>${x.registration}${x.problem === '' ? '' : `: ${x.problem}`}</td>
+          </tr>`,
+        )}
+      </tbody>
+    </table></div>
+    <div class="buttons">
+      ${m.status === 'banned'
+        ? html`<button type="button" data-intent=${one.Unban} aria-busy=${s.busy} ?disabled=${s.busy}>Lift the ban</button>`
+        : html`<button type="button" class="danger" data-intent=${one.StartBan} ?disabled=${s.busy}>Ban this member</button>`}
+    </div>
+    ${alert(s.error)}
+    ${s.banning === undefined
+      ? nothing
+      : reasonDialog(`Ban ${m.display_name}`, s.banning, s.busy, { edited: one.ReasonEdited, confirm: one.Ban, cancel: one.CancelBan }, 'Ban member')}
+  `;
+}

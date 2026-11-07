@@ -280,6 +280,29 @@ The fork's cgo SQLite driver does not: the pool stays on `modernc.org/sqlite`.
   environment. Fleet control builds it, so the console and the pool show
   the same command. Every part is held to characters a shell takes as they
   are. The agent reads its environment when it has no `-config`.
+- **2026-11-07. The admin site signs in once for every region**
+  (`lfm-xnk.11`). It asks the first region in its `config.json` to mail
+  the code, and the next when one does not answer, and signs in where the
+  code was mailed. Every region's pool shares the session secret and the
+  operator's address, so the session works in all of them; a region that
+  refuses it signs the operator out. The session is kept in local storage,
+  as the fork kept it and the console keeps its token.
+- **2026-11-07. The fork's admin tests map onto this API where they still
+  apply** (`lfm-xnk.11`). Its GPU models, apps and runners pages have no
+  pool counterpart: fleet control's deployments and the fleet pages take
+  their place, so its tests for runners become holding an instance through
+  the pool. A change made in every region says where it was done and names
+  each region where it was not, as the fork's did. The pool serves no single
+  request for a server, so a mailed request link's page picks it from its
+  region's list.
+- **2026-11-07. The admin site's browser tests run two real regions**
+  (`lfm-xnk.11`). A harness builds a pool and a fleet control for each,
+  seeds Alice approved and her week's usage and redemptions, then starts
+  the pool again with a short settle delay, so that week closes into a
+  payout waiting for approval. It serves the pools' mail API, so a test
+  reads the operator's code and every mailed link, and stops and starts a
+  region's pool. Test wallets sign with `@noble/curves`, a dev dependency
+  of the tests only; the sites leave signing to the visitor's wallet.
 
 ## Surprises
 

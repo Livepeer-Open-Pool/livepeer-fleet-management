@@ -92,7 +92,8 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `web/packages/contracts` | `@lfm/contracts`: the generated Zod schemas | exists |
 | `web/packages/fleet-pages` | `@lfm/fleet-pages`: the fleet's servers, deployments and usage pages, each a component on the Control API, shown by the fleet console and the pool's admin site | exists |
 | `web/apps/fleet-console` | The operator's fleet console | started: sign-in; servers, with their instances, holds, credentials and retirement; deployments, with their prices, containers and tests; usage, by server or deployment, by hour or day |
-| `web/apps/{marketing,member,admin}` | Open Pool's sites | planned |
+| `web/apps/admin` | The pool operator's site, across every region | started: sign-in with a mailed code; each region's health and what waits; applications and requests for servers, approved with their deployments or turned down; members and bans; payouts, approved line by line, and the payout wallet; terms, settings and the audit log; the fleet pages, through each region's pool |
+| `web/apps/{marketing,member}` | Open Pool's public and member sites | planned |
 | `tools/archlint`, `tools/cmd/archlint` | The layers, logging and filesize analyzers | exists |
 | `tools/docscheck`, `tools/cmd/docscheck` | The knowledge-base checks | exists |
 | `tools/structure` | Module and layout checks, run as tests | exists |
@@ -177,6 +178,7 @@ request. Each message names the rule broken and how to fix it.
 | Contract round trips | Go and Zod both accept every valid example unchanged and refuse every invalid one; the OpenAPI document is valid | `contracts/contracts_test.go`, `web/packages/contracts/test`, `tools/contractgen` |
 | Web | `tsc` and the tests of every web package | `web/` |
 | The console in a browser | The built console, served with its Content-Security-Policy, reaches a real fleet control on another origin: it signs in, manages servers and deployments, and shows usage a relay delivered. A script error, or a request the browser blocks for CORS or the policy, fails the test | `web/apps/fleet-console/e2e` (`make web-browser`) |
+| The admin site in a browser | The built site, served with its Content-Security-Policy, reaches two regions of pools and fleet controls built from the checkout, on other origins: the operator signs in with a mailed code, decides applications and requests, bans and lifts a ban, approves a payout line by line, publishes terms and saves settings, reads the audit log and holds an instance through the fleet pages; every link the pools mailed opens its page; with one region stopped, the site works in the other, says where a change was not made, and signs in through it. A script error, or a request the browser blocks for CORS or the policy, fails the test | `web/apps/admin/e2e` (`make web-browser`) |
 | Formatting and vet | `gofmt` and `go vet` across every module | `Makefile` |
 
 To change a rule, change its code, its tests and this table in the same pull

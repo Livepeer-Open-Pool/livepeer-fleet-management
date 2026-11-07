@@ -1,7 +1,7 @@
 # Frontend
 
-Four sites, one pnpm workspace in `web/`; the fleet console exists, the other
-three are planned. Each builds to static files
+Four sites, one pnpm workspace in `web/`; the fleet console and the admin site
+exist, the member and public sites are planned. Each builds to static files
 that any web server or CDN can host, and calls APIs from the visitor's browser.
 
 | Site | For | Rendering |
@@ -74,6 +74,60 @@ knowing it. In development, `FLEET_API_URL=<fleet control> pnpm -C
 web/apps/fleet-console dev` serves `/config.json`, the policy and every
 address itself. Its browser tests (`make web-browser`) serve the built console
 the same way, with `vite preview`, against a fleet control of their own.
+
+## The admin site
+
+`web/apps/admin` builds, with `vite build`, to one page and its assets, for
+the pool's operator. It asks every region's pool at once, as rule 4 says,
+and shows each region's answer under its name. Its pages:
+
+| Address | Page |
+| --- | --- |
+| `/` | Each region's health, and what waits for the operator there |
+| `/applications`, `/applications/<id>?region=<region>` | Applications, approved with the deployments each server runs or rejected with a reason |
+| `/server-requests`, `/server-requests/<id>?region=<region>` | Members' requests for another server, approved or declined the same way |
+| `/members`, `/members/<id>?region=<region>` | Members, and one member's servers, ban and lifted ban |
+| `/payouts`, `/payouts/<monday>?region=<region>` | Each region's weeks and payout wallet; a week's payout, its lines included or left out, approved, and its failed payments put back in line |
+| `/terms`, `/settings`, `/audit` | Terms in force and publishing them; commission and approval; the audit log |
+| `/fleet/servers`, `/fleet/deployments`, `/fleet/usage`, each with `?region=` | The fleet console's pages, for one region's fleet control, through that region's pool |
+
+The pool mails the operator links to the pages for one application, one
+request and one week, each naming its region; a browser test follows every
+link the pool mails. A host serving the site must:
+
+- serve `/config.json` listing the regions in the order the site asks them,
+  as `{ "regions": [{ "id": "us-east", "name": "US East", "api":
+  "https://us-east.pool.example.com" }] }`;
+- serve the page at each of the addresses above, so a reload or a mailed link
+  opens the page it names;
+- send the console's Content-Security-Policy, with every region's pool origin
+  in `connect-src` (`contentSecurityPolicy` in `vite.config.ts` writes it);
+- be listed in every region's pool config, in `sites.origins`, so its browser
+  may call the pool, and named in `people.admin_site`, so mailed links lead to
+  it.
+
+The operator signs in with a code mailed to them. The site asks the first
+region, and the next when one does not answer; the code works only in the
+region that mailed it, so the site signs in there. Every region's pool shares
+the session secret and the operator's address, so that one session works in
+all of them. The site keeps the session in the browser's local storage until
+the operator signs out, or a region answers that the session has ended. A
+change made in every region, such as the whole pool's terms or settings saved
+everywhere, is sent to each region and then says where it was done and where
+it was not.
+
+The fleet pages are `@lfm/fleet-pages`, handed a session whose API is one
+region's pool at `/fleet` and whose token is the operator's session; the pool
+forwards their calls to its fleet control with its own token.
+
+In development, `POOL_REGIONS='[{"id":"us-east","name":"US East","api":"http://127.0.0.1:8090"}]'
+pnpm -C web/apps/admin dev` serves `/config.json`, the policy and every
+address itself. Its browser tests (`make web-browser`) serve the built site
+the same way, with `vite preview`, against two regions of their own: each a
+pool and a fleet control built from the checkout, which a harness seeds,
+mails for and stops and starts (`web/apps/admin/e2e/regions.ts`). They follow
+the fork's admin tests that still apply, and stop one region for the last
+ones.
 
 ## Acceptance specs
 

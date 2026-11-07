@@ -68,6 +68,17 @@ So does the fleet console, at <http://127.0.0.1:5173>; sign in with
 FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT pnpm -C web/apps/fleet-console dev
 ```
 
+The pool does not run in the stack yet (`lfm-clp`). The admin site runs
+against pools you start, each with `http://127.0.0.1:5173` in its
+`sites.origins`; `POOL_REGIONS` lists them for its `/config.json`:
+
+```bash
+POOL_REGIONS='[{"id":"us-east","name":"US East","api":"http://127.0.0.1:8090"}]' pnpm -C web/apps/admin dev
+```
+
+Its browser tests start two such regions of their own:
+`pnpm -C web/apps/admin e2e`, as `make web-browser` does.
+
 ## How it is kept apart
 
 `tools/cmd/devenv` writes `dev/.state/env` the first time: the project name

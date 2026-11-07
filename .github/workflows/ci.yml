@@ -30,8 +30,9 @@ jobs:
           node-version: "24"
       # The same pnpm as web/package.json's packageManager field.
       - run: npm install --global pnpm@10.33.2
-      # The browser the console's browser tests run, at the version the
-      # lockfile's Playwright pins, with the libraries it needs.
+      # The browser the sites' browser tests run, at the version the
+      # lockfile's Playwright pins, with the libraries it needs. Every site
+      # pins the same Playwright, so one install serves them all.
       - run: make web-deps
       - run: pnpm -C web/apps/fleet-console exec playwright install --with-deps --only-shell chromium
       - run: make check
