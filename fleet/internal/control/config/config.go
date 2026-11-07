@@ -20,6 +20,9 @@ type Config struct {
 	APITokenSHA256   string `json:"-"`                // the token is kept only as its SHA-256
 	RelayTokenFile   string `json:"relay_token_file"` // holds the token relays present
 	RelayTokenSHA256 string `json:"-"`
+	// SigningKeyFile holds the key servers' desired state is signed with,
+	// an absolute path; fleet control creates it the first time.
+	SigningKeyFile string `json:"signing_key_file"`
 }
 
 // Parse reads fleet control's JSON config, and the operator's API token from
@@ -36,6 +39,8 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		return Config{}, errors.New("fleet control config: listen is empty; give an address such as :8080")
 	case !filepath.IsAbs(cfg.Database):
 		return Config{}, fmt.Errorf("fleet control config: database %q must be an absolute path", cfg.Database)
+	case !filepath.IsAbs(cfg.SigningKeyFile):
+		return Config{}, fmt.Errorf("fleet control config: signing_key_file %q must be an absolute path", cfg.SigningKeyFile)
 	}
 	var err error
 	if cfg.APITokenSHA256, err = hashedToken(read, "api_token_file", cfg.APITokenFile); err != nil {

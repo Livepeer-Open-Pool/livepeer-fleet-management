@@ -1,6 +1,8 @@
 package runtime_test
 
 import (
+	"crypto/ed25519"
+	"crypto/rand"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -28,6 +30,7 @@ const (
 type api struct {
 	t   *testing.T
 	url string
+	key ed25519.PrivateKey // fleet control's signing key
 }
 
 func controlAPI(t *testing.T) api {
@@ -37,11 +40,14 @@ func controlAPI(t *testing.T) api {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { s.Close() })
-	srv := httptest.NewServer(runtime.API{Control: service.New(s), OperatorSHA256: runtime.HashToken(token),
+	_, key, _ := ed25519.GenerateKey(rand.Reader)
+	c := service.New(s)
+	c.Key = key
+	srv := httptest.NewServer(runtime.API{Control: c, OperatorSHA256: runtime.HashToken(token),
 		RelaySHA256: runtime.HashToken(relayToken), RelayWait: 200 * time.Millisecond,
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil))}.Handler())
 	t.Cleanup(srv.Close)
-	return api{t, srv.URL}
+	return api{t, srv.URL, key}
 }
 
 // call sends a request with the operator's token, decodes a 2xx answer into
@@ -78,8 +84,9 @@ func (a api) callAs(bearer, method, path, body string, out any) (int, string) {
 }
 
 func deployment(id, price string) string {
-	return `{"id":"` + id + `","capability":"chat","image":"` + image + `","port":8000,"mode":"single-shot","capacity":4,` +
-		`"price_usd":"` + price + `","price_unit":"request","events_path":""}`
+	return `{"id":"` + id + `","capability":"chat","image":"` + image + `","command":["--model","Qwen/Qwen2.5-7B-Instruct"],` +
+		`"env":[{"name":"PROMPT","value":"cost: $5"}],"port":8000,"gpus":"none","shm_size":"8g","cache_path":"/cache",` +
+		`"mode":"single-shot","capacity":4,"price_usd":"` + price + `","price_unit":"request","events_path":""}`
 }
 
 func TestEveryCallButHealthNeedsTheOperatorsToken(t *testing.T) {
@@ -110,7 +117,8 @@ func TestADeploymentIsPutReadAndListed(t *testing.T) {
 	}
 	a.call("PUT", "/v1/deployments/chat", deployment("chat", "0.003"), &put)
 	a.call("GET", "/v1/deployments/chat", "", &got)
-	if got.PriceUSD != "0.003" || got.Image != image {
+	if got.PriceUSD != "0.003" || got.Image != image || got.GPUs != "none" || got.ShmSize != "8g" || got.CachePath != "/cache" ||
+		len(got.Command) != 2 || len(got.Env) != 1 || got.Env[0].Value != "cost: $5" {
 		t.Fatalf("got %+v", got)
 	}
 	var list contracts.DeploymentList

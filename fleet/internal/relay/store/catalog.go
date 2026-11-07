@@ -16,6 +16,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
@@ -90,7 +91,10 @@ func parseCatalog(data []byte) (types.Catalog, error) {
 		return types.Catalog{}, fmt.Errorf("fleet control's catalog: %w", err)
 	}
 	for _, s := range cfg.Servers {
-		srv := types.Server{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments, InRotation: s.InRotation}
+		d := s.DesiredState
+		srv := types.Server{ID: s.ID, CredentialSHA256: s.CredentialSHA256, Deployments: s.Deployments, InRotation: s.InRotation,
+			DesiredState: desired.Signed{ServerID: d.ServerID, IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose,
+				Signature: d.Signature}}
 		if err := srv.Validate(); err != nil {
 			return types.Catalog{}, fmt.Errorf("fleet control's catalog: %w", err)
 		}
@@ -144,8 +148,10 @@ func (c *CatalogCache) Save(cat types.Catalog) error {
 		}
 	}
 	for _, s := range cat.Servers {
+		d := s.DesiredState
 		out.Servers = append(out.Servers, contracts.RelayServer{ID: s.ID, CredentialSHA256: s.CredentialSHA256,
-			Deployments: orEmpty(s.Deployments), InRotation: orEmpty(s.InRotation)})
+			Deployments: orEmpty(s.Deployments), InRotation: orEmpty(s.InRotation), DesiredState: contracts.DesiredState{
+				ServerID: d.ServerID, IssuedAt: d.IssuedAt, Generation: d.Generation, Compose: d.Compose, Signature: d.Signature}})
 	}
 	data, err := json.Marshal(out)
 	if err != nil {

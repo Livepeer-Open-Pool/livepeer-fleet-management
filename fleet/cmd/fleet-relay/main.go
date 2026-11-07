@@ -113,6 +113,7 @@ func run(ctx context.Context, path string) error {
 		Interval: testInterval, Now: time.Now, NewID: newResultID}
 	go tester.Run(runCtx, time.Second)
 	go (&service.Status{Fleet: fleet, Reporter: control, RelayID: cfg.RelayID, Log: log}).Run(runCtx, statusInterval)
+	go (&service.Deliverer{Fleet: fleet, Sender: runtime.StateSender{}, Log: log, Now: time.Now}).Run(runCtx, time.Second)
 
 	sessions := service.NewSessions(fleet, cfg.RelayID, log)
 	sessions.OnEvent = runtime.SessionEvents(fleet, log)

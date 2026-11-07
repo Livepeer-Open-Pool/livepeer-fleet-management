@@ -22,6 +22,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 )
 
 // bodyLimit bounds a request body.
@@ -54,6 +55,7 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("GET /v1/deployments/{id}/test", a.getTest)
 	v1.HandleFunc("PUT /v1/deployments/{id}/test", a.putTest)
 	v1.HandleFunc("DELETE /v1/deployments/{id}/test", a.deleteTest)
+	v1.HandleFunc("GET /v1/signing-key", a.signingKey)
 	v1.HandleFunc("GET /v1/servers", a.listServers)
 	v1.HandleFunc("POST /v1/servers", a.addServer)
 	v1.HandleFunc("GET /v1/servers/{id}", a.getServer)
@@ -183,6 +185,10 @@ func (a *api) deleteTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (a *api) signingKey(w http.ResponseWriter, _ *http.Request) {
+	reply(w, http.StatusOK, contracts.SigningKey{PublicKey: desired.EncodePublicKey(a.c.PublicKey())})
 }
 
 func (a *api) listServers(w http.ResponseWriter, r *http.Request) {

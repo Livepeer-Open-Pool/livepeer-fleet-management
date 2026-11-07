@@ -13,6 +13,7 @@ import (
 	"sync"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
@@ -326,6 +327,29 @@ func (f *Fleet) Testables() []Testable {
 			if dep, ok := f.deployments[d]; ok && dep.Test.Defined() {
 				out = append(out, Testable{Server: id, Deployment: d, Test: dep.Test, Link: c.link, Tunnel: c.number})
 			}
+		}
+	}
+	return out
+}
+
+// Deliverable is a server connected here, and the desired state its agent
+// is to run.
+type Deliverable struct {
+	Server string
+	Link   Link
+	Tunnel uint64 // changes when the server connects again
+	State  desired.Signed
+}
+
+// Deliverables are the servers connected here that fleet control has
+// signed a desired state for.
+func (f *Fleet) Deliverables() []Deliverable {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var out []Deliverable
+	for id, c := range f.connected {
+		if state := f.servers[id].DesiredState; state.Generation != "" {
+			out = append(out, Deliverable{Server: id, Link: c.link, Tunnel: c.number, State: state})
 		}
 	}
 	return out

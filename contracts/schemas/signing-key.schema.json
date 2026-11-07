@@ -1,0 +1,9 @@
+{
+  "title": "SigningKey",
+  "description": "The public half of the key fleet control signs servers' desired state with. Every agent is installed with it.",
+  "type": "object",
+  "required": ["public_key"],
+  "properties": {
+    "public_key": { "type": "string", "pattern": "^[A-Za-z0-9_-]{43}$" }
+  }
+}

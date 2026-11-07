@@ -118,22 +118,52 @@ func (s *Store) Revision(ctx context.Context) (int64, error) {
 // PutDeployment creates a deployment, or replaces the one with its id.
 func (s *Store) PutDeployment(ctx context.Context, d types.Deployment) error {
 	return s.change(ctx, func(tx *sql.Tx) error {
-		_, err := tx.Exec(`INSERT INTO deployments (id, capability, image, port, mode, capacity, price_usd, price_unit, events_path)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+		command, err := json.Marshal(orEmpty(d.Command))
+		if err != nil {
+			return err
+		}
+		env, err := json.Marshal(append([]types.EnvVar{}, d.Env...))
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`INSERT INTO deployments (id, capability, image, port, mode, capacity, price_usd, price_unit, events_path,
+			  command, env, gpus, shm_size, cache_path)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET capability = excluded.capability, image = excluded.image, port = excluded.port,
 			  mode = excluded.mode, capacity = excluded.capacity, price_usd = excluded.price_usd,
-			  price_unit = excluded.price_unit, events_path = excluded.events_path`,
-			d.ID, d.Capability, d.Image, d.Port, d.Mode, d.Capacity, d.PriceUSD, d.PriceUnit, d.EventsPath)
+			  price_unit = excluded.price_unit, events_path = excluded.events_path, command = excluded.command,
+			  env = excluded.env, gpus = excluded.gpus, shm_size = excluded.shm_size, cache_path = excluded.cache_path`,
+			d.ID, d.Capability, d.Image, d.Port, d.Mode, d.Capacity, d.PriceUSD, d.PriceUnit, d.EventsPath,
+			string(command), string(env), d.GPUs, d.ShmSize, d.CachePath)
 		return err
 	})
 }
 
-const deploymentColumns = `id, capability, image, port, mode, capacity, price_usd, price_unit, events_path`
+const deploymentColumns = `id, capability, image, port, mode, capacity, price_usd, price_unit, events_path,
+	command, env, gpus, shm_size, cache_path`
 
 func scanDeployment(row interface{ Scan(...any) error }) (types.Deployment, error) {
 	var d types.Deployment
-	err := row.Scan(&d.ID, &d.Capability, &d.Image, &d.Port, &d.Mode, &d.Capacity, &d.PriceUSD, &d.PriceUnit, &d.EventsPath)
-	return d, err
+	var command, env string
+	err := row.Scan(&d.ID, &d.Capability, &d.Image, &d.Port, &d.Mode, &d.Capacity, &d.PriceUSD, &d.PriceUnit, &d.EventsPath,
+		&command, &env, &d.GPUs, &d.ShmSize, &d.CachePath)
+	if err != nil {
+		return d, err
+	}
+	if err := json.Unmarshal([]byte(command), &d.Command); err != nil {
+		return d, fmt.Errorf("deployment %s's command: %w", d.ID, err)
+	}
+	if err := json.Unmarshal([]byte(env), &d.Env); err != nil {
+		return d, fmt.Errorf("deployment %s's environment: %w", d.ID, err)
+	}
+	return d, nil
+}
+
+func orEmpty(list []string) []string {
+	if list == nil {
+		return []string{}
+	}
+	return list
 }
 
 // Deployment reads one deployment.

@@ -3,30 +3,36 @@ package config
 
 import (
 	"bytes"
+	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/types"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 )
 
 // Config is a fleet agent's settings. Until fleet control sends desired state
 // (roadmap step 4), the config names the apps the agent serves.
 type Config struct {
-	ServerID           string         `json:"server_id"`            // for its logs; the relay knows the server by its credential
-	RelayURL           string         `json:"relay_url"`            // the relay's tunnel endpoint, ws:// or wss://
-	CredentialFile     string         `json:"credential_file"`      // holds the server's credential
-	RelayQUIC          string         `json:"relay_quic"`           // the relay's QUIC address, host:port; tried before relay_url
-	RelayCAFile        string         `json:"relay_ca_file"`        // certificates to trust the relay by; the system's when empty
-	NodeFallbackListen string         `json:"node_fallback_listen"` // where, on the server's own network, the node's hostname leads when it cannot reach the node
-	RelayCAs           *x509.CertPool `json:"-"`
-	Apps               []types.App    `json:"apps"`
-	Credential         string         `json:"-"` // read from CredentialFile; never in the config itself
+	ServerID           string            `json:"server_id"`            // for its logs; the relay knows the server by its credential
+	RelayURL           string            `json:"relay_url"`            // the relay's tunnel endpoint, ws:// or wss://
+	CredentialFile     string            `json:"credential_file"`      // holds the server's credential
+	RelayQUIC          string            `json:"relay_quic"`           // the relay's QUIC address, host:port; tried before relay_url
+	RelayCAFile        string            `json:"relay_ca_file"`        // certificates to trust the relay by; the system's when empty
+	NodeFallbackListen string            `json:"node_fallback_listen"` // where, on the server's own network, the node's hostname leads when it cannot reach the node
+	OperatorKeyFile    string            `json:"operator_key_file"`    // holds fleet control's public key, which desired state is signed with
+	StateDir           string            `json:"state_dir"`            // where the agent keeps the last desired state it accepted
+	RelayCAs           *x509.CertPool    `json:"-"`
+	OperatorKey        ed25519.PublicKey `json:"-"`
+	Apps               []types.App       `json:"apps"`
+	Credential         string            `json:"-"` // read from CredentialFile; never in the config itself
 }
 
 // Parse reads an agent's JSON config, and its credential from the file the
@@ -48,6 +54,13 @@ func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) 
 	if cfg.Credential = strings.TrimSpace(string(secret)); cfg.Credential == "" {
 		return Config{}, fmt.Errorf("agent config: the credential file %s is empty", cfg.CredentialFile)
 	}
+	key, err := read(cfg.OperatorKeyFile)
+	if err != nil {
+		return Config{}, fmt.Errorf("agent config: read operator_key_file %s: %w", cfg.OperatorKeyFile, err)
+	}
+	if cfg.OperatorKey, err = desired.ParsePublicKey(string(key)); err != nil {
+		return Config{}, fmt.Errorf("agent config: operator_key_file %s: %w", cfg.OperatorKeyFile, err)
+	}
 	if cfg.RelayCAFile != "" {
 		pem, err := read(cfg.RelayCAFile)
 		if err != nil {
@@ -68,6 +81,8 @@ func (c Config) validate() error {
 		return fmt.Errorf("relay_url %q must be the relay's ws:// or wss:// tunnel address", c.RelayURL)
 	case c.CredentialFile == "":
 		return errors.New("credential_file is empty; name the file holding this server's credential")
+	case !filepath.IsAbs(c.StateDir):
+		return fmt.Errorf("state_dir %q must be an absolute path", c.StateDir)
 	case len(c.Apps) == 0:
 		return errors.New("give at least one app")
 	case c.RelayQUIC != "" && !hostPort(c.RelayQUIC):

@@ -7,6 +7,40 @@ import (
 	"regexp"
 )
 
+// EnvVar is one environment variable of a deployment's container.
+type EnvVar struct {
+	Name string `json:"name"`
+
+	// Taken as it is: a $ is not a variable.
+	Value string `json:"value"`
+}
+
+var envVarKeys = []string{"name", "value"}
+
+var envVarNamePattern = regexp.MustCompile("^[A-Za-z_][A-Za-z0-9_]{0,127}$")
+
+var envVarValuePattern = regexp.MustCompile("^[^\\x00]*$")
+
+// UnmarshalJSON decodes an EnvVar strictly: every field must be present and valid.
+func (v *EnvVar) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "EnvVar", envVarKeys); err != nil {
+		return err
+	}
+	type plain EnvVar
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *EnvVar) Validate() error {
+	return firstError(
+		checkPattern("EnvVar.name", v.Name, envVarNamePattern),
+		checkPattern("EnvVar.value", v.Value, envVarValuePattern),
+	)
+}
+
 // Deployment is a capability the operator offers, served by the servers
 // assigned to it, at the operator's price.
 type Deployment struct {
@@ -20,8 +54,24 @@ type Deployment struct {
 	// The app's container image, pinned by digest.
 	Image string `json:"image"`
 
+	// Arguments to the image's entrypoint; empty runs its default command.
+	Command []string `json:"command"`
+
+	// The container's environment.
+	Env []EnvVar `json:"env"`
+
 	// The port the app serves HTTP on inside its container.
 	Port int64 `json:"port"`
+
+	// The GPUs the container reserves: all, none, or a number.
+	GPUs string `json:"gpus"`
+
+	// Its shared memory, such as 8g; empty for Docker's default.
+	ShmSize string `json:"shm_size"`
+
+	// Where a volume that outlives versions, for model files, is mounted; empty
+	// for none.
+	CachePath string `json:"cache_path"`
 
 	// Single requests, or sessions.
 	Mode string `json:"mode"`
@@ -39,13 +89,21 @@ type Deployment struct {
 	EventsPath string `json:"events_path"`
 }
 
-var deploymentKeys = []string{"id", "capability", "image", "port", "mode", "capacity", "price_usd", "price_unit", "events_path"}
+var deploymentKeys = []string{"id", "capability", "image", "command", "env", "port", "gpus", "shm_size", "cache_path", "mode", "capacity", "price_usd", "price_unit", "events_path"}
 
 var deploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
 var deploymentCapabilityPattern = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}$")
 
 var deploymentImagePattern = regexp.MustCompile("^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$")
+
+var deploymentCommandPattern = regexp.MustCompile("^[^\\x00]*$")
+
+var deploymentGPUsPattern = regexp.MustCompile("^(all|none|[1-9][0-9]?)$")
+
+var deploymentShmSizePattern = regexp.MustCompile("^([0-9]+(b|k|m|g|kb|mb|gb)?)?$")
+
+var deploymentCachePathPattern = regexp.MustCompile("^(/[A-Za-z0-9._-]+)*$")
 
 var deploymentPriceUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
 
@@ -69,7 +127,12 @@ func (v *Deployment) Validate() error {
 		checkPattern("Deployment.id", v.ID, deploymentIDPattern),
 		checkPattern("Deployment.capability", v.Capability, deploymentCapabilityPattern),
 		checkPattern("Deployment.image", v.Image, deploymentImagePattern),
+		checkStrings("Deployment.command", v.Command, deploymentCommandPattern),
+		checkList("Deployment.env", v.Env),
 		checkRange("Deployment.port", v.Port, 1, 65535),
+		checkPattern("Deployment.gpus", v.GPUs, deploymentGPUsPattern),
+		checkPattern("Deployment.shm_size", v.ShmSize, deploymentShmSizePattern),
+		checkPattern("Deployment.cache_path", v.CachePath, deploymentCachePathPattern),
 		checkEnum("Deployment.mode", v.Mode, "single-shot", "persistent"),
 		checkRange("Deployment.capacity", v.Capacity, 1, 10000),
 		checkPattern("Deployment.price_usd", v.PriceUSD, deploymentPriceUSDPattern),
@@ -293,6 +356,59 @@ func (v *DeploymentTest) Validate() error {
 		checkRange("DeploymentTest.expect_min_bytes", v.ExpectMinBytes, 0, 1000000000000),
 		checkNested("DeploymentTest.expect_stream", &v.ExpectStream),
 		checkRange("DeploymentTest.timeout_ms", v.TimeoutMs, 1, 300000),
+	)
+}
+
+// DesiredState is what a server runs: a Docker Compose file of its apps,
+// signed by fleet control's key for this server at this time. The agent
+// verifies it against the operator's key and refuses anything reaching
+// outside the containers.
+type DesiredState struct {
+	ServerID string `json:"server_id"`
+
+	// When fleet control signed it, in Unix seconds.
+	IssuedAt int64 `json:"issued_at"`
+
+	// Names the file by its content; it changes when the file does.
+	Generation string `json:"generation"`
+
+	// The Compose file, as JSON.
+	Compose string `json:"compose"`
+
+	// Base64 Ed25519 signature.
+	Signature string `json:"signature"`
+}
+
+var desiredStateKeys = []string{"server_id", "issued_at", "generation", "compose", "signature"}
+
+var desiredStateServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var desiredStateGenerationPattern = regexp.MustCompile("^[0-9a-f]{32}$")
+
+var desiredStateComposePattern = regexp.MustCompile("^[\\s\\S]*$")
+
+var desiredStateSignaturePattern = regexp.MustCompile("^[A-Za-z0-9+/]{86}==$")
+
+// UnmarshalJSON decodes a DesiredState strictly: every field must be present and valid.
+func (v *DesiredState) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "DesiredState", desiredStateKeys); err != nil {
+		return err
+	}
+	type plain DesiredState
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *DesiredState) Validate() error {
+	return firstError(
+		checkPattern("DesiredState.server_id", v.ServerID, desiredStateServerIDPattern),
+		checkMin("DesiredState.issued_at", v.IssuedAt, 0),
+		checkPattern("DesiredState.generation", v.Generation, desiredStateGenerationPattern),
+		checkPattern("DesiredState.compose", v.Compose, desiredStateComposePattern),
+		checkPattern("DesiredState.signature", v.Signature, desiredStateSignaturePattern),
 	)
 }
 
@@ -613,9 +729,11 @@ type RelayServer struct {
 	// Those of its deployments it takes new sessions for; the relay counts
 	// capacity and places sessions only there.
 	InRotation []string `json:"in_rotation"`
+
+	DesiredState DesiredState `json:"desired_state"`
 }
 
-var relayServerKeys = []string{"id", "credential_sha256", "deployments", "in_rotation"}
+var relayServerKeys = []string{"id", "credential_sha256", "deployments", "in_rotation", "desired_state"}
 
 var relayServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -644,6 +762,7 @@ func (v *RelayServer) Validate() error {
 		checkPattern("RelayServer.credential_sha256", v.CredentialSHA256, relayServerCredentialSHA256Pattern),
 		checkStrings("RelayServer.deployments", v.Deployments, relayServerDeploymentsPattern),
 		checkStrings("RelayServer.in_rotation", v.InRotation, relayServerInRotationPattern),
+		checkNested("RelayServer.desired_state", &v.DesiredState),
 	)
 }
 
@@ -899,6 +1018,35 @@ func (v *ServerList) UnmarshalJSON(data []byte) error {
 func (v *ServerList) Validate() error {
 	return firstError(
 		checkList("ServerList.servers", v.Servers),
+	)
+}
+
+// SigningKey is the public half of the key fleet control signs servers'
+// desired state with. Every agent is installed with it.
+type SigningKey struct {
+	PublicKey string `json:"public_key"`
+}
+
+var signingKeyKeys = []string{"public_key"}
+
+var signingKeyPublicKeyPattern = regexp.MustCompile("^[A-Za-z0-9_-]{43}$")
+
+// UnmarshalJSON decodes a SigningKey strictly: every field must be present and valid.
+func (v *SigningKey) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "SigningKey", signingKeyKeys); err != nil {
+		return err
+	}
+	type plain SigningKey
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *SigningKey) Validate() error {
+	return firstError(
+		checkPattern("SigningKey.public_key", v.PublicKey, signingKeyPublicKeyPattern),
 	)
 }
 
