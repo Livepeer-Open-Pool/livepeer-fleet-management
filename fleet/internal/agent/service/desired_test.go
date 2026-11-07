@@ -102,3 +102,23 @@ func TestAnAgentThatRestartsRunsTheStateItKept(t *testing.T) {
 		t.Fatal("it runs nothing until fleet control sends a state")
 	}
 }
+
+func TestEachStateTheAgentRunsIsHandedOnToBeApplied(t *testing.T) {
+	public, key, _ := ed25519.GenerateKey(rand.Reader)
+	var handed []string
+	kept := &memory{}
+	k := &service.Keeper{Key: public, ServerID: "gpu-1", Store: kept, Log: quiet(),
+		OnChange: func(s desired.Signed, f *desired.File) { handed = append(handed, s.Generation) }}
+	first := stateFor(t, key, "gpu-1", time.Unix(1_800_000_000, 0), "echo")
+	_ = k.Accept(first)
+	_ = k.Accept(stateFor(t, key, "gpu-1", time.Unix(1_800_000_060, 0), "echo")) // the same file, signed again
+	if len(handed) != 1 || handed[0] != first.Generation {
+		t.Fatalf("each new file once: %v", handed)
+	}
+	restarted := &service.Keeper{Key: public, ServerID: "gpu-1", Store: kept, Log: quiet(),
+		OnChange: func(s desired.Signed, f *desired.File) { handed = append(handed, "loaded "+s.Generation) }}
+	_ = restarted.Load()
+	if len(handed) != 2 || handed[1] != "loaded "+first.Generation {
+		t.Fatalf("and the kept one after a restart: %v", handed)
+	}
+}

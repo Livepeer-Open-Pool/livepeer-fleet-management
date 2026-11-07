@@ -31,6 +31,9 @@ type Keeper struct {
 	ServerID string
 	Store    StateStore
 	Log      *slog.Logger
+	// OnChange is told of each new file the agent runs, and of the kept one
+	// after a restart; it is called outside the keeper's lock.
+	OnChange func(desired.Signed, *desired.File)
 
 	mu      sync.Mutex
 	current desired.Signed
@@ -44,20 +47,29 @@ func (k *Keeper) Accept(s desired.Signed) error {
 		return err
 	}
 	k.mu.Lock()
-	defer k.mu.Unlock()
 	if k.file != nil && s.IssuedAt < k.current.IssuedAt {
+		k.mu.Unlock()
 		return fmt.Errorf("%w: issued at %d, while it runs one issued at %d", ErrOlder, s.IssuedAt, k.current.IssuedAt)
 	}
 	if err := k.Store.Save(s); err != nil {
+		k.mu.Unlock()
 		return err
 	}
 	changed := s.Generation != k.current.Generation
 	k.current, k.file = s, file
+	k.mu.Unlock()
 	if changed {
 		k.Log.Info("accepted a desired state", "event", "desired_state_accepted", "generation", s.Generation,
 			"issued_at", s.IssuedAt, "apps", len(file.Services))
+		k.changed(s, file)
 	}
 	return nil
+}
+
+func (k *Keeper) changed(s desired.Signed, file *desired.File) {
+	if k.OnChange != nil {
+		k.OnChange(s, file)
+	}
 }
 
 // Load runs the state kept before a restart, if it still holds.
@@ -71,8 +83,9 @@ func (k *Keeper) Load() error {
 		return err
 	}
 	k.mu.Lock()
-	defer k.mu.Unlock()
 	k.current, k.file = s, file
+	k.mu.Unlock()
+	k.changed(s, file)
 	return nil
 }
 

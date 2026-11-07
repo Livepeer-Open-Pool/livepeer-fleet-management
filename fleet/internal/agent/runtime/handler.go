@@ -14,20 +14,28 @@ import (
 )
 
 // Handler routes the relay's /d/{deployment}/{path...} to that deployment's
-// app at {path...}. Apps were validated when the config was parsed.
-func Handler(apps []types.App, log *slog.Logger) http.Handler {
-	proxies := make(map[string]http.Handler, len(apps))
+// app at {path...}: the one the config names, if it does, or else the one
+// the agent runs from its desired state, which runs finds. The config's apps
+// were validated when it was parsed.
+func Handler(apps []types.App, runs func(deployment string) (*url.URL, bool), log *slog.Logger) http.Handler {
+	configured := make(map[string]http.Handler, len(apps))
 	for _, a := range apps {
 		target, _ := url.Parse(a.URL)
-		proxies[a.Deployment] = proxy(a.Deployment, target, log)
+		configured[a.Deployment] = proxy(a.Deployment, target, log)
 	}
 	route := func(w http.ResponseWriter, r *http.Request) {
-		p, ok := proxies[r.PathValue("deployment")]
-		if !ok {
-			fail(w, http.StatusNotFound, "this server does not serve that deployment")
+		deployment := r.PathValue("deployment")
+		if p, ok := configured[deployment]; ok {
+			p.ServeHTTP(w, r)
 			return
 		}
-		p.ServeHTTP(w, r)
+		if runs != nil {
+			if target, ok := runs(deployment); ok {
+				proxy(deployment, target, log).ServeHTTP(w, r)
+				return
+			}
+		}
+		fail(w, http.StatusNotFound, "this server does not serve that deployment")
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/d/{deployment}", route)
