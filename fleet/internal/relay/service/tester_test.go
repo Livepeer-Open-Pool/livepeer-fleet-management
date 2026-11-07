@@ -174,3 +174,21 @@ func TestResultsAreReportedAndRetriedUntilFleetControlTakesThem(t *testing.T) {
 		t.Fatalf("a result taken is not sent again: %+v", again)
 	}
 }
+
+func TestAnInstanceOutOfRotationIsTestedAgainSooner(t *testing.T) {
+	r := newTesterRig()
+	r.tester.Retry = 30 * time.Second
+	r.fleet.Update(types.Catalog{Revision: 2, Deployments: r.fleet.Deployments(), Servers: []types.Server{
+		{ID: "gpu-1", Deployments: []string{"echo"}, InRotation: []string{"echo"}},
+		{ID: "gpu-2", Deployments: []string{"echo"}}, // on probation: its app may still be starting
+	}})
+	r.fleet.Connect("gpu-1", link("a"))
+	r.fleet.Connect("gpu-2", link("b"))
+	r.pass()
+	r.prober.took()
+	r.now = r.now.Add(30 * time.Second)
+	r.pass()
+	if sent := r.prober.took(); !slices.Equal(sent, []string{"gpu-2/echo/healthz"}) {
+		t.Fatalf("after 30 s, only the instance out of rotation: %v", sent)
+	}
+}
