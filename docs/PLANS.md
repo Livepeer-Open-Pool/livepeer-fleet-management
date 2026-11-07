@@ -46,4 +46,4 @@ Each step becomes an epic when it starts.
 | 5 | Fleet console and CLI | A non-pool operator adds a server, a deployment and its price, puts the instance in rotation and sees its usage | `lfm-qrh` |
 | 6 | Usage and the pot | The usage log and the redemption reader feed the pool's ledger; a calendar window closes into the batch the rule predicts | `lfm-7n7` |
 | 7 | The pool on the Fleet Manager | Applications, trust policy, tests and rollouts work through the Control API; the pool's sites use the console's fleet pages | `lfm-xnk` |
-| 8 | End to end, faults and load | The devnet run pays a member exactly, the fault tests pass, and load tests set the scaling triggers | — |
+| 8 | End to end, faults and load | The devnet run pays a member exactly, the fault tests pass, and load tests set the scaling triggers | `lfm-c2w` |
