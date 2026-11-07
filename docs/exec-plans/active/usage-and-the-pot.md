@@ -42,6 +42,7 @@ Approving and sending a batch is roadmap step 7.
 | Windows close into batches | `lfm-7n7.4` | `lfm-7n7.2`, `lfm-7n7.3` |
 | The operator reads windows and batches | `lfm-7n7.5` | `lfm-7n7.4` |
 | The pool is tested against a running fleet control | `lfm-7n7.6` | `lfm-7n7.2` |
+| A close stopped midway leaves nothing behind | `lfm-7n7.7` | `lfm-7n7.4` |
 
 The reader and the ledger are independent, so they come first and can go in
 either order. Closing a window needs both of its inputs.
@@ -119,7 +120,9 @@ when that one has closed, so a late arrival is paid late rather than lost.
   each window whose end and settle delay (`settle_delay`, 10 minutes) have
   passed, so a pool that was down for weeks closes each of them. The
   commission (`commission`, 0.15) is read from the config and kept with each
-  batch.
+  batch. A close stopped midway, after part of its batch is written, leaves
+  nothing behind (`lfm-7n7.7`): the window stays open, and the next close
+  writes the whole batch.
 
 - **2026-11-07. The operator reads windows and batches through the pool's
   API, and the pool CLI, `openpool`** (`lfm-7n7.5`): `GET /v1/windows`
