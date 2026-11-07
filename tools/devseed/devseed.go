@@ -1,9 +1,10 @@
 // Package devseed puts the local stack's fixture into fleet control, through
 // the Control API, as an operator would: the deployments the fake apps serve,
 // and the servers gpu-1 (which reaches the node directly) and gpu-2 (which
-// reaches it only through its tunnel), with every instance held in rotation.
-// Each server's credential is written to the state folder, where its agent's
-// container reads it. Seeding again changes nothing, and issues a credential
+// reaches it only through its tunnel), and a test for each deployment, which
+// relays send to its instances: the fake apps pass every test but broken's,
+// whose instance therefore never enters rotation. Each server's credential is
+// written to the state folder, where its agent's container reads it. Seeding again changes nothing, and issues a credential
 // only for a server whose file is gone.
 package devseed
 
@@ -32,6 +33,30 @@ var deployments = []map[string]any{
 		"price_usd": "0.60", "price_unit": "hour", "events_path": "/v1/live/events"},
 	{"id": "live-far", "capability": "live-echo", "image": image, "port": 9000, "mode": "persistent", "capacity": 2,
 		"price_usd": "0.60", "price_unit": "hour", "events_path": ""},
+	{"id": "broken", "capability": "echo", "image": image, "port": 9000, "mode": "single-shot", "capacity": 1,
+		"price_usd": "0.001", "price_unit": "request", "events_path": ""},
+}
+
+// healthy is a test every fake app passes.
+var healthy = test("/healthz")
+
+// tests are the deployments' tests. broken asks for a list of models, which
+// the fake app does not have.
+var tests = map[string]map[string]any{
+	"echo":     healthy,
+	"live":     healthy,
+	"live-far": healthy,
+	"broken":   test("/v1/models", map[string]any{"path": "data[0].id", "is": "not_empty", "value": ""}),
+}
+
+// test is a GET of path that wants a 200 and passes the JSON value checks.
+func test(path string, checks ...map[string]any) map[string]any {
+	if checks == nil {
+		checks = []map[string]any{}
+	}
+	return map[string]any{"method": "GET", "path": path, "headers": []any{}, "body_kind": "none", "body": "",
+		"expect_status": 200, "expect_content_type": "", "expect_contains": []any{}, "expect_json": checks,
+		"expect_min_bytes": 0, "expect_stream": map[string]any{"min_events": 0, "last_contains": ""}, "timeout_ms": 5000}
 }
 
 // servers are the stack's servers and what each serves.
@@ -39,7 +64,7 @@ var servers = []struct {
 	id          string
 	deployments []string
 }{
-	{"gpu-1", []string{"echo", "live"}},
+	{"gpu-1", []string{"broken", "echo", "live"}},
 	{"gpu-2", []string{"live-far"}},
 }
 
@@ -55,6 +80,12 @@ func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir 
 	api := api{client: client, base: strings.TrimRight(controlURL, "/"), token: token}
 	for _, d := range deployments {
 		if _, err := api.call(ctx, http.MethodPut, "/v1/deployments/"+d["id"].(string), d, http.StatusOK); err != nil {
+			return err
+		}
+	}
+	for _, d := range deployments {
+		id := d["id"].(string)
+		if _, err := api.call(ctx, http.MethodPut, "/v1/deployments/"+id+"/test", tests[id], http.StatusOK); err != nil {
 			return err
 		}
 	}
@@ -82,21 +113,6 @@ func Seed(ctx context.Context, client *http.Client, controlURL, token, stateDir 
 		}
 		if err := writeCredential(stateDir, s.id, answer); err != nil {
 			return err
-		}
-	}
-	return holdInRotation(ctx, api)
-}
-
-// holdInRotation puts every instance in rotation and holds it there, as an
-// operator would: nothing tests the stack's instances yet (lfm-6sx.9), and
-// an instance on probation takes no sessions.
-func holdInRotation(ctx context.Context, api api) error {
-	hold := map[string]any{"rotation": "in", "reason": "held in rotation by devseed"}
-	for _, s := range servers {
-		for _, d := range s.deployments {
-			if _, err := api.call(ctx, http.MethodPut, "/v1/servers/"+s.id+"/instances/"+d+"/hold", hold, http.StatusOK); err != nil {
-				return err
-			}
 		}
 	}
 	return nil
