@@ -3,3 +3,5 @@
 // regions that did not answer named, and a change made in several regions.
 export * from './regions.ts';
 export * from './fanout.ts';
+export * from './commission.ts';
+export * from './usd.ts';

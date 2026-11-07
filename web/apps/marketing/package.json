@@ -1,0 +1,29 @@
+{
+  "name": "@lfm/marketing",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite build && node server/prerender.ts && node server/serve.ts",
+    "build": "vite build && node server/prerender.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@gyral/core": "0.3.10",
+    "@gyral/http": "0.3.10",
+    "@gyral/ssr": "0.3.10",
+    "@lfm/contracts": "workspace:*",
+    "@lfm/regions": "workspace:*",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@gyral/testing": "0.3.10",
+    "@lfm/test-regions": "workspace:*",
+    "@playwright/test": "1.58.2",
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2",
+    "vite": "8.3.6",
+    "vitest": "4.1.12"
+  }
+}

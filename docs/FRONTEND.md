@@ -1,7 +1,6 @@
 # Frontend
 
-Four sites, one pnpm workspace in `web/`; the fleet console, the admin site and
-the member site exist, the public site is planned. Each builds to static files
+Four sites, one pnpm workspace in `web/`, all built. Each builds to static files
 that any web server or CDN can host, and calls APIs from the visitor's browser.
 
 | Site | For | Rendering |
@@ -157,6 +156,38 @@ for the admin site, and every pool lists the site's origin in
 Its browser tests give the browser a wallet that holds a test key, against
 two regions of their own, and follow the fork's member tests that still
 apply.
+
+## The public site
+
+`web/apps/marketing` is rendered on the server with `@gyral/ssr`, at build
+time: `pnpm -C web/apps/marketing build` runs `vite build`, then
+`server/prerender.ts` writes every page to `dist/static` as a file
+(`/how-it-works/` is `how-it-works/index.html`), with `404.html` and
+`config.json` beside them. Every page reads without scripts. Its live parts
+are components that, once scripts run, read `/config.json` and ask every
+region's public API (`/v1/public/` and the terms); before then they say what
+they will show. The build gives each component its own module, so a page
+loads only the live parts it has.
+
+| Address | Page | Live part |
+| --- | --- | --- |
+| `/` | What the pool is | Each region's terms of payout |
+| `/how-it-works/` | Applying, connecting, serving and a worked payout | The same |
+| `/deployments/` | What a deployment and its price are | Each region's deployments, prices and servers in rotation |
+| `/leaderboard/` | | Members by what they earned, added up across regions by the address they are paid at, for last week or since the pool began |
+| `/connect/` | What a server needs, how to connect it, and questions that open one at a time | |
+| `/terms/` | | The whole pool's terms once, and each region's own |
+| `/join/` | What applying takes, and a link to the member site's `/apply` | |
+
+Every page's footer says whether each region is answering. The build reads
+its config from `SITE_CONFIG`, or `public/config.json`:
+`{ "regions": [...], "member_site": "https://members.example.com" }`. A host
+serves `dist/static` as files, `404.html` with status 404 for any other
+address, and the policy in `dist/content-security-policy.txt` with every
+answer; that policy allows the inline stylesheet by its hash and calls to the
+regions only. `node server/serve.ts` serves the build that way, on `PORT`.
+Its browser tests serve it so, against two regions of their own, and read a
+page with scripts off.
 
 ## Acceptance specs
 

@@ -3,7 +3,7 @@
 // in every region. A week closes at the commission in force when it closes.
 import { define, html, intentsOf, type Command, type TemplateResult } from '@gyral/core';
 import { Settings } from '@lfm/contracts';
-import { fractionToPercent, percentToFraction } from './commission.ts';
+import { fractionToPercent, percentToFraction } from '@lfm/regions';
 import { fanOut, fanOutDone, fanOutFailed, fanOutView, type FanOut } from '@lfm/regions';
 import {
   answered, asking, call, failed, pageProps, regionNote, regionSections, unauthorized, type Answers, type Ctx, type PageOut,

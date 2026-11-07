@@ -103,6 +103,49 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@types/node@24.19.2)(vite@8.3.6(@types/node@24.19.2))
 
+  apps/marketing:
+    dependencies:
+      '@gyral/core':
+        specifier: 0.3.10
+        version: 0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2))
+      '@gyral/http':
+        specifier: 0.3.10
+        version: 0.3.10(@gyral/core@0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2)))
+      '@gyral/ssr':
+        specifier: 0.3.10
+        version: 0.3.10(@gyral/core@0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2)))(vite@8.3.6(@types/node@24.19.2))
+      '@lfm/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@lfm/regions':
+        specifier: workspace:*
+        version: link:../../packages/regions
+      zod:
+        specifier: 4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@gyral/testing':
+        specifier: 0.3.10
+        version: 0.3.10(@gyral/core@0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2)))(vitest@4.1.12(@types/node@24.19.2)(vite@8.3.6(@types/node@24.19.2)))
+      '@lfm/test-regions':
+        specifier: workspace:*
+        version: link:../../packages/test-regions
+      '@playwright/test':
+        specifier: 1.58.2
+        version: 1.58.2
+      '@types/node':
+        specifier: 24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 7.0.2
+        version: 7.0.2
+      vite:
+        specifier: 8.3.6
+        version: 8.3.6(@types/node@24.19.2)
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@types/node@24.19.2)(vite@8.3.6(@types/node@24.19.2))
+
   apps/member:
     dependencies:
       '@gyral/core':
@@ -275,6 +318,15 @@ packages:
     resolution: {integrity: sha512-OT6T1n9xyOQHxL1pjRZ6gSZpFzQhPiaN7QUcnWGWjzLSHWXCCOmdA+B2P6VdH6xlj7udZahSxRIksyzw++93jg==}
     peerDependencies:
       '@gyral/core': 0.3.10
+
+  '@gyral/ssr@0.3.10':
+    resolution: {integrity: sha512-p55sq5hTFgS6Lg7+vMBRgScvnGsBRtbSIAYtlZ+8qjdo0tdz3PDx1eu0qrWF4WK0wJPNMXdrmQUSpFTFAzZMqw==}
+    peerDependencies:
+      '@gyral/core': 0.3.10
+      vite: ^8.0.0
+    peerDependenciesMeta:
+      vite:
+        optional: true
 
   '@gyral/testing@0.3.10':
     resolution: {integrity: sha512-aokjWxo/Z2845JrFZZ9N1Fxr9qyox1CeH64nZ6t0mvirg26aFCAqZQWiWuHgUivDxVipG6+UGfA0PA6ysBWPCQ==}
@@ -893,6 +945,13 @@ snapshots:
   '@gyral/router@0.3.10(@gyral/core@0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2)))':
     dependencies:
       '@gyral/core': 0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2))
+
+  '@gyral/ssr@0.3.10(@gyral/core@0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2)))(vite@8.3.6(@types/node@24.19.2))':
+    dependencies:
+      '@gyral/core': 0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2))
+      '@standard-schema/spec': 1.1.0
+    optionalDependencies:
+      vite: 8.3.6(@types/node@24.19.2)
 
   '@gyral/testing@0.3.10(@gyral/core@0.3.10(parse5@7.3.0)(vite@8.3.6(@types/node@24.19.2)))(vitest@4.1.12(@types/node@24.19.2)(vite@8.3.6(@types/node@24.19.2)))':
     dependencies:

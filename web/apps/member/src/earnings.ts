@@ -6,7 +6,7 @@ import { MemberWeekList, type MemberWeek } from '@lfm/contracts';
 import { answered, asking, call, eth, failed, regionNote, regionSections, type Answers, type Region } from '@lfm/regions';
 import { pageProps, type PageOut, type PageProps } from './ctx.ts';
 import { unauthorized } from './session.ts';
-import { usd } from './usd.ts';
+import { usd } from '@lfm/regions';
 
 export interface State {
   /** Each region's weeks; null where the wallet is not a member, or is banned. */
