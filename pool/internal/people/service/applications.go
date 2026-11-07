@@ -46,6 +46,9 @@ type Fleet interface {
 	// control removes it. A types.NotFound when fleet control has no such
 	// server.
 	Retire(ctx context.Context, id string) error
+	// AssignDeployments replaces the deployments the server runs. A
+	// types.NotFound when fleet control has no such server.
+	AssignDeployments(ctx context.Context, id string, deployments []string) error
 }
 
 // Applications takes applications to join the pool in this region, and

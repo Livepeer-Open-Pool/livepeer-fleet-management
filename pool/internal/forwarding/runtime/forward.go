@@ -33,7 +33,8 @@ type Forward struct {
 	Log     *slog.Logger
 	// MembersServer reports whether the server with this id is a member's,
 	// which the pool owns: such a server is retired, and what it runs is
-	// changed, through the pool, which records it, never by a forwarded call.
+	// changed, on the member's page, through the pool, which records it,
+	// never by a forwarded call.
 	MembersServer func(ctx context.Context, id string) (bool, error)
 }
 
@@ -48,7 +49,7 @@ var serverCall = regexp.MustCompile(`^/v1/servers/([A-Za-z0-9._:-]+)(/retire|/de
 var membersOnly = map[string]string{
 	"POST /retire":     ": retire it on the member's page, so the pool knows",
 	"DELETE ":          ": retire it on the member's page, so the pool knows",
-	"PUT /deployments": ", and the pool keeps what it runs: change it through the pool",
+	"PUT /deployments": ", and the pool keeps what it runs: change it on the member's page",
 }
 
 // membersServerIn answers the member's server a call would change, if the

@@ -267,3 +267,20 @@ func (a API) retireMemberServer(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, toMemberServer(s))
 }
+
+// setMemberServerDeployments changes what a member's server runs, for the operator.
+func (a API) setMemberServerDeployments(w http.ResponseWriter, r *http.Request) {
+	by, ok := a.operator(w, r)
+	if !ok {
+		return
+	}
+	var body contracts.ServerDeployments
+	if !parse(w, r, &body, bodyLimit) {
+		return
+	}
+	s, err := a.Members.SetServerDeployments(r.Context(), by, r.PathValue("id"), r.PathValue("server"), body.Deployments)
+	if a.failed(w, err) {
+		return
+	}
+	reply(w, toMemberServer(s))
+}

@@ -4,8 +4,9 @@
 // pool mailed, she takes her server's credential, her server and the
 // operator's serve a week, and she is paid her share of what the node
 // redeemed, once, though the pool crashes while her payment waits to be
-// mined. Her server's agent, the node and rotation are fleet/contracttest's:
-// here a relay's usage report stands for them.
+// mined. Then the operator moves her server to another deployment. Her
+// server's agent, the node and rotation are fleet/contracttest's: here a
+// relay's usage report stands for them.
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test';
 import { Wallet, api } from '@lfm/test-regions';
 import {
@@ -105,7 +106,7 @@ interface PayoutLine {
   readonly tx_hash: string;
 }
 
-test('Alice applies, is approved, serves, and is paid her share once, though the pool crashes mid-send', async ({ browser }) => {
+test('Alice applies, is approved, serves, is paid her share once though the pool crashes mid-send, and is moved', async ({ browser }) => {
   const problems: string[] = [];
   const member = await open(browser, MEMBER_ORIGIN, problems);
   const admin = await open(browser, ADMIN_ORIGIN, problems);
@@ -231,6 +232,23 @@ test('Alice applies, is approved, serves, and is paid her share once, though the
   expect((await chain<{ status: string }>('eth_getTransactionReceipt', [sent])).status).toBe('0x1');
   expect((await balance(alice.address)) - startingBalance).toBe(85_000_000_000_000_000n);
   expect(BigInt(await chain<string>('eth_getTransactionCount', [payoutWallet.address, 'latest']))).toBe(1n);
+
+  // 7. Change: the operator moves her server from chat to image on her member page. Fleet control and the pool
+  // both hold it, the audit log has it, and her servers page shows it.
+  await admin.goto(`/members/${id}?region=us-east`);
+  await admin.getByRole('button', { name: 'Change what alice-4090s runs' }).click();
+  const choosing = admin.getByRole('dialog');
+  await expect(choosing.getByRole('checkbox', { name: /^chat/ })).toBeChecked();
+  await choosing.getByRole('checkbox', { name: /^chat/ }).uncheck();
+  await choosing.getByRole('checkbox', { name: /^image/ }).check();
+  await choosing.getByRole('button', { name: 'Save what it runs' }).click();
+  await expect(admin.getByRole('dialog')).toHaveCount(0);
+  await expect(admin.getByRole('row', { name: /alice-4090s/ }).getByRole('cell').nth(1)).toHaveText('image');
+  expect((await toFleet<{ deployments: string[] }>('us-east', 'GET', `/v1/servers/${server}`)).deployments).toEqual(['image']);
+  const { entries } = await asOperator<{ entries: { action: string; subject: string; detail: string }[] }>('us-east', 'GET', '/v1/audit');
+  expect(entries[0]).toMatchObject({ action: 'member_server.deployments', subject: server, detail: 'image' });
+  await member.getByRole('link', { name: 'Servers', exact: true }).click();
+  await expect(card.getByRole('table', { name: 'What it runs' }).getByRole('row', { name: /image/ })).toBeVisible();
 
   expect(problems, 'what the browsers blocked or threw').toEqual([]);
 });

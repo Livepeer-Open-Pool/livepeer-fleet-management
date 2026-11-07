@@ -172,3 +172,16 @@ func TestRetiresAMembersServer(t *testing.T) {
 		t.Fatalf("asked %+v", *asked)
 	}
 }
+
+func TestChangesWhatAMembersServerRuns(t *testing.T) {
+	srv, asked := answering(t, map[string]string{
+		"PUT /v1/members/3f9a2c1b7d4e/servers/3f9a2c1b7d4e-1/deployments": example(t, "member-server"),
+	})
+	_, out, _ := run(t, srv, "operator-pool-token", "set-server-deployments", "3f9a2c1b7d4e", "3f9a2c1b7d4e-1", "chat")
+	mustSay(t, out, "3f9a2c1b7d4e-1")
+	mustSay(t, out, "chat")
+	want := []request{{"PUT", "/v1/members/3f9a2c1b7d4e/servers/3f9a2c1b7d4e-1/deployments", `{"deployments":["chat"]}`}}
+	if !reflect.DeepEqual(*asked, want) {
+		t.Fatalf("asked %+v", *asked)
+	}
+}

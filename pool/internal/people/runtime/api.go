@@ -56,6 +56,7 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/members/{id}/ban", a.banMember)
 	mux.HandleFunc("POST /v1/members/{id}/unban", a.unbanMember)
 	mux.HandleFunc("POST /v1/members/{id}/servers/{server}/retire", a.retireMemberServer)
+	mux.HandleFunc("PUT /v1/members/{id}/servers/{server}/deployments", a.setMemberServerDeployments)
 }
 
 func (a API) termsInForce(w http.ResponseWriter, r *http.Request) {
