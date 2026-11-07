@@ -1384,3 +1384,96 @@ func (v *UsageReport) Validate() error {
 		checkList("UsageReport.records", v.Records),
 	)
 }
+
+// UsageSummaryRow is what one server or deployment served in one hour or day.
+type UsageSummaryRow struct {
+	// The server's or deployment's id.
+	Key string `json:"key"`
+
+	// The start of the hour or the day, UTC. A record counts in the period its
+	// end falls in.
+	StartsAt string `json:"starts_at"`
+
+	// What it served was worth, exact.
+	ValueUSD string `json:"value_usd"`
+
+	Sessions int64 `json:"sessions"`
+
+	// The sessions' time together.
+	SessionMs int64 `json:"session_ms"`
+
+	// Single-shot requests.
+	Requests int64 `json:"requests"`
+}
+
+var usageSummaryRowKeys = []string{"key", "starts_at", "value_usd", "sessions", "session_ms", "requests"}
+
+var usageSummaryRowKeyPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var usageSummaryRowValueUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
+
+// UnmarshalJSON decodes an UsageSummaryRow strictly: every field must be present and valid.
+func (v *UsageSummaryRow) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "UsageSummaryRow", usageSummaryRowKeys); err != nil {
+		return err
+	}
+	type plain UsageSummaryRow
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *UsageSummaryRow) Validate() error {
+	return firstError(
+		checkPattern("UsageSummaryRow.key", v.Key, usageSummaryRowKeyPattern),
+		checkDateTime("UsageSummaryRow.starts_at", v.StartsAt),
+		checkPattern("UsageSummaryRow.value_usd", v.ValueUSD, usageSummaryRowValueUSDPattern),
+		checkMin("UsageSummaryRow.sessions", v.Sessions, 0),
+		checkMin("UsageSummaryRow.session_ms", v.SessionMs, 0),
+		checkMin("UsageSummaryRow.requests", v.Requests, 0),
+	)
+}
+
+// UsageSummary is the usage log summed by server or deployment, by hour or
+// day, over a range of time.
+type UsageSummary struct {
+	Group string `json:"group"`
+
+	Period string `json:"period"`
+
+	// Records ending at or after this count.
+	From string `json:"from"`
+
+	// Records ending before this count.
+	To string `json:"to"`
+
+	// By period, then key; a period with no usage has no row.
+	Rows []UsageSummaryRow `json:"rows"`
+}
+
+var usageSummaryKeys = []string{"group", "period", "from", "to", "rows"}
+
+// UnmarshalJSON decodes an UsageSummary strictly: every field must be present and valid.
+func (v *UsageSummary) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "UsageSummary", usageSummaryKeys); err != nil {
+		return err
+	}
+	type plain UsageSummary
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *UsageSummary) Validate() error {
+	return firstError(
+		checkEnum("UsageSummary.group", v.Group, "server", "deployment"),
+		checkEnum("UsageSummary.period", v.Period, "hour", "day"),
+		checkDateTime("UsageSummary.from", v.From),
+		checkDateTime("UsageSummary.to", v.To),
+		checkList("UsageSummary.rows", v.Rows),
+	)
+}

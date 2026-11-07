@@ -1,0 +1,13 @@
+{
+  "title": "UsageSummary",
+  "description": "The usage log summed by server or deployment, by hour or day, over a range of time.",
+  "type": "object",
+  "required": ["group", "period", "from", "to", "rows"],
+  "properties": {
+    "group": { "type": "string", "enum": ["server", "deployment"] },
+    "period": { "type": "string", "enum": ["hour", "day"] },
+    "from": { "type": "string", "format": "date-time", "description": "Records ending at or after this count." },
+    "to": { "type": "string", "format": "date-time", "description": "Records ending before this count." },
+    "rows": { "type": "array", "items": { "$ref": "usage-summary-row.schema.json" }, "description": "By period, then key; a period with no usage has no row." }
+  }
+}
