@@ -11,7 +11,7 @@ Who can reach what, and which secret lives where.
 | Desired state | Signed by fleet control with an Ed25519 key, over the server's id, the time of issue and the file. The agent accepts a file only if the operator's key verifies it, it names this server, it is no older than the one the agent runs, and the agent's own allowlist accepts it: app containers on private networks, nothing reaching outside them. The relay only carries it. |
 | Relay to server | Only requests for sessions bound to that server. Payment headers are removed, so a test looks like paid work. |
 | Fallback media path | The agent forwards only the node's hostname, from a listener on the server's own network, and the relay forwards only to the node's TLS proxy (`node_tls_address`), refusing any stream that asks for anything else. TLS runs end to end between app and node; the relay sees encrypted bytes. Neither is an open proxy. |
-| Pool to fleet control | An authenticated API on the private network. |
+| Pool to fleet control | An authenticated API on the private network. The pool calls it with the operator's API token, read from the file `control_token_file` names. |
 | Relays to fleet control | The relays' token, kept by fleet control as its SHA-256, opens only `/v1/relay/`; the operator's token opens the rest. A relay learns each server's credential only as its SHA-256, and a replaced or removed credential closes the server's tunnel at once. |
 | Fleet console and CLI | Reach only the Control API, after the operator signs in; the CLI uses an API token. |
 | Redemption reader | Read-only, on the node's host, as the node's user. |

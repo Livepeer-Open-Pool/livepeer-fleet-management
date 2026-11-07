@@ -82,6 +82,16 @@ when that one has closed, so a late arrival is paid late rather than lost.
   already returned. After a restart it reads every settled ticket again; the
   pool keeps one per signature.
 
+- **2026-11-07. The ledger is the pool service's own SQLite database**
+  (`lfm-7n7.2`). It reads fleet control's usage log every minute, a page of
+  500 at a time after its cursor, and books each page with the cursor that
+  follows it in one transaction, so a crash between pages loses nothing and
+  doubles nothing. A record whose id it already holds is skipped. Each is
+  booked in the window `types.BookedIn` gives it, from the windows that have
+  closed; the ISO-week rule lives in `types.WindowOf` alone, so changing it is
+  one function. The pool reads with the operator's API token, since fleet
+  control has one.
+
 ## Surprises
 
 - **2026-11-07.** The node writes settled times as RFC 3339 text with
