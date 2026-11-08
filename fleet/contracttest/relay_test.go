@@ -793,6 +793,9 @@ func (s *stack) pushFakeApp() string {
 
 func (s *stack) up(services ...string) {
 	s.t.Helper()
+	if len(services) == 0 {
+		return // Compose would start every service
+	}
 	args := append([]string{"up", "--detach", "--build", "--wait", "--wait-timeout", "180"}, services...)
 	if out, err := s.run(10*time.Minute, args...); err != nil {
 		s.t.Fatalf("compose up: %v\n%s", err, out)
