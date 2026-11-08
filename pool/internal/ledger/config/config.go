@@ -33,6 +33,10 @@ type Config struct {
 	// SettleDelay is how long after its end a window waits to close, for
 	// what is still on its way: ten minutes by default.
 	SettleDelay time.Duration
+	// ClockOffset moves the pool's clock ahead of the real one, so a test
+	// stack can close a week without waiting for it: zero by default. The
+	// clock provider refuses it on any chain but a local test chain.
+	ClockOffset time.Duration
 }
 
 // Parse reads the pool service's JSON config, and the Control API token from
@@ -49,6 +53,7 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		ControlTokenFile string `json:"control_token_file"`
 		PollEvery        string `json:"poll_every"`
 		SettleDelay      string `json:"settle_delay"`
+		ClockOffset      string `json:"clock_offset"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
@@ -96,6 +101,13 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 			return Config{}, errors.New("pool config: settle_delay must be a duration of zero or more, such as 10m")
 		}
 		cfg.SettleDelay = delay
+	}
+	if raw.ClockOffset != "" {
+		offset, err := time.ParseDuration(raw.ClockOffset)
+		if err != nil || offset < 0 {
+			return Config{}, errors.New("pool config: clock_offset must be a duration of zero or more, such as 168h")
+		}
+		cfg.ClockOffset = offset
 	}
 	return cfg, nil
 }

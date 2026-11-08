@@ -49,7 +49,9 @@ When this is done, three claims the earlier steps could not make are tested:
 | A devnet: Livepeer's contracts on anvil, from a pinned protocol commit | `lfm-c2w.2` | — |
 | A paid node on the devnet | `lfm-c2w.3` | `.2` |
 | A customer pays through the node's signer, and winning tickets are redeemed | `lfm-c2w.4` | `.3` |
-| The end-to-end run, nightly | `lfm-c2w.5` | `.4` |
+| The pool's clock can run ahead, on a test chain only | `lfm-c2w.9` | — |
+| The local stack gives members a working agent command | `lfm-c2w.10` | — |
+| The end-to-end run, nightly | `lfm-c2w.5` | `.4`, `.9`, `.10` |
 | The faults the testing strategy names, each tested | `lfm-c2w.6` | — |
 | `make load`: what one relay carries | `lfm-c2w.7` | — |
 | Set the scaling triggers from what `make load` measured | `lfm-c2w.8` | `.7` |
@@ -134,6 +136,17 @@ writes the numbers into RELIABILITY and the scaling stages.
   money three ways: the node's settled tickets, the signer's deposit on
   chain, and the pool's ledger, which must agree to the wei, also after the
   reader restarts and delivers everything again.
+
+- **2026-11-07. The week closes by moving the pool's clock** (`lfm-c2w.9`).
+  The node stamps a redemption with the time it settled, so the run's
+  redemptions fall in the current week, which closes only after next
+  Monday. The pool gains one clock, which a test stack moves ahead with
+  `clock_offset`: the run restarts the pool a week and an hour ahead once
+  the ledger holds the week's redemptions and usage. The pool refuses an
+  offset unless it pays on the local test chain, so no pool paying real
+  money can close a week early. Rejected: a fake time library, which Go's
+  static binaries ignore; and scheduling the run across a Monday, which
+  makes it weekly.
 
 ## Questions to answer first
 

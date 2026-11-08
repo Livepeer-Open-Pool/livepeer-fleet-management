@@ -83,3 +83,22 @@ func TestRefusesWhatItCannotUse(t *testing.T) {
 		}
 	}
 }
+
+// A test stack moves the pool's clock ahead, so a week closes without
+// waiting for it; the clock provider decides where that is allowed.
+func TestReadsAClockOffset(t *testing.T) {
+	cfg, err := config.Parse([]byte(`{`+base+`}`), files)
+	if err != nil || cfg.ClockOffset != 0 {
+		t.Fatalf("no offset by default: got %+v, %v", cfg, err)
+	}
+	cfg, err = config.Parse([]byte(`{`+base+`, "clock_offset": "168h"}`), files)
+	if err != nil || cfg.ClockOffset != 168*time.Hour {
+		t.Fatalf("got %+v, %v", cfg, err)
+	}
+	for name, offset := range map[string]string{"negative": `"-1h"`, "not a duration": `"a week"`} {
+		if _, err := config.Parse([]byte(`{`+base+`, "clock_offset": `+offset+`}`), files); err == nil ||
+			!strings.Contains(err.Error(), "clock_offset") {
+			t.Errorf("a %s offset: got %v", name, err)
+		}
+	}
+}
