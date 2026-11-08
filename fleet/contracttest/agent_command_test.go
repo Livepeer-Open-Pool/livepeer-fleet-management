@@ -70,12 +70,19 @@ func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T
 }
 
 // ownersAgent runs the agent command fleet control gave, as a server's owner
-// pastes it, with what the stack needs: its network, its Docker socket, and
-// names of its own for the agent's container, volume and apps, so stacks run
-// side by side. It answers the container's name.
+// pastes it, on the stack's network. It answers the container's name.
 func ownersAgent(t *testing.T, stack *stack, command string) string {
 	t.Helper()
-	name := stack.project + "-owner-agent"
+	return pastedAgent(t, command, stack.project+"-owner-agent", stack.dockerSocket, stack.project+"_wan")
+}
+
+// pastedAgent runs an agent command as its owner pastes it, with what a test
+// needs: the network it reaches its relay on, the Docker socket on this host,
+// names of its own for the agent's container, volume and apps, so stacks run
+// side by side, and any further docker run arguments. It answers the
+// container's name.
+func pastedAgent(t *testing.T, command, name, socket, network string, extra ...string) string {
+	t.Helper()
 	args := strings.Fields(command)
 	if len(args) < 3 || args[0] != "docker" || args[1] != "run" {
 		t.Fatalf("not a docker run: %q", command)
@@ -85,17 +92,17 @@ func ownersAgent(t *testing.T, stack *stack, command string) string {
 		case a == "fleet-agent" && args[i-1] == "--name":
 			args[i] = name
 		case a == "/var/run/docker.sock:/var/run/docker.sock":
-			args[i] = stack.dockerSocket + ":/var/run/docker.sock"
+			args[i] = socket + ":/var/run/docker.sock"
 		case strings.HasPrefix(a, "fleet-agent:"):
 			args[i] = name + ":" + strings.TrimPrefix(a, "fleet-agent:")
 		}
 	}
-	args = append([]string{"run", "--network", stack.project + "_wan",
-		"-e", "FLEET_AGENT_CONTAINER=" + name, "-e", "FLEET_COMPOSE_PROJECT=" + name}, args[2:]...)
+	run := append([]string{"run", "--network", network, "-e", "FLEET_AGENT_CONTAINER=" + name, "-e", "FLEET_COMPOSE_PROJECT=" + name}, extra...)
+	args = append(run, args[2:]...)
 	t.Cleanup(func() {
 		if t.Failed() {
 			out, _ := exec.Command("docker", "logs", name).CombinedOutput()
-			t.Logf("the owner's agent's log:\n%s", out)
+			t.Logf("the log of agent %s:\n%s", name, out)
 		}
 		_ = exec.Command("docker", "rm", "--force", name).Run()
 		_ = exec.Command("docker", "compose", "-p", name, "down", "--volumes", "--remove-orphans").Run()

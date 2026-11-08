@@ -1,0 +1,175 @@
+# The Fleet Manager on an orchestrator's host: the node, fleet control, one
+# relay, the console, and Caddy in front. deploy/README.md says how to set it
+# up; every name and port comes from .env beside this file, and every secret
+# from a file in secrets/.
+#
+# What faces the internet, all through this host's one address:
+#   TCP 443 and 80  Caddy: the node's public address (NODE_HOST), and the
+#                   relay's WebSocket tunnel (RELAY_HOST); 80 answers ACME
+#   UDP 443         the relay's QUIC tunnel, on RELAY_HOST
+# Fleet control's API and the console listen on 127.0.0.1 only.
+name: fleet
+
+services:
+  # The orchestrator, unchanged. node.env holds its own settings: the chain,
+  # its account and its payments (docs at github.com/livepeer/node). The
+  # settings below are the Fleet Manager's: relays register its apps with the
+  # bootstrap secret, from runner addresses on this host's own network, and
+  # servers' apps call back to its public address.
+  node:
+    image: ${NODE_IMAGE:-ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27}
+    command: ["orchestrator", "--config="]
+    env_file: [node.env]
+    environment:
+      LIVEPEER_ORCHESTRATOR_BOOTSTRAP_SECRET_FILE: /run/secrets/node_bootstrap
+      LIVEPEER_ORCHESTRATOR_LISTEN: unsafe@0.0.0.0:8935
+      LIVEPEER_ORCHESTRATOR_METRICS_LISTEN: unsafe@0.0.0.0:8936
+      LIVEPEER_ORCHESTRATOR_SERVICE_URL: https://${NODE_HOST:?set NODE_HOST in .env}:${HTTPS_PORT:-443}
+      LIVEPEER_ORCHESTRATOR_RUNNER_SERVICE_URL: https://${NODE_HOST}:${HTTPS_PORT:-443}
+      LIVEPEER_ORCHESTRATOR_RUNNER_GRANTS: ${FLEET_SUBNET:-172.29.0.0/24}
+    secrets: [node_bootstrap]
+    volumes:
+      - node-data:/data
+    restart: unless-stopped
+
+  # Fleet control: servers, credentials, deployments, prices and usage, on
+  # SQLite. Its API is the operator's, on 127.0.0.1 only.
+  fleet-control:
+    image: ghcr.io/livepeer-open-pool/fleet-control:${FLEET_VERSION:?set FLEET_VERSION in .env}
+    command: ["-config", "/etc/fleet/control.json"]
+    configs:
+      - source: control
+        target: /etc/fleet/control.json
+      - source: relay_quic_cert # each credential's agent command carries it
+        target: /etc/fleet/relay-quic.crt
+    secrets: [api_token, relay_token]
+    volumes:
+      - control-data:/var/lib/fleet-control
+    ports:
+      - 127.0.0.1:${CONTROL_PORT:-8080}:8080
+    restart: unless-stopped
+
+  # The relay: the node's runner. It registers the deployments of the servers
+  # connected to it, and takes their tunnels: WebSockets through Caddy, and
+  # QUIC itself, with the certificate the agent command carries.
+  relay:
+    image: ghcr.io/livepeer-open-pool/fleet-relay:${FLEET_VERSION}
+    command: ["-config", "/etc/fleet/relay.json"]
+    configs:
+      - source: relay
+        target: /etc/fleet/relay.json
+      - source: relay_quic_cert
+        target: /etc/fleet/relay-quic.crt
+    secrets: [node_bootstrap, relay_token, relay_quic_key]
+    volumes:
+      - relay-state:/var/lib/fleet-relay
+    ports:
+      - ${QUIC_PORT:-443}:${QUIC_PORT:-443}/udp
+    depends_on:
+      node: {condition: service_started}
+      fleet-control: {condition: service_healthy}
+    restart: unless-stopped
+
+  # The fleet console, on 127.0.0.1 only, calling fleet control's API there.
+  console:
+    image: ghcr.io/livepeer-open-pool/fleet-console:${FLEET_VERSION}
+    environment:
+      FLEET_API_URL: http://127.0.0.1:${CONTROL_PORT:-8080}
+    ports:
+      - 127.0.0.1:${CONSOLE_PORT:-8081}:8080
+    restart: unless-stopped
+
+  # TLS for the node's public address and the relay's WebSocket tunnel, with
+  # certificates from Let's Encrypt. Its HTTP/3 is off: UDP 443 is the relay's.
+  caddy:
+    image: caddy:2.11.7-alpine
+    environment:
+      NODE_HOST: ${NODE_HOST}
+      RELAY_HOST: ${RELAY_HOST:?set RELAY_HOST in .env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+      HTTPS_PORT: ${HTTPS_PORT:-443}
+      HTTP_PORT: ${HTTP_PORT:-80}
+      CERT_ISSUER: ${CERT_ISSUER:-acme}
+    configs:
+      - source: caddyfile
+        target: /etc/caddy/Caddyfile
+    volumes:
+      - caddy-data:/data
+      - caddy-config:/config
+    ports:
+      - ${HTTPS_PORT:-443}:${HTTPS_PORT:-443}/tcp
+      - ${HTTP_PORT:-80}:${HTTP_PORT:-80}/tcp
+    networks:
+      default:
+        # The relay follows the node's events at its public address; on this
+        # network that leads to Caddy too.
+        aliases: ["${NODE_HOST}"]
+    restart: unless-stopped
+
+networks:
+  # This host's own network. The node lets runners register from it alone.
+  default:
+    ipam:
+      config:
+        - subnet: ${FLEET_SUBNET:-172.29.0.0/24}
+
+volumes:
+  node-data: {}
+  control-data: {}
+  relay-state: {}
+  caddy-data: {}
+  caddy-config: {}
+
+secrets:
+  # Made once with the commands in deploy/README.md. Compose mounts each file
+  # as it is; the secrets folder, readable by its owner alone, keeps them
+  # private on the host. The node reads its secret byte for byte, so the
+  # file ends without a newline.
+  node_bootstrap:
+    file: secrets/node_bootstrap
+  api_token:
+    file: secrets/api_token
+  relay_token:
+    file: secrets/relay_token
+  relay_quic_key:
+    file: secrets/relay-quic.key
+
+configs:
+  caddyfile:
+    file: Caddyfile
+  relay_quic_cert:
+    file: secrets/relay-quic.crt
+  control:
+    content: |
+      {
+        "listen": ":8080",
+        "database": "/var/lib/fleet-control/fleet.db",
+        "api_token_file": "/run/secrets/api_token",
+        "relay_token_file": "/run/secrets/relay_token",
+        "signing_key_file": "/var/lib/fleet-control/signing.key",
+        "console_origins": ["http://127.0.0.1:${CONSOLE_PORT:-8081}"],
+        "agent": {
+          "image": "ghcr.io/livepeer-open-pool/fleet-agent:${FLEET_VERSION}",
+          "relay_url": "wss://${RELAY_HOST}:${HTTPS_PORT:-443}/tunnel",
+          "relay_quic": "${RELAY_QUIC_HOST:-${RELAY_HOST}}:${QUIC_PORT:-443}",
+          "relay_ca_file": "/etc/fleet/relay-quic.crt"
+        }
+      }
+  relay:
+    content: |
+      {
+        "relay_id": "relay-1",
+        "listen": ":7000",
+        "public_url": "http://relay:7000",
+        "tunnel_listen": ":7443",
+        "quic_listen": ":${QUIC_PORT:-443}",
+        "tls_cert_file": "/etc/fleet/relay-quic.crt",
+        "tls_key_file": "/run/secrets/relay_quic_key",
+        "node_url": "http://node:8935",
+        "node_tls_address": "caddy:${HTTPS_PORT:-443}",
+        "node_metrics_url": "${NODE_METRICS_URL:-}",
+        "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
+        "state_dir": "/var/lib/fleet-relay",
+        "control_url": "http://fleet-control:8080",
+        "control_token_file": "/run/secrets/relay_token"
+      }
