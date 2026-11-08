@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"encoding/csv"
 	"flag"
 	"fmt"
 	"io"
@@ -162,7 +163,7 @@ func (c *command) servers(args []string) error {
 
 func (c *command) server(args []string) error {
 	if len(args) == 0 {
-		return fmt.Errorf("%w: fleet server show|add|assign|hold|release|retire|credential|tests", errUsage)
+		return fmt.Errorf("%w: fleet server show|add|assign|hold|release|cap|retire|credential|tests", errUsage)
 	}
 	verb, rest := args[0], args[1:]
 	switch verb {
@@ -170,6 +171,8 @@ func (c *command) server(args []string) error {
 		return c.addServer(rest)
 	case "hold":
 		return c.hold(rest)
+	case "cap":
+		return c.capInstance(rest)
 	}
 	switch {
 	case verb == "show" && len(rest) == 1, verb == "retire" && len(rest) == 1:
@@ -240,9 +243,15 @@ func (c *command) addServer(args []string) error {
 	return c.show(issued, func(w io.Writer) { printCredential(w, issued) })
 }
 
+// printCredential shows a credential, once, with the command that starts the
+// server's agent when fleet control gives one.
 func printCredential(w io.Writer, issued contracts.ServerCredential) {
 	fmt.Fprintf(w, "server %s\ncredential: %s\n", issued.Server.ID, issued.Credential)
-	fmt.Fprintln(w, "This is shown once: put it in the file the server's agent names as credential_file.")
+	if issued.AgentCommand == "" {
+		fmt.Fprintln(w, "This is shown once: put it in the file the server's agent names as credential_file.")
+		return
+	}
+	fmt.Fprintf(w, "This is shown once. Start the server's agent with it, on the server:\n\n  %s\n", issued.AgentCommand)
 }
 
 func (c *command) hold(args []string) error {
@@ -263,6 +272,31 @@ func (c *command) hold(args []string) error {
 	return c.show(in, func(w io.Writer) { fmt.Fprintf(w, "%s %s: %s, held: %s\n", rest[0], rest[1], in.Rotation, in.Reason) })
 }
 
+// capInstance caps the sessions an instance takes; 0 gives it its
+// deployment's capacity again.
+func (c *command) capInstance(args []string) error {
+	const how = "server cap <id> <deployment> <sessions>, a whole number; 0 for its deployment's capacity"
+	if err := want(args, 3, how); err != nil {
+		return err
+	}
+	n, err := strconv.ParseInt(args[2], 10, 64)
+	if err != nil {
+		return fmt.Errorf("%w: fleet %s", errUsage, how)
+	}
+	var in contracts.Instance
+	path := "/v1/servers/" + escape(args[0]) + "/instances/" + escape(args[1]) + "/capacity"
+	if err := c.call(http.MethodPut, path, contracts.InstanceCapacity{Capacity: n}, &in); err != nil {
+		return err
+	}
+	return c.show(in, func(w io.Writer) {
+		if in.Capacity == 0 {
+			fmt.Fprintf(w, "%s %s: takes its deployment's capacity\n", args[0], args[1])
+			return
+		}
+		fmt.Fprintf(w, "%s %s: takes %d sessions\n", args[0], args[1], in.Capacity)
+	})
+}
+
 func (c *command) signingKey(args []string) error {
 	if err := want(args, 0, "signing-key"); err != nil {
 		return err
@@ -280,6 +314,7 @@ func (c *command) usage(args []string) error {
 	period := fs.String("period", "day", "hour or day")
 	from := fs.String("from", "", "the first day or time, as 2026-11-07 or 2026-11-07T10:00:00Z")
 	to := fs.String("to", "", "the day or time it stops before")
+	asCSV := fs.Bool("csv", false, "print the rows as CSV, as the console exports them")
 	rest, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -291,6 +326,9 @@ func (c *command) usage(args []string) error {
 	var summary contracts.UsageSummary
 	if err := c.call(http.MethodGet, "/v1/usage/summary?"+q.Encode(), nil, &summary); err != nil {
 		return err
+	}
+	if *asCSV {
+		return usageCSV(c.env.Out, summary)
 	}
 	return c.show(summary, func(w io.Writer) {
 		rows := [][]string{}
@@ -307,6 +345,20 @@ func (c *command) usage(args []string) error {
 		}
 		table(w, []string{"STARTS", strings.ToUpper(summary.Group), "VALUE (USD)", "SESSIONS", "SESSION TIME", "REQUESTS"}, rows)
 	})
+}
+
+// usageCSV writes a usage summary's rows as the console exports them, for
+// the operator's own accounting: a header, then a line a row, ending CRLF.
+func usageCSV(w io.Writer, s contracts.UsageSummary) error {
+	out := csv.NewWriter(w)
+	out.UseCRLF = true
+	_ = out.Write([]string{"starts_at", s.Group, "value_usd", "sessions", "session_ms", "requests"})
+	for _, r := range s.Rows {
+		_ = out.Write([]string{r.StartsAt, r.Key, r.ValueUSD, strconv.FormatInt(r.Sessions, 10),
+			strconv.FormatInt(r.SessionMs, 10), strconv.FormatInt(r.Requests, 10)})
+	}
+	out.Flush()
+	return out.Error()
 }
 
 // moment turns a day, as 2026-11-07, into its start in UTC; a time stays.
