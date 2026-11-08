@@ -199,7 +199,7 @@ Each is answered in the bead that needs it, and recorded here:
   blocks deep by default, over a minute a ticket at a block a second, so
   the devnet finalizes two blocks deep. On Arbitrum One a backlog of
   winning tickets from one signer drains at the same pace, one finalization
-  at a time; `lfm-3ow` puts that in RELIABILITY.
+  at a time; RELIABILITY now says so (`lfm-3ow`).
 - **The relay trusted every o2r event, and the node's trickle drops them**
   (`lfm-c2w.7`, fixed in `lfm-n4f`). The first `make load` run refused
   31,527 requests at 8 in flight and left gpu-1 full after it: lost
