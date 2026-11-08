@@ -1,6 +1,10 @@
 # An operator's fleet
 
-Status: specified.
+Status: built. `make contract` installs it from `deploy/`, as
+[the install guide](../../deploy/README.md) says, with this checkout's images,
+and runs the relay, the agents and rotation against the pinned node; the
+console runs in a browser against fleet control, and the CLI against it in
+unit tests; `make devnet` reconciles usage with a node that charges.
 
 Dana runs a Livepeer orchestrator and twelve GPU servers in two colocation
 sites. The servers sit behind NAT and accept no inbound connections, and Dana
@@ -8,45 +12,94 @@ does not want to keep a static list of them in the node's configuration.
 
 ## Journey
 
-1. **Install beside the node.** Dana runs `livepeer/node`, fleet control and one
-   relay on the orchestrator's host. The relay holds the node's bootstrap
-   credential; the node is told to allow the relay's private address as a runner
-   destination.
-2. **Sign in.** Dana opens the fleet console, or uses the CLI with an API token.
+1. **Install beside the node.** Dana follows the install guide: the node,
+   fleet control, one relay, the console, and Caddy in front, on the
+   orchestrator's host, from the release's images. The relay holds the node's
+   bootstrap secret; the node lets runners register from the host's own
+   network alone.
+   `TestAnOperatorInstallsFromTheExample`.
+2. **Sign in.** Dana opens the fleet console, or uses the CLI, with the API
+   token. Console: 'signs in, adds a server and shows its credential once,
+   holds an instance, and signs out'. CLI:
+   `TestTheTokenComesFromTheEnvironmentOrAFile`.
 3. **Define a deployment.** The capability (`chat`), the container image pinned
-   by digest, the model and its revision, the mode (single-shot), the price in
-   USD per hour or per request, the session cap, and a test: a request and what
-   a good answer looks like. A test of an app that takes files, such as speech
-   to text, uploads one: a sample fleet control comes with, or a file Dana
-   uploaded once.
-4. **Add a server.** The console shows the server's credential once, with the
-   command that starts the fleet agent. Dana runs it on the server.
-5. **The server comes online.** The agent dials the relay, receives its desired
-   state, and starts the app. Fleet control tests the instance; when it passes,
-   Dana's rule puts it into rotation, and the node's discovery shows more
-   capacity for the deployment.
-6. **Customers use it.** Dana sees usage per server and per deployment, by hour
-   and by day, and exports it for her own accounting.
+   by digest, with the model in its command, the mode (single-shot), the price
+   in USD per hour or per request, the session cap, and a test: a request and
+   what a good answer looks like. A test of an app that takes files, such as
+   speech to text, uploads one: a sample fleet control comes with, or a file
+   Dana uploaded once. `TestADeploymentIsPutReadAndListed`,
+   `TestTheOperatorUploadsATestFileAndRelaysFetchIt`; console: 'creates a
+   deployment, changes its price and keeps it, writes its test, and deletes
+   it', 'uploads a file a test sends, and saves a test that uploads it'.
+4. **Add a server.** The console, or `fleet server add`, shows the server's
+   credential once, with the command that starts the fleet agent. Dana runs it
+   on the server. `TestEachCredentialComesWithTheCommandThatStartsTheAgent`,
+   `TestANewCredentialComesWithTheCommandThatStartsTheAgent`,
+   `TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives`.
+5. **The server comes online.** The agent dials the relay, over QUIC or a
+   WebSocket on TCP 443, receives its desired state, and starts the app. The
+   relay tests the instance; a pass takes it off probation and into rotation,
+   by fleet control's rule (three failures in a row take it out, three passes
+   bring it back), and the node's discovery shows more capacity for the
+   deployment. Contract test: 'an agent runs the apps its desired state names,
+   and they serve'; `TestPassingItsTestTakesAnInstanceOffProbation`.
+6. **Customers use it.** Dana sees usage per server and per deployment, by
+   hour and by day, and exports it for her own accounting, from the console or
+   `fleet usage --csv`. `TestTheOperatorReadsUsageByServerOrDeploymentByHourOrDay`,
+   `TestUsageIsReadByServerByHourAndExportedAsCSV`; console: 'shows what a
+   relay delivered, by deployment and by server, each day and hour, and
+   exports it'.
 7. **Change the price.** New sessions pay the new price; sessions already running
-   keep the one they started at.
+   keep the one they started at: the relay books each at the price agreed when
+   it was reserved, and the node keeps the price it quoted.
+   `TestASessionIsWorthItsTimeAtThePriceAgreedWhenItWasReserved`,
+   `TestAnUpdateChangesWhatTheRelayServes`.
 8. **Change what a server runs.** Dana gives a server other deployments from
    the console. Each instance it no longer runs leaves rotation and finishes
    its sessions before it goes; the new ones start on probation. Where a
    server's GPUs take more or fewer sessions than most, Dana caps what its
-   instance takes, above or below the deployment's capacity.
+   instance takes, above or below the deployment's capacity. Contract test: 'an
+   instance taken off its server finishes its session, then goes', 'an
+   instance capped takes only as many sessions as its cap';
+   `TestTheOperatorCapsAnInstance`.
 9. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
-   and is removed; its credential stops working.
+   and is removed; its credential stops working. Contract test: 'a retired
+   server finishes its session and is then refused'.
 
 ## Acceptance criteria
 
 - No server in the fleet has a public address, an open port, or an entry in the
-  node's static runner file.
+  node's static runner file. The agent dials out and publishes nothing; its
+  apps are reached only through its tunnel; the install names no runner file.
+  Contract test: 'reaches the app only through the tunnel';
+  `TestTheGeneratedFileIsWhatAServerRuns`; `TestAnOperatorInstallsFromTheExample`.
 - A price is set only in fleet control. Nothing a server sends can change what
-  the node charges.
-- A server that loses its network stops receiving new sessions at once, and the
-  sessions it was serving are released, so their customers stop being charged.
-- An instance that fails its test never enters rotation.
+  the node charges. Relays register each deployment at the price fleet control
+  gives, and the node takes registrations only with its bootstrap secret, which
+  no server holds. `TestTheSnapshotRegistersEveryDeploymentAtTheOperatorsPrice`;
+  contract test: 'a heartbeat without the bootstrap secret is refused'.
+- A server that loses its network stops receiving new sessions once its tunnel
+  goes quiet, at QUIC's 15 s idle timeout or TCP's 30 s, and the sessions it
+  was serving are released then, so their customers stop being charged.
+  Contract test: 'a server that loses its network has its session released and
+  its capacity taken off once its tunnel goes quiet' (measured on QUIC: 20 s
+  from the cut to the node releasing the session); for a server stopped
+  cleanly, at once: 'a session whose server leaves is released on the node'.
+- An instance that fails its test never enters rotation. Contract test: 'an
+  instance enters rotation once its test passes, and one that fails never
+  does'.
 - Every console action is also possible through the CLI and the Control API.
+  `TestTheOperatorRunsAFleetFromATerminal`,
+  `TestTheOperatorChangesDeploymentsAndServersFromATerminal`,
+  `TestTheOperatorCapsAnInstance`,
+  `TestTheOperatorListsAndUploadsTheFilesTestsSend`,
+  `TestUsageIsReadByServerByHourAndExportedAsCSV`.
 - Usage per deployment can be reconciled against the node's charge metrics for
   the same registration, and a drift larger than one payment interval per
-  session raises an alert.
+  session raises an alert. The node charges a live session every second and a
+  single-shot request once, so a relay beside a node that charges warns
+  (`usage_drift`) when the two part by more than two seconds a live session, or
+  by more than the requests under way.
+  `TestTheNodeChargingMoreThanTheRelayMeteredIsDrift` and the drift tests
+  beside it; `make devnet`: the node labels its charges as the relay reads them,
+  and the end-to-end run finds no drift.
