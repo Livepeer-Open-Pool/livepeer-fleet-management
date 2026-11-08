@@ -1,9 +1,17 @@
 package config_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
 	"errors"
+	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/config"
 	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
@@ -177,5 +185,65 @@ func TestAnAgentStartedByTheCommandReadsItsEnvironment(t *testing.T) {
 	env["FLEET_OPERATOR_KEY"] = "not a key"
 	if _, err := config.FromEnv(getenv); err == nil {
 		t.Fatal("took a key that is not one")
+	}
+}
+
+// selfSigned answers a new self-signed certificate for host.
+func selfSigned(t *testing.T, host string) *x509.Certificate {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: host}, DNSNames: []string{host},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cert, err := x509.ParseCertificate(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return cert
+}
+
+// The command fleet control gives carries the certificates to trust the
+// relay's QUIC by, each one's DER in base64, separated by commas, when no
+// public authority signed the relay's certificate. Without them the agent
+// trusts the system's roots.
+func TestAnAgentStartedByTheCommandTrustsTheRelaysQUICByTheCertificatesItCarries(t *testing.T) {
+	current, next, stranger := selfSigned(t, "relay.example"), selfSigned(t, "relay.example"), selfSigned(t, "relay.example")
+	env := map[string]string{
+		"FLEET_CREDENTIAL": "c0ffee", "FLEET_RELAY_URL": "wss://relay.example/tunnel", "FLEET_RELAY_QUIC": "relay.example:443",
+		"FLEET_OPERATOR_KEY": operatorKey,
+	}
+	getenv := func(name string) string { return env[name] }
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.RelayCAs != nil {
+		t.Fatalf("without FLEET_RELAY_CA: want the system's roots, got %v, %v", cfg.RelayCAs, err)
+	}
+
+	env["FLEET_RELAY_CA"] = base64.StdEncoding.EncodeToString(current.Raw) + "," + base64.StdEncoding.EncodeToString(next.Raw)
+	cfg, err := config.FromEnv(getenv)
+	if err != nil {
+		t.Fatal(err)
+	}
+	trusts := func(c *x509.Certificate) bool {
+		_, err := c.Verify(x509.VerifyOptions{Roots: cfg.RelayCAs, DNSName: "relay.example"})
+		return cfg.RelayCAs != nil && err == nil
+	}
+	if !trusts(current) || !trusts(next) || trusts(stranger) {
+		t.Fatalf("want the relay trusted by its two certificates and no other: %v %v %v", trusts(current), trusts(next), trusts(stranger))
+	}
+
+	for name, value := range map[string]string{
+		"not base64":        "not base64!",
+		"not a certificate": base64.StdEncoding.EncodeToString([]byte("hello")),
+		"an empty one":      base64.StdEncoding.EncodeToString(current.Raw) + ",",
+	} {
+		env["FLEET_RELAY_CA"] = value
+		if _, err := config.FromEnv(getenv); err == nil || !strings.Contains(err.Error(), "FLEET_RELAY_CA") {
+			t.Errorf("%s: want an error naming FLEET_RELAY_CA, got %v", name, err)
+		}
 	}
 }

@@ -89,6 +89,8 @@ services:
     configs:
       - source: control
         target: /etc/fleet/control.json
+      - source: relay_tls_cert # the command each credential comes with carries it
+        target: /etc/fleet/relay-ca.pem
     secrets:
       - source: api_token
         uid: "65532"
@@ -448,8 +450,9 @@ configs:
   # Inline, so Compose fills in this worktree's credential hash; the relay
   # never sees the credential itself. Each credential comes with the command
   # that starts the agent: gpu-3's image, built from dev/agent.Dockerfile as
-  # the release publishes it, dialing the relay's plain tunnel on the wan
-  # network, where production's is wss:// on 443.
+  # the release publishes it, dialing the relay's QUIC, trusted by the stack's
+  # self-signed certificate, or its plain tunnel on the wan network, where
+  # production's is wss:// on 443.
   control:
     content: |
       {
@@ -459,7 +462,8 @@ configs:
         "relay_token_file": "/run/secrets/relay_token",
         "signing_key_file": "/var/lib/fleet-control/signing.key",
         "console_origins": ["http://127.0.0.1:5173", "http://localhost:5173"],
-        "agent": {"image": "${LFM_PROJECT}-agent3", "relay_url": "ws://relay:7443/tunnel", "relay_quic": ""}
+        "agent": {"image": "${LFM_PROJECT}-agent3", "relay_url": "ws://relay:7443/tunnel", "relay_quic": "relay:7443",
+                  "relay_ca_file": "/etc/fleet/relay-ca.pem"}
       }
   relay:
     content: |
