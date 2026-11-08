@@ -31,6 +31,8 @@ from `dev/compose.yaml` on free ports. So far they cover:
 - each agent accepting the desired state fleet control signed for it, and one
   running its apps with Docker, which then serve requests through the node;
 - a deployment's new spec reaching that server through a rollout;
+- a server's owner starting the agent with the command fleet control gives
+  with its credential, the image the release publishes, which then serves;
 - the tunnel over QUIC, and its fallback to TCP;
 - a relay killed and restarted;
 - the runner stop callback releasing a session whose server left;
