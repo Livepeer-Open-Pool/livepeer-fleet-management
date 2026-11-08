@@ -1,0 +1,10 @@
+# The console's image reads the web workspace and its own host files only; the
+# repository's .dockerignore, which leaves web out of the Go images, does not
+# apply to it.
+**
+!web/
+!dev/console/
+web/**/node_modules
+web/**/dist
+web/**/test-results
+web/**/playwright-report
