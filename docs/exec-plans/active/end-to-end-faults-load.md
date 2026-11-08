@@ -170,6 +170,15 @@ writes the numbers into RELIABILITY and the scaling stages.
   fake app gains `?bytes=N` on a live start, to publish media in 1 MiB
   segments and time it.
 
+- **2026-11-08. The scaling triggers** (`lfm-c2w.8`). Stage 1 moves on at
+  80% of the request rate one relay carried (2,000 of 2,600 a second), at a
+  p99 above 10 ms, or when tunnelled media nears the relay's bandwidth: the
+  request rate is what limited it, while 500 held sessions cost it nothing
+  measurable. The numbers come from a machine shared with the node, the
+  agents and the apps, so they are floors; RELIABILITY and the stages say
+  to measure again on a relay's own hardware. Stage 2's trigger stays the
+  node's documented limits.
+
 ## Questions to answer first
 
 Each is answered in the bead that needs it, and recorded here:

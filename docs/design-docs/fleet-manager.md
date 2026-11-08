@@ -278,11 +278,13 @@ The payout sequence is in [settlement](settlement.md#closing-a-window).
 ## Scaling
 
 Each stage adds capacity without changing the design. Moving on is triggered by
-a measurement from the load tests, not a guess.
+a measurement from the load tests, not a guess. The relay's thresholds come
+from one machine that also ran the node, the agents and the apps; run
+`make load` on the relay's own hardware before relying on them.
 
 | Stage | Shape | Move on when |
 | --- | --- | --- |
-| 1 | One node. Fleet control and one relay in one process, on SQLite. | A relay's CPU, bandwidth or connection count nears its measured limit, or relay upgrades must not drop sessions. |
+| 1 | One node. Fleet control and one relay in one process, on SQLite. | The relay sustains 2,000 single-shot requests a second, 80% of the 2,600 it carried in `make load`; or its p99 at the requests it carries exceeds 10 ms; or the media tunnelled through it nears its network's bandwidth; or relay upgrades must not drop sessions. [RELIABILITY](../RELIABILITY.md#what-one-relay-carries) says where these come from. |
 | 2 | One node, N relays as separate processes, one fleet control. | The node nears 10,000 concurrent sessions or 512 registrations, or one region outgrows one node. |
 | 3 | Several nodes per region, and more regions. Each node has its own relays and redemption reader; fleet control and the pool stay one per region, fleet control on PostgreSQL once it must survive a host failure. | — |
 
