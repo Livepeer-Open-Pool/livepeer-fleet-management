@@ -200,3 +200,21 @@ func TestAnOlderFileGainsThePoolsPortSecretsAndFirstDay(t *testing.T) {
 		}
 	}
 }
+
+// The devnet's signer publishes its payment API on the block's twelfth port,
+// where customers outside Compose reach it.
+func TestAWorktreeHasASignerPort(t *testing.T) {
+	env, _ := devenv.Allocate("/work/one", allFree)
+	if env.SignerPort != env.NodePort+11 {
+		t.Fatalf("the signer's port should be the block's twelfth: %+v", env)
+	}
+	file := filepath.Join(t.TempDir(), "env")
+	_ = os.WriteFile(file, []byte("LFM_PROJECT=lfm-0000abcd\nLFM_NODE_PORT=23650\nLFM_BOOTSTRAP_SECRET=abc\n"), 0o600)
+	older, err := devenv.LoadOrAllocate(file, "/work/one", allFree)
+	if err != nil || older.SignerPort != 23661 {
+		t.Fatalf("an older file gains the port from its block: %+v, %v", older, err)
+	}
+	if data, _ := os.ReadFile(file); !strings.Contains(string(data), "LFM_SIGNER_PORT=23661\n") {
+		t.Errorf("the file should now hold the signer's port:\n%s", data)
+	}
+}

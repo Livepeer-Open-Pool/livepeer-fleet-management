@@ -39,4 +39,4 @@ FROM ${FOUNDRY}
 COPY --from=deploy /devnet /devnet
 EXPOSE 8545
 # A block a second keeps the stand-in feed's time fresh.
-ENTRYPOINT ["anvil", "--load-state", "/devnet/state.json", "--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--block-time", "1"]
+ENTRYPOINT ["anvil", "--load-state", "/devnet/state.json", "--host", "0.0.0.0", "--port", "8545", "--chain-id", "31337", "--block-time", "1", "--slots-in-an-epoch", "1"]

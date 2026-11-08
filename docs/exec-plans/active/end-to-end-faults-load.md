@@ -66,9 +66,9 @@ round, which the test initializes. The relay registers with it as it does
 off-chain. The signer's account has a TicketBroker deposit and reserve.
 
 **Paying and redeeming.** A client pays for a single-shot request and a live
-session through the signer. On the devnet the tickets win often, so a short
-run redeems several; the redemption reader reads them from the node's
-database as in production.
+session through the signer. On the devnet every ticket wins, so a short run
+redeems a few; the redemption reader reads them from the node's database as
+in production.
 
 **The end-to-end run** puts everything together: the agent's published image
 on a server container, fleet control, a relay, and the pool with its API. It
@@ -124,16 +124,38 @@ writes the numbers into RELIABILITY and the scaling stages.
   accounting needs. The node checks its feed's description says ETH / USD,
   which the stand-in now does.
 
+- **2026-11-07. Paying and redeeming** (`lfm-c2w.4`). The test is the
+  customer: it asks the node for work with the signer's address, takes the
+  402 challenge to the signer's `/generate-live-payment`, and asks again
+  with the two headers the signer answers; a live session pays again as it
+  runs. No gateway SDK is needed: the challenge's `payment_params` pass
+  through as they are. Every ticket wins, the largest winning probability
+  the node accepts, so the run is the same every time. The test checks the
+  money three ways: the node's settled tickets, the signer's deposit on
+  chain, and the pool's ledger, which must agree to the wei, also after the
+  reader restarts and delivers everything again.
+
 ## Questions to answer first
 
 Each is answered in the bead that needs it, and recorded here:
 
 - What a client needs to pay through the signer: the node's discovery,
   the signer's API, and the ticket parameters a devnet node offers.
+  Answered in `lfm-c2w.4`: no discovery, only the app's URL and the signer's
+  address. The node's 402 challenge carries its ticket parameters, which
+  the signer turns into the payment headers (`dev/README.md`, the devnet).
 - What the node sends when `reserved` arrives after the first request, and
   whether that fault can happen with the pinned node at all.
 
 ## Surprises
+
+- **Redemptions are one at a time per payer, each waiting for finality**
+  (`lfm-c2w.4`). The node submits a payer's next ticket only once the last
+  redemption is final, by the chain's `finalized` block. Anvil finalizes 64
+  blocks deep by default, over a minute a ticket at a block a second, so
+  the devnet finalizes two blocks deep. On Arbitrum One a backlog of
+  winning tickets from one signer drains at the same pace, one finalization
+  at a time; `lfm-3ow` puts that in RELIABILITY.
 
 ## Outcome
 

@@ -186,4 +186,20 @@ func TestTheDevnetHasLivepeersContractsAndAFreshPriceFeed(t *testing.T) {
 	if updated := time.Unix(word(t, latest, 3).Int64(), 0); time.Since(updated).Abs() > 10*time.Second {
 		t.Errorf("updated at %s, %s ago: the feed is stale", updated, time.Since(updated))
 	}
+
+	// The node redeems a payer's next ticket once the last redemption is
+	// final, so the devnet finalizes a block two blocks deep, not anvil's 64.
+	number := func(tag string) int64 {
+		t.Helper()
+		block, err := rpcObject(url, "eth_getBlockByNumber", tag, false)
+		hex, _ := block["number"].(string)
+		n, ok := new(big.Int).SetString(strings.TrimPrefix(hex, "0x"), 16)
+		if err != nil || !ok {
+			t.Fatalf("the %s block: %v, %v", tag, block, err)
+		}
+		return n.Int64()
+	}
+	if head, final := number("latest"), number("finalized"); head-final > 2 {
+		t.Errorf("block %d is final at block %d, %d deep; want at most 2", final, head, head-final)
+	}
 }
