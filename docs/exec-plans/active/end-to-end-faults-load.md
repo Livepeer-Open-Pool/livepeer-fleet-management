@@ -161,6 +161,15 @@ writes the numbers into RELIABILITY and the scaling stages.
   chain and the test must agree to the wei. `.github/workflows/nightly.yml`
   runs `make devnet` at 03:00 UTC, so a run never spans Monday 00:00.
 
+- **2026-11-08. `make load`** (`lfm-c2w.7`). A command against the running
+  stack, not a test: it measures, and prints what it measured with the
+  machine. It raises the deployments' capacities while it runs, so the
+  node refuses nothing it measures, and puts them back. Packet loss comes
+  from `tc netem` in a sidecar sharing the agent's network namespace, on the
+  interface that leads to the relay; this works under rootless Docker. The
+  fake app gains `?bytes=N` on a live start, to publish media in 1 MiB
+  segments and time it.
+
 ## Questions to answer first
 
 Each is answered in the bead that needs it, and recorded here:
@@ -182,6 +191,13 @@ Each is answered in the bead that needs it, and recorded here:
   the devnet finalizes two blocks deep. On Arbitrum One a backlog of
   winning tickets from one signer drains at the same pace, one finalization
   at a time; `lfm-3ow` puts that in RELIABILITY.
+- **The relay trusted every o2r event, and the node's trickle drops them**
+  (`lfm-c2w.7`, fixed in `lfm-n4f`). The first `make load` run refused
+  31,527 requests at 8 in flight and left gpu-1 full after it: lost
+  `released` events held places forever, and lost `reserved` events lost
+  usage. The relay now opens a session on its first request, ends a
+  single-shot one once answered, and reconciles against each heartbeat's
+  list of the node's live sessions.
 - **A contract test that started no agent started them all**
   (`lfm-c2w.5`). `compose up` with no service names starts every service,
   so the operator's agents connected, and gpu-3, which serves `applied`,

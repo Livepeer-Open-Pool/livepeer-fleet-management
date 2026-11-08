@@ -2,7 +2,7 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser journey devnet docs up down prime ready
+.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser journey load devnet docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -66,6 +66,9 @@ journey: web-deps ## The member journey through the member and admin sites, paid
 	@pnpm -C web/journey --silent e2e
 
 # A cold build fetches and compiles the protocol, which takes minutes, so the
+load: ## Measure what the local stack carries: requests and sessions through a relay, QUIC against TCP under loss, media (needs make up)
+	@go run ./tools/cmd/load
+
 # devnet is not part of check: .github/workflows/nightly.yml runs it each night.
 DEVNET_IMAGE ?= lfm-devnet:local
 devnet: ## Build the devnet image, Livepeer's contracts on anvil; read it with the pinned node, run the node paid on it, and the end-to-end run (needs Docker)

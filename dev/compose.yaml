@@ -309,6 +309,15 @@ services:
       relay: {condition: service_started}
       vector: {condition: service_started, required: false}
 
+  # tc and netem for make load, which runs this image in an agent's network
+  # namespace to make its link to the relay lose packets. Built by make load,
+  # never started.
+  netem:
+    build:
+      context: ..
+      dockerfile: dev/netem.Dockerfile
+    profiles: [load]
+
   # A registry the stack pushes the fake app to, so a desired state can pin
   # its image by digest; the host's Docker pulls it from here for gpu-3.
   registry:

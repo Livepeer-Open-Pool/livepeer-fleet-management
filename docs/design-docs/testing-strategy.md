@@ -119,6 +119,12 @@ runs each night. It builds the devnet, Livepeer's contracts on anvil
   payout. The test fails if her address receives a wei more or less than
   the settlement rule gives from what the node redeemed.
 
+`make load` (`tools/cmd/load`) measures the running local stack: requests
+and sessions through one relay, QUIC against TCP under packet loss, and media
+straight to the node against through a tunnel. It prints each measure with
+the machine it ran on (`dev/README.md`, Load); the scaling stages and
+RELIABILITY take their triggers and targets from what it measured.
+
 ## Rules
 
 - **Test lists first.** A bead's work starts from a written list of behaviors.

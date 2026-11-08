@@ -108,6 +108,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `tools/devseed` | Puts the local stack's deployments and servers into fleet control through the Control API, and writes each server's credential for its agent | exists |
 | `tools/devnet` | The devnet image's test: anvil with Livepeer's protocol contracts from `dev/devnet`, read with the pinned node's own chain commands (`make devnet`) | exists |
 | `tools/tlsproxy` | The local stack's stand-in for the HTTPS proxy in front of the node's public address | exists |
+| `tools/load`, `tools/cmd/load` | `make load`: requests and sessions through one relay, QUIC against TCP under packet loss, and media straight to the node against through a tunnel, measured on the running local stack | exists |
 | `e2e/` | The devnet end-to-end run | planned |
 
 `contracts/`, `fleet/`, `pool/` and `tools/` are separate Go modules in one

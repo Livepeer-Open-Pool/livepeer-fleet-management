@@ -16,8 +16,9 @@ import (
 // recording what the app sent.
 type node struct {
 	mu       sync.Mutex
-	channels string // the token and body of the channels callback
-	segment  string // the path and body of the published segment
+	channels string         // the token and body of the channels callback
+	segment  string         // the path and body of the first published segment
+	sizes    map[string]int // each published segment's path, and its size
 }
 
 func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -29,7 +30,13 @@ func (n *node) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		n.channels = r.Header.Get("Livepeer-Session-Token") + " " + string(body)
 		_, _ = io.WriteString(w, `{"channels":[{"name":"out","channel_name":"channel_abc-out","url":"http://public/ai/trickle/channel_abc-out","internal_url":"http://`+r.Host+`/ai/trickle/channel_abc-out","mime_type":"text/plain"}]}`)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/ai/trickle/"):
-		n.segment = r.URL.Path + " " + string(body)
+		if n.segment == "" {
+			n.segment = r.URL.Path + " " + string(body)
+		}
+		if n.sizes == nil {
+			n.sizes = map[string]int{}
+		}
+		n.sizes[r.URL.Path] = len(body)
 	default:
 		http.NotFound(w, r)
 	}
@@ -92,5 +99,55 @@ func TestTheAppKeepsTheSessionEventsItIsTold(t *testing.T) {
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/live/events?session=s1", nil))
 	if strings.TrimSpace(rec.Body.String()) != `["reserved","released"]` {
 		t.Fatalf("got %s", rec.Body.String())
+	}
+}
+
+// A load test asks a live session for media: after its first segment the app
+// publishes as many bytes as asked, in segments of a mebibyte, and answers
+// what it published and how long that took.
+func TestALiveSessionPublishesTheBytesALoadTestAsksFor(t *testing.T) {
+	fake := &node{}
+	srv := httptest.NewServer(fake)
+	defer srv.Close()
+
+	req := httptest.NewRequest(http.MethodPost, "/v1/live/start?bytes=2621440", nil) // 2.5 MiB
+	req.Header.Set("Livepeer-Session-Id", "session_1")
+	req.Header.Set("Livepeer-Session-Token", "tok")
+	req.Header.Set("Livepeer-Session-Control", srv.URL+"/runner/relay-1-live/session/session_1")
+	rec := httptest.NewRecorder()
+	fakeapp.NewHandler("live", srv.Client()).ServeHTTP(rec, req)
+
+	var answer fakeapp.LiveStart
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &answer) != nil {
+		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+	if answer.PublishedBytes != 2621440 || answer.PublishMs < 0 {
+		t.Errorf("want 2621440 bytes published, and how long it took: %s", rec.Body.String())
+	}
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	want := map[string]int{"/ai/trickle/channel_abc-out/0": len("hello from session_1"),
+		"/ai/trickle/channel_abc-out/1": 1 << 20, "/ai/trickle/channel_abc-out/2": 1 << 20, "/ai/trickle/channel_abc-out/3": 1 << 19}
+	if len(fake.sizes) != len(want) {
+		t.Fatalf("segments: %v", fake.sizes)
+	}
+	for path, size := range want {
+		if fake.sizes[path] != size {
+			t.Errorf("segment %s: %d bytes, want %d", path, fake.sizes[path], size)
+		}
+	}
+}
+
+func TestALiveStartRefusesABytesItCannotRead(t *testing.T) {
+	for _, bytes := range []string{"-1", "lots", "1099511627776"} { // the last is a tebibyte
+		req := httptest.NewRequest(http.MethodPost, "/v1/live/start?bytes="+bytes, nil)
+		req.Header.Set("Livepeer-Session-Id", "session_1")
+		req.Header.Set("Livepeer-Session-Token", "tok")
+		req.Header.Set("Livepeer-Session-Control", "http://node/runner/relay-1-live/session/session_1")
+		rec := httptest.NewRecorder()
+		fakeapp.NewHandler("live", http.DefaultClient).ServeHTTP(rec, req)
+		if rec.Code != http.StatusBadRequest {
+			t.Errorf("bytes=%s: got %d", bytes, rec.Code)
+		}
 	}
 }
