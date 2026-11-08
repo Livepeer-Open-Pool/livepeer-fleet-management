@@ -18,8 +18,8 @@ var paymentHeaders = []string{"Livepeer-Payment", "Livepeer-Segment"}
 // Handler serves each deployment under /d/{deployment}/, the runner_url the
 // relay registers: each request goes to its session's server, over that
 // server's tunnel. Session headers pass through untouched.
-func Handler(fleet *service.Fleet, log *slog.Logger) http.Handler {
-	forward := tunneled(fleet, log)
+func Handler(fleet *service.Fleet, sessions *service.Sessions, log *slog.Logger) http.Handler {
+	forward := tunneled(fleet, sessions, log)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusOK)

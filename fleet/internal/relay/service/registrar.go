@@ -105,6 +105,7 @@ func (r *Registrar) Beat(ctx context.Context) (time.Duration, error) {
 	if credential == "" {
 		credential = r.cfg.BootstrapSecret
 	}
+	sent := time.Now()
 	resp, err := r.node.Heartbeat(ctx, credential, Snapshot(r.cfg, r.fleet))
 	if err != nil {
 		var refusal *nodetypes.Refusal
@@ -134,6 +135,13 @@ func (r *Registrar) Beat(ctx context.Context) (time.Duration, error) {
 	if resp.O2R != nil {
 		r.follow(resp.O2R.URL)
 	}
+	// The answer lists each app's live sessions: those whose release was
+	// lost on the o2r channel end now.
+	listed := make(map[string][]string, len(resp.Apps))
+	for _, app := range resp.Apps {
+		listed[app.ID] = app.SessionIDs
+	}
+	r.sessions.Reconcile(listed, sent)
 	interval, err := time.ParseDuration(resp.HeartbeatInterval)
 	if err != nil || interval <= 0 {
 		interval = defaultInterval

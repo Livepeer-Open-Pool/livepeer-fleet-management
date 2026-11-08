@@ -80,7 +80,22 @@ func run(ctx context.Context, path string) error {
 		log.Info("serving the kept catalog until fleet control answers", "event", "catalog_kept", "revision", cat.Revision)
 	}
 	fleet.OnDrop = service.Stopper(node, cfg.RelayID, log)
-	handler := runtime.Handler(fleet, log)
+	sessions := service.NewSessions(fleet, cfg.RelayID, log)
+	sessions.OnEvent = runtime.SessionEvents(fleet, log)
+	// Usage: metered from the node's session events and the requests that come
+	// before them, kept in the outbox in the
+	// state directory, and delivered to fleet control at least once.
+	// What a relay that stopped had open is booked from its meter's last
+	// checkpoint, ended then, before anything new is metered.
+	meter := &service.Meter{Fleet: fleet, RelayID: cfg.RelayID}
+	sessions.Meter = meter
+	outbox, checkpoints := relaystore.NewOutbox(cfg.StateDir), relaystore.NewMeterCheckpoints(cfg.StateDir)
+	if booked, err := service.BookCheckpoint(meter, checkpoints, outbox); err != nil {
+		log.Error("could not book the usage the relay held when it stopped", "event", "usage_unrecovered", "error", err)
+	} else if booked > 0 {
+		log.Info("booked the usage the relay held when it stopped", "event", "usage_recovered", "records", booked)
+	}
+	handler := runtime.Handler(fleet, sessions, log)
 
 	// Listen before registering: the node may send work as soon as it accepts
 	// the first heartbeat, and servers should be connected by then.
@@ -115,20 +130,6 @@ func run(ctx context.Context, path string) error {
 	go (&service.Status{Fleet: fleet, Reporter: control, RelayID: cfg.RelayID, Log: log}).Run(runCtx, statusInterval)
 	go (&service.Deliverer{Fleet: fleet, Sender: runtime.StateSender{}, Log: log, Now: time.Now}).Run(runCtx, time.Second)
 
-	sessions := service.NewSessions(fleet, cfg.RelayID, log)
-	sessions.OnEvent = runtime.SessionEvents(fleet, log)
-	// Usage: metered from the node's session events, kept in the outbox in the
-	// state directory, and delivered to fleet control at least once.
-	// What a relay that stopped had open is booked from its meter's last
-	// checkpoint, ended then, before anything new is metered.
-	meter := &service.Meter{Fleet: fleet, RelayID: cfg.RelayID}
-	sessions.Meter = meter
-	outbox, checkpoints := relaystore.NewOutbox(cfg.StateDir), relaystore.NewMeterCheckpoints(cfg.StateDir)
-	if booked, err := service.BookCheckpoint(meter, checkpoints, outbox); err != nil {
-		log.Error("could not book the usage the relay held when it stopped", "event", "usage_unrecovered", "error", err)
-	} else if booked > 0 {
-		log.Info("booked the usage the relay held when it stopped", "event", "usage_recovered", "records", booked)
-	}
 	go (&service.UsageDelivery{Meter: meter, Outbox: outbox, Reporter: control, Checkpoints: checkpoints, Log: log,
 		Now: time.Now}).Run(runCtx, time.Second)
 	registrar := service.NewRegistrar(cfg, node, fleet, sessions, relaystore.NewCredential(cfg.StateDir), log)
