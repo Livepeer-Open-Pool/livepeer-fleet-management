@@ -103,6 +103,22 @@ anvil in Docker, from Alice's application to her payment, which the test
 reads on chain. Each site's own tests seed what they start from; the journey
 starts from nothing but deployments and terms.
 
+The end-to-end run is `make devnet`, which `.github/workflows/nightly.yml`
+runs each night. It builds the devnet, Livepeer's contracts on anvil
+(`dev/devnet`), and runs the stack on it with the node paid
+(`fleet/contracttest`, tags `contract` and `devnet`):
+
+- **The paid node.** A customer pays it through its signer; the node
+  redeems every winning ticket on chain, and the pool books what the
+  signer's deposit lost, once.
+- **Alice's journey.** She applies to the pool through its API, signing with
+  her wallet, and runs her server with the command her credential comes
+  with, the agent's real image. A customer pays for requests her server
+  serves. The pool closes the week by running its clock ahead, which it
+  allows only on the local test chain, and the operator approves the
+  payout. The test fails if her address receives a wei more or less than
+  the settlement rule gives from what the node redeemed.
+
 ## Rules
 
 - **Test lists first.** A bead's work starts from a written list of behaviors.

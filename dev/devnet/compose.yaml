@@ -81,6 +81,48 @@ services:
       devnet-setup: {condition: service_completed_successfully}
       payments-db: {condition: service_completed_successfully}
 
+  # The pool pays on the devnet, from the payout wallet the setup job made,
+  # and its clock can run ahead: the end-to-end test closes the week by
+  # starting it again with LFM_POOL_CLOCK_OFFSET set. Root, to read the
+  # wallet's owner-only files.
+  pool:
+    user: "0:0"
+    volumes:
+      - devnet:/shared:ro
+    depends_on:
+      devnet-setup: {condition: service_completed_successfully}
+
+configs:
+  # dev/compose.yaml's, with payouts on the devnet, the clock's offset, and
+  # the usage log read every second.
+  pool:
+    content: |
+      {
+        "listen": ":8090",
+        "database": "/var/lib/pool/pool.db",
+        "control_api": "http://fleet-control:8080",
+        "control_token_file": "/run/secrets/api_token",
+        "reader_token_file": "/run/secrets/reader_token",
+        "api_token_file": "/run/secrets/pool_api_token",
+        "counts_from": "${LFM_COUNTS_FROM}",
+        "poll_every": "1s",
+        "clock_offset": "${LFM_POOL_CLOCK_OFFSET:-0s}",
+        "sign_in": {
+          "session_secret_file": "/run/secrets/session_secret",
+          "domains": ["127.0.0.1:5173", "127.0.0.1:5174"],
+          "operator_email": "ops@open-pool.test"
+        },
+        "people": { "region": "local", "region_name": "Local", "admin_site": "http://127.0.0.1:5173" },
+        "settings": { "commission": "0.15", "batches_need_approval": true },
+        "sites": { "origins": ["http://127.0.0.1:5173", "http://127.0.0.1:5174", "http://127.0.0.1:4173"] },
+        "payouts": {
+          "rpc": "http://chain:8545",
+          "chain_id": 31337,
+          "keystore_file": "/shared/payout.keystore.json",
+          "password_file": "/shared/payout.password"
+        }
+      }
+
 volumes:
   devnet: {}
   signer: {}
