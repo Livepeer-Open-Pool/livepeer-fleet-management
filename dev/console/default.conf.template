@@ -1,0 +1,20 @@
+# The fleet console's host (docs/FRONTEND.md). The image's entrypoint fills in
+# ${FLEET_API_URL}, which 10-fleet-api-url.sh has checked is an origin.
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ${FLEET_API_URL}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+
+    location = /config.json {
+        default_type application/json;
+        return 200 '{"api":"${FLEET_API_URL}"}';
+    }
+
+    # Every address is the console's one page, which routes in the browser,
+    # so a reload or a link opens the page it names.
+    location / {
+        try_files $uri /index.html;
+    }
+}

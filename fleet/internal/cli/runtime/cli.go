@@ -30,6 +30,8 @@ token from FLEET_TOKEN or a file (-token-file, else ~/.config/fleet/token).
   deployment test <id>                  show a deployment's test
   deployment test put <id> <file.json>  give it a test
   deployment test delete <id>           remove its test
+  test-files                            list the files tests send, samples and uploads
+  test-file upload <path> [--type t]    upload one; a test names it by the id shown
 
   servers                               list servers, their relay, sessions and instances
   server show <id>                      show one
@@ -39,13 +41,14 @@ token from FLEET_TOKEN or a file (-token-file, else ~/.config/fleet/token).
   server hold <id> <deployment> <probation|in|out> [--reason words]
                                         hold an instance there
   server release <id> <deployment>      let its tests move it again
+  server cap <id> <deployment> <n>      cap the sessions an instance takes; 0 for its deployment's
   server retire <id>                    remove it once its sessions finish
   server credential <id>                issue a new credential; the old one stops
   server tests <id>                     its latest test results
 
   signing-key                           the public key agents are installed with
-  usage --group server|deployment --period hour|day --from <date> --to <date>
-                                        usage summed, from the usage log
+  usage --group server|deployment --period hour|day --from <date> --to <date> [--csv]
+                                        usage summed, from the usage log; --csv as the console exports it
 `
 
 // Env is what the CLI writes to and calls.
@@ -104,6 +107,10 @@ func (c *command) dispatch(args []string) error {
 		return c.servers(rest)
 	case "server":
 		return c.server(rest)
+	case "test-files":
+		return c.testFiles(rest)
+	case "test-file":
+		return c.testFile(rest)
 	case "signing-key":
 		return c.signingKey(rest)
 	case "usage":

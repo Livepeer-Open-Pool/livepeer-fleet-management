@@ -63,6 +63,16 @@ and its assets. A host serving them must:
 - be listed in fleet control's `console_origins`, so its browser may call the
   operator's API (CORS).
 
+`dev/console.Dockerfile` builds an image that does all of it but the last:
+nginx, as an unprivileged user, on port 8080, serving the built console with
+fleet control's origin from `FLEET_API_URL`, such as
+`https://fleet.example.com`. It refuses to start when `FLEET_API_URL` is not an
+origin, since the policy needs one as it is. Its policy is written out in
+`dev/console/default.conf.template`, so a change to `contentSecurityPolicy`
+changes that file too; the contract test
+`TestTheConsoleImageServesTheConsoleAsFrontendSays` holds the image to the
+policy above.
+
 Each page is an element of its own (`fleet-servers`, `fleet-deployments`,
 `fleet-usage`), in the package `@lfm/fleet-pages` (`web/packages/fleet-pages`),
 which the pool's admin site shows too. The shell, `fleet-console`, routes
