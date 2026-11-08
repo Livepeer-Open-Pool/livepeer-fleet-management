@@ -47,6 +47,7 @@ type Env struct {
 	ReaderToken     string // the token the redemption reader presents to the pool
 	SessionSecret   string // signs the pool's sessions
 	CountsFrom      string // the first day the pool counts: the day the stack was set up
+	SignerPort      int    // the devnet signer's payment API, which customers call
 }
 
 // Ports lists every port the worktree uses.
@@ -179,6 +180,7 @@ func fields(e *Env) []field {
 		{key: "LFM_READER_TOKEN", text: &e.ReaderToken, fresh: true},
 		{key: "LFM_SESSION_SECRET", text: &e.SessionSecret, fresh: true},
 		{key: "LFM_COUNTS_FROM", text: &e.CountsFrom, today: true},
+		{key: "LFM_SIGNER_PORT", port: &e.SignerPort, offset: 11},
 	}
 }
 

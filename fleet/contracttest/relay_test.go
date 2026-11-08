@@ -651,9 +651,15 @@ type stack struct {
 	// overrides are Compose files laid over file, as the devnet's is.
 	overrides []string
 	node      string // the node's base URL
-	fakeapp   string // gpu-1's fake app, on the port the stack publishes for poking it
-	control   string // fleet control's API
-	registry  string // the stack's registry, host:port
+	// nodeMetrics is the node's metrics address, where its payment and
+	// redemption counters are.
+	nodeMetrics string
+	signer      string // the devnet signer's payment API, where customers ask it to pay
+	pool        string // the pool's API
+	poolToken   string // the operator's token for the pool's API
+	fakeapp     string // gpu-1's fake app, on the port the stack publishes for poking it
+	control     string // fleet control's API
+	registry    string // the stack's registry, host:port
 	// fakeappImage is the fake app as gpu-3 runs it, pinned by digest.
 	fakeappImage string
 	apiToken     string
@@ -686,7 +692,11 @@ func startWith(t *testing.T, overrides []string, services ...string) *stack {
 	s.apiToken = randomHex(t, 32)
 	fmt.Fprintf(&env, "LFM_PROJECT=%s\nLFM_BOOTSTRAP_SECRET=%s\nLFM_API_TOKEN=%s\nLFM_RELAY_TOKEN=%s\n",
 		s.project, randomHex(t, 32), s.apiToken, randomHex(t, 32))
-	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP", "CONTROL", "REGISTRY"} {
+	// The pool's settings, for the tests that run it: it counts from today.
+	s.poolToken = randomHex(t, 32)
+	fmt.Fprintf(&env, "LFM_POOL_API_TOKEN=%s\nLFM_READER_TOKEN=%s\nLFM_SESSION_SECRET=%s\nLFM_COUNTS_FROM=%s\n",
+		s.poolToken, randomHex(t, 32), randomHex(t, 32), time.Now().UTC().Format(time.DateOnly))
+	for _, key := range []string{"NODE", "NODE_METRICS", "FAKEAPP", "RELAY", "METRICS", "LOGS", "TRACES", "OTLP", "CONTROL", "REGISTRY", "POOL", "SIGNER"} {
 		ports[key] = freePort(t)
 		fmt.Fprintf(&env, "LFM_%s_PORT=%d\n", key, ports[key])
 	}
@@ -718,6 +728,9 @@ func startWith(t *testing.T, overrides []string, services ...string) *stack {
 	s.fakeapp = fmt.Sprintf("http://127.0.0.1:%d", ports["FAKEAPP"])
 	s.control = fmt.Sprintf("http://127.0.0.1:%d", ports["CONTROL"])
 	s.registry = fmt.Sprintf("127.0.0.1:%d", ports["REGISTRY"])
+	s.nodeMetrics = fmt.Sprintf("http://127.0.0.1:%d", ports["NODE_METRICS"])
+	s.signer = fmt.Sprintf("http://127.0.0.1:%d", ports["SIGNER"])
+	s.pool = fmt.Sprintf("http://127.0.0.1:%d", ports["POOL"])
 	s.root = root
 
 	t.Cleanup(func() {

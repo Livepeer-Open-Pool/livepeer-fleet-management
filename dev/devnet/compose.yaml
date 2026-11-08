@@ -9,6 +9,7 @@
 services:
   # The devnet's chain, from the image make devnet builds: Compose does not
   # build it, so a down with --rmi local leaves it, as its build takes minutes.
+  # It runs anvil as the image does, finalizing a block two blocks deep.
   chain:
     image: lfm-devnet:local
     user: "0:0"
@@ -18,6 +19,7 @@ services:
       - >-
         cp /devnet/addresses.json /shared/addresses.json &&
         exec anvil --load-state /devnet/state.json --host 0.0.0.0 --port 8545 --chain-id 31337 --block-time 1
+        --slots-in-an-epoch 1
     volumes:
       - devnet:/shared
 
@@ -49,6 +51,9 @@ services:
       # It discovers the node at its public address, whose certificate the
       # stack signed itself.
       SSL_CERT_FILE: /etc/fleet/node-ca.pem
+    # Customers outside Compose ask it to pay here.
+    ports:
+      - 127.0.0.1:${LFM_SIGNER_PORT}:8937
     configs:
       - source: node_public_tls_cert
         target: /etc/fleet/node-ca.pem
@@ -67,7 +72,8 @@ services:
     command: [". /shared/orchestrator.env && exec /usr/local/bin/livepeer orchestrator --config="]
     environment:
       LIVEPEER_ORCHESTRATOR_TICKET_FACE_VALUE: "400000000000"
-      LIVEPEER_ORCHESTRATOR_TICKET_WIN_PROB: "57896044618658097711785492504343953926634992332820282019728792003956564819967"
+      # Every ticket wins: 2^256 - 2, the largest the node accepts.
+      LIVEPEER_ORCHESTRATOR_TICKET_WIN_PROB: "115792089237316195423570985008687907853269984665640564039457584007913129639934"
     volumes:
       - devnet:/shared:ro
       - payments:/data

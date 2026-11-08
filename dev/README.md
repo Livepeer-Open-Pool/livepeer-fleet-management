@@ -138,6 +138,10 @@ compiles the protocol, which takes minutes, so `make check` leaves it out.
   blocks passes when anyone calls its `mineBlocks(5760)`, and `setBlockHash`
   gives the round the block hash tickets are checked against, zero until
   set. Then `livepeer chain round initialize` starts the round.
+- Anvil finalizes a block two blocks deep (`--slots-in-an-epoch 1`), not
+  64. The node redeems one ticket per payer at a time, and waits for each
+  redemption to finalize before it counts it settled and redeems the next,
+  so 64 blocks would cost over a minute a ticket.
 - The chain id is 31337, and anvil's test accounts are funded; the first
   deployed the contracts and owns them.
 
@@ -169,11 +173,38 @@ docker compose -f dev/compose.yaml -f dev/devnet/compose.yaml up ...
 - `node` starts paid on the devnet once the job has run: it prices through
   the stand-in feed and redeems into the payments database the reader reads.
 - `signer` signs customers' payments from its deposit, within its price
-  limits. It runs without Kafka, so it keeps no accounting events.
+  limits. It runs without Kafka, so it keeps no accounting events. It
+  publishes its payment API at `127.0.0.1:$LFM_SIGNER_PORT`, for customers
+  outside Compose.
+- Every ticket wins: the node's winning probability is the largest it
+  accepts, 2^256 − 2. A short run then redeems a known number of tickets.
+
+A customer pays the paid node as a gateway does. The signer's address is
+the second line of `/shared/accounts` in the `chain` container.
+
+1. Ask the node for work with only the payer's address:
+   `Livepeer-Payer-Address: <signer's address>`. The node answers 402 with
+   a challenge: `payment_params`, its ticket parameters, and `payment_url`.
+2. `POST /generate-live-payment` to the signer, with
+   `{"orchestrator": <payment_params>, "type": "fixed"}` for a single-shot
+   app, or `"live"` for a session. It answers `payment`, `segCreds` and
+   `state`.
+3. Ask again with `Livepeer-Payment: <payment>` and
+   `Livepeer-Segment: <segCreds>`.
+4. A session pays as it runs: ask the signer again with the last `state`,
+   and `POST` the new headers to the challenge's `payment_url`.
+
+The node redeems each winning ticket once its parameters expire, 40 blocks
+after the challenge, and the redemption reader delivers it to the pool once
+the redemption is final.
 
 The contract test `TestAPaidNodeOnTheDevnet` (in `make devnet`) starts it
 and checks the orchestrator is active, the signer funded, and the node
-listing the relay's apps.
+listing the relay's apps. Then a customer pays for a request and a live
+session; the test waits for the node to settle every winning ticket, and
+checks that the signer's deposit fell by their face value and that the
+pool booked the same, even after the reader restarts and delivers them all
+again.
 
 ## Requirements and known differences
 
