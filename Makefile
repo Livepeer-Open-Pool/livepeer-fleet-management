@@ -2,7 +2,7 @@
 # runs. Targets arrive with the work that needs them (see docs/PLANS.md).
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser journey load devnet docs up down prime ready
+.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser journey load devnet cli-binaries docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -12,7 +12,7 @@ GO_FILES = $(shell find $(GO_DIRS) -name '*.go' -not -path '*/testdata/*')
 help: ## List the targets
 	@grep -E '^[a-z][a-z-]*:.*## ' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-15s %s\n", $$1, $$2}'
 
-check: fmt-check vet tidy-check lint test contract generate-check web-check web-browser journey docs ## Run everything CI runs
+check: fmt-check vet tidy-check lint test cli-binaries contract generate-check web-check web-browser journey docs ## Run everything CI runs
 
 fmt: ## Format all Go code
 	@gofmt -w $(GO_FILES)
@@ -75,6 +75,17 @@ devnet: ## Build the devnet image, Livepeer's contracts on anvil; read it with t
 	@docker build -q -f dev/devnet/Dockerfile -t $(DEVNET_IMAGE) . >/dev/null
 	@LFM_DEVNET_IMAGE=$(DEVNET_IMAGE) go test -tags devnet -count=1 ./tools/devnet/
 	@go test -tags contract,devnet -count=1 -timeout 40m -run OnTheDevnet ./fleet/contracttest/
+
+# The systems the release ships the fleet CLI for.
+CLI_SYSTEMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
+
+cli-binaries: ## Build the fleet CLI for each system the release ships, with their SHA-256 sums, into bin/release
+	@mkdir -p bin/release
+	@for system in $(CLI_SYSTEMS); do \
+		os=$${system%/*}; arch=$${system#*/}; \
+		(cd fleet && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags='-s -w' -o ../bin/release/fleet-$$os-$$arch ./cmd/fleet) || exit 1; \
+	done
+	@cd bin/release && sha256sum fleet-* > SHA256SUMS
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .

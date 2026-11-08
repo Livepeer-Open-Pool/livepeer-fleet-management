@@ -1,3 +1,5 @@
-# What the operator fills in from the examples, and the CLI the guide builds.
+# What the operator fills in from the examples, and the CLI the guide fetches.
 node.env
 fleet
+fleet-*
+SHA256SUMS

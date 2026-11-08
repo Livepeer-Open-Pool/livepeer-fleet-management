@@ -1,8 +1,9 @@
-# Publishes the fleet agent's image when a version tag is pushed, as
-# ghcr.io/livepeer-open-pool/fleet-agent:<tag>: the image the command fleet
-# control gives with each credential runs (fleet control's agent config
-# names it). People push tags; nothing here runs otherwise. Docker is the
-# runner's own, so no third-party action handles the token.
+# Publishes a release when a version tag is pushed: the images the operator's
+# install runs (deploy/), as ghcr.io/livepeer-open-pool/<image>:<tag>, and the
+# fleet CLI for each system, with their SHA-256 sums, on the tag's GitHub
+# release. People push tags; nothing here runs otherwise. Docker and gh are
+# the runner's own, so no third-party action handles the token. tools/release
+# checks that the images below are every one deploy/ names.
 name: Release
 
 on:
@@ -11,13 +12,22 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
-  agent-image:
-    name: fleet agent image
+  images:
+    name: ${{ matrix.image }} image
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - {image: fleet-agent, dockerfile: dev/agent.Dockerfile}
+          - {image: fleet-control, dockerfile: dev/control.Dockerfile}
+          - {image: fleet-relay, dockerfile: dev/relay.Dockerfile}
+          - {image: fleet-console, dockerfile: dev/console.Dockerfile}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build and push the image
@@ -25,11 +35,34 @@ jobs:
           ACTOR: ${{ github.actor }}
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
+          IMAGE: ${{ matrix.image }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
         run: |
-          image="ghcr.io/livepeer-open-pool/fleet-agent:${TAG}"
+          image="ghcr.io/livepeer-open-pool/${IMAGE}:${TAG}"
           echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
-          docker build --file dev/agent.Dockerfile \
+          docker build --file "$DOCKERFILE" \
             --label org.opencontainers.image.source=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management \
             --label org.opencontainers.image.version="$TAG" \
             --tag "$image" .
           docker push "$image"
+
+  cli:
+    name: fleet CLI
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: "**/go.sum"
+      - run: make cli-binaries
+      - name: Attach them to the tag's release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" bin/release/* --verify-tag --title "$TAG" --notes \
+            "Images: ghcr.io/livepeer-open-pool/fleet-{agent,control,relay,console}:$TAG. Install with deploy/README.md at this tag; check the CLI with SHA256SUMS."
