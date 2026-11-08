@@ -264,15 +264,26 @@ measurement runs, 10 s by default:
 - VictoriaMetrics answers with data scraped a second ago (`-search.latencyOffset=1s`),
   not its default 30.
 
-## Releasing the fleet agent
+## Releasing
 
-Pushing a version tag, such as `v0.1.0`, publishes the fleet agent's image as
-`ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0`
-(`.github/workflows/release.yml`), built from `dev/agent.Dockerfile`. The
-first push creates the package private: make it public in the organization's
-package settings, so servers can pull it. Then name it in fleet control's
-config, with the relays' public addresses, and every new credential comes with
-the command that starts the agent:
+Pushing a version tag, such as `v0.1.0`, publishes what the operator's install
+([deploy/README.md](../deploy/README.md)) runs (`.github/workflows/release.yml`):
+
+- the images `ghcr.io/livepeer-open-pool/fleet-agent`, `fleet-control`,
+  `fleet-relay` and `fleet-console`, tagged `v0.1.0`, each built from its
+  Dockerfile in `dev/`;
+- the fleet CLI for Linux and macOS, on amd64 and arm64, with their
+  `SHA256SUMS`, on the tag's GitHub release (`make cli-binaries` builds them,
+  and `make check` does too, into `bin/release`).
+
+`tools/release` fails when `deploy/compose.yaml` names an image of ours the
+release does not publish. The first push of each image creates its package
+private: make it public in the organization's package settings, so operators
+and servers can pull it.
+
+Fleet control's config names the agent's image, with the relays' public
+addresses, and every new credential comes with the command that starts the
+agent:
 
 ```json
 "agent": {

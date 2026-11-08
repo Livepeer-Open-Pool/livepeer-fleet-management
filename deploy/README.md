@@ -118,15 +118,20 @@ registered with the node once its log says `registered`.
 
 ## 5. Add a deployment and a server
 
-Build the fleet CLI from the release you installed, and give it the API's
-address and your token:
+Take the fleet CLI from the release you installed, check it, and give it the
+API's address and your token:
 
 ```sh
-(cd ../fleet && go build -o ../deploy/fleet ./cmd/fleet)
+release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.1.0
+curl -fsSL --remote-name-all "$release/fleet-linux-amd64" "$release/SHA256SUMS"
+sha256sum --check --ignore-missing SHA256SUMS
+install -m 755 fleet-linux-amd64 fleet
 install -D -m 600 secrets/api_token ~/.config/fleet/token
 export FLEET_API_URL=http://127.0.0.1:8080
 ./fleet servers
 ```
+
+The release has it for Linux and macOS, on amd64 and arm64.
 
 A deployment is an app the node sells: its container image, pinned by digest,
 how many sessions one instance takes, its price, and a test that tells a
