@@ -221,6 +221,55 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	// A server whose network fails says nothing as it goes: the relay learns
+	// it from its tunnel's silence, at QUIC's idle timeout (15 s), and then
+	// releases its session and takes its capacity off the node.
+	t.Run("a server that loses its network has its session released and its capacity taken off once its tunnel goes quiet", func(t *testing.T) {
+		session, _ := reserve(t, stack, "relay-1-live")
+		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", session)
+		})
+		out, err := stack.run(time.Minute, "ps", "--quiet", "agent")
+		container := strings.TrimSpace(out)
+		if err != nil || container == "" {
+			t.Fatalf("gpu-1's agent's container: %v %q", err, out)
+		}
+		wan := stack.project + "_wan"
+		cut := time.Now()
+		if out, err := exec.Command("docker", "network", "disconnect", wan, container).CombinedOutput(); err != nil {
+			t.Fatalf("cutting gpu-1 off: %v\n%s", err, out)
+		}
+		defer func() { // even on failure, so the next subtest has its agent
+			_ = exec.Command("docker", "network", "connect", wan, container).Run()
+			waitForDiscovery(t, stack, true, 45*time.Second)
+		}()
+		waitFor(t, "the relay to stop the session and the node to release it", 30*time.Second, func() bool {
+			logs := stack.logs("relay", time.Time{})
+			return hasRecord(logs, "session_stopped", session) && hasRecord(logs, "session_released", session)
+		})
+		released := time.Since(cut)
+		waitForDiscovery(t, stack, false, 15*time.Second)
+		t.Logf("the relay released the session %v after the server's network was cut", released.Round(time.Second))
+	})
+
+	// Only relays register apps, with the node's bootstrap secret, which no
+	// server holds; so nothing a server sends can offer an app, or a price, to
+	// the node.
+	t.Run("a heartbeat without the bootstrap secret is refused", func(t *testing.T) {
+		req, _ := http.NewRequest(http.MethodPost, stack.node+"/runners/heartbeat",
+			strings.NewReader(`{"runner_id":"intruder","version":"intruder/1","apps":[]}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "not-the-bootstrap-secret")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusUnauthorized {
+			t.Fatalf("a heartbeat with a made-up secret: %d, want 401", resp.StatusCode)
+		}
+	})
+
 	t.Run("re-attaches after a crash", func(t *testing.T) {
 		stack.must("kill", "relay") // SIGKILL: no chance to unregister
 		restarted := time.Now()

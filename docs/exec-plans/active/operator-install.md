@@ -151,7 +151,14 @@ Each is answered in the bead that needs it, and recorded here:
 
 ## Surprises
 
-None yet.
+- **A server that loses its network is not noticed at once** (`lfm-yp9.7`).
+  The operator spec said so, but a silent cut sends nothing: the relay learns
+  it at QUIC's 15 s idle timeout, and the node released the session 20 s after
+  the cut in the contract test that now cuts one. Only a server stopped cleanly
+  is noticed at once. The spec and RELIABILITY now say so.
+- **The operator spec's deployment named a model and its revision**, which no
+  deployment has: the model goes in the container's command. The spec now
+  says that.
 
 ## Outcome
 
