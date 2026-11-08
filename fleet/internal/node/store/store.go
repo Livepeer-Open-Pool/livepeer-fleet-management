@@ -5,6 +5,8 @@ package store
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,6 +38,20 @@ type Client struct {
 }
 
 // New returns a client for the node at baseURL.
+// idleToNode is how many idle connections to the node a relay keeps: at
+// least as many as it calls the node at once, so a burst of calls reuses
+// connections rather than closing each one, which holds a port for minutes.
+const idleToNode = 64
+
+// HTTPClient is the client a relay calls the node with. It trusts rootCAs
+// too, for the node's public address, which names the o2r channel.
+func HTTPClient(rootCAs *x509.CertPool) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.TLSClientConfig = &tls.Config{RootCAs: rootCAs}
+	transport.MaxIdleConnsPerHost = idleToNode
+	return &http.Client{Transport: transport}
+}
+
 func New(baseURL string, httpClient *http.Client) (*Client, error) {
 	base, err := url.Parse(strings.TrimRight(baseURL, "/"))
 	if err != nil || (base.Scheme != "http" && base.Scheme != "https") || base.Host == "" {
