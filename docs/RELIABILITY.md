@@ -68,29 +68,30 @@ the rest, and each figure is a floor for a relay on a machine of its own.
 
 | Measure | What it carried |
 | --- | --- |
-| Single-shot requests through one relay, 1 in flight | 1,000 a second; p50 0.9 ms, p99 1.6 ms. Straight to the app: 6,700 a second, p99 0.2 ms. The node, the relay and the tunnel add under a millisecond. |
-| 8 in flight | 2,600 a second, the peak; p99 6 ms. The relay used 1.4 cores and 57 MiB. |
-| 32 in flight | 2,300 a second; p99 39 ms. |
-| 128 in flight | 850 a second; p99 370 ms, and 1,661 of the node's answers were 502 while the relay used a quarter of a core (`lfm-9dr`). |
-| Sessions held | 500 open through the relay at no measurable CPU and under 100 MiB; they opened at 13,000 a second. Not measured beyond 500; the scaling stages use the node's limit of 10,000. |
-| Packet loss on the agent's link, 8 in flight | At no loss, both about 2,600 a second. At 5%: QUIC 2,100 a second, p99 9 ms; TCP 520, p99 211 ms. At 1%, in both runs, QUIC did worse than at 5%, 1,400 a second with p99 23 ms, against TCP's 2,000 and 7 ms; that is not explained yet. |
-| Media, 64 MiB from a live app | 720 MiB a second straight to the node. 400 MiB a second through the agent's tunnel, and the relay carried every byte both ways. |
+| Single-shot requests through one relay, 1 in flight | 1,050 a second; p50 0.9 ms, p99 1.6 ms. Straight to the app: 6,700 a second, p99 0.2 ms. The node, the relay and the tunnel add under a millisecond. |
+| 8 in flight | 2,800 a second; p99 6 ms. The relay used 1.4 cores and 24 MiB. |
+| 32 in flight | 3,200 a second; p99 27 ms. |
+| 128 in flight | 3,600 a second, the peak; p99 77 ms. The relay used 1.5 cores and 39 MiB; nothing failed. |
+| Sessions held | 500 open through the relay at 3% of a core and 40 MiB; they opened at 12,000 a second. Not measured beyond 500; the scaling stages use the node's limit of 10,000. |
+| Packet loss on the agent's link, 8 in flight | QUIC: 2,960, 2,890 and 2,880 a second at 0, 1 and 5% loss, p99 5.5 ms or less. TCP: 2,690, 2,230 and 410 a second, p99 216 ms at 5%. |
+| Media, 64 MiB from a live app | 750 MiB a second straight to the node. 400 MiB a second through the agent's tunnel, and the relay carried every byte both ways. |
 
 From these:
 
-- **A relay's limit is its request rate**, about 2,600 single-shot requests a
-  second here, not its sessions or its memory.
+- **A relay's limit is its request rate**, about 3,600 single-shot requests a
+  second here at 1.5 cores, not its sessions or its memory.
 - **Media through tunnels is a relay's bandwidth.** Option C sends media
   straight to the node by default, so a relay carries requests only. Each
   server tunnelled for media (`node_fallback_listen`) adds its media to its
   relay's bandwidth, both ways.
-- **QUIC holds where TCP collapses.** At 5% loss TCP's p99 is 23 times
+- **QUIC holds where TCP collapses.** At 5% loss QUIC lost nothing
+  measurable, while TCP carried a seventh as much with a p99 40 times
   QUIC's, which is why QUIC is the default and TCP the fallback.
 
 **Targets** for one relay, which `make load`'s first table shows against:
 
 - p99 under 2 ms at 1 request in flight, and under 10 ms at 8;
-- 2,000 single-shot requests a second at 8 in flight;
+- 2,400 single-shot requests a second at 8 in flight;
 - no request refused while the deployment has capacity.
 
 ### Redemptions, one payer at a time

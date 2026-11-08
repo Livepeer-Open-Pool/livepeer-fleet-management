@@ -43,8 +43,23 @@ func Handler(apps []types.App, runs func(deployment string) (*url.URL, bool), lo
 	return mux
 }
 
+// idlePerApp is how many idle connections the agent keeps to each app: at
+// least as many requests as an app takes at once, so a busy app's requests
+// reuse connections rather than closing each one, which holds a port for a
+// minute and, many at once, leaves the agent none to dial with.
+const idlePerApp = 256
+
+// toApps carries every request to the server's apps.
+var toApps = func() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConns = 0 // no limit across apps; idlePerApp bounds each
+	t.MaxIdleConnsPerHost = idlePerApp
+	return t
+}()
+
 func proxy(deployment string, target *url.URL, log *slog.Logger) http.Handler {
 	return &httputil.ReverseProxy{
+		Transport:     toApps,
 		FlushInterval: -1,
 		Rewrite: func(req *httputil.ProxyRequest) {
 			req.SetURL(target)
