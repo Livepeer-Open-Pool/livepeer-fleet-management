@@ -27,15 +27,23 @@ const (
 // gpu-1, returning its runner endpoint, its tunnel endpoint and its fleet.
 func relayWithServers(t *testing.T) (runner, tunnels string, fleet *service.Fleet) {
 	t.Helper()
+	runner, tunnels, fleet, _ = relayWithSessions(t)
+	return runner, tunnels, fleet
+}
+
+// relayWithSessions is relayWithServers, with the sessions the relay follows.
+func relayWithSessions(t *testing.T) (runner, tunnels string, fleet *service.Fleet, sessions *service.Sessions) {
+	t.Helper()
 	deployments := []types.Deployment{{ID: "gpu", Capability: "llm", Mode: types.SingleShot, Capacity: 2, PriceUSD: "0.01", PriceUnit: types.PerRequest}}
 	servers := []types.Server{{ID: "gpu-1", CredentialSHA256: credentialHash, Deployments: []string{"gpu"}, InRotation: []string{"gpu"}}}
 	fleet = service.NewFleet(deployments, servers)
 	log := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	r := httptest.NewServer(runtime.Handler(fleet, log))
+	sessions = service.NewSessions(fleet, "relay-1", log)
+	r := httptest.NewServer(runtime.Handler(fleet, sessions, log))
 	t.Cleanup(r.Close)
 	tn := httptest.NewServer(runtime.Tunnels{Fleet: fleet, Log: log}.Handler())
 	t.Cleanup(tn.Close)
-	return r.URL, "ws" + strings.TrimPrefix(tn.URL, "http") + "/tunnel", fleet
+	return r.URL, "ws" + strings.TrimPrefix(tn.URL, "http") + "/tunnel", fleet, sessions
 }
 
 // agent dials the relay as a server would and serves every stream as HTTP,
@@ -113,6 +121,44 @@ func TestARequestReachesItsServerOverTheTunnel(t *testing.T) {
 	}
 	if s.Header.Get("Livepeer-Session-Id") != "s1" || s.Header.Get("Livepeer-Session-Token") != "tok" {
 		t.Error("session headers did not reach the server")
+	}
+}
+
+// The node's reserved and released can be late or lost: a single-shot request
+// opens its session, so it is metered, and ends it once answered, so its
+// server's place is free.
+func TestASingleShotRequestOpensItsSessionAndEndsItWhenAnswered(t *testing.T) {
+	runner, tunnels, fleet, sessions := relayWithSessions(t)
+	meter := &service.Meter{Fleet: fleet, RelayID: "relay-1"}
+	sessions.Meter = meter
+	if _, _, err := agent(t, tunnels, credential); err != nil {
+		t.Fatal(err)
+	}
+	waitForCapacity(t, fleet, 2)
+	for _, session := range []string{"s1", "s2", "s3"} { // more than gpu-1 takes at once
+		req, _ := http.NewRequest(http.MethodGet, runner+"/d/gpu/v1/chat", nil)
+		req.Header.Set("Livepeer-Session-Id", session)
+		req.Header.Set("Livepeer-Session-Token", "tok")
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("%s: got %d", session, resp.StatusCode)
+		}
+		// The relay ends the session after it has written the answer, which
+		// the client can read first.
+		deadline := time.Now().Add(3 * time.Second)
+		for sessions.Open() != 0 {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s is still open after its answer", session)
+			}
+			time.Sleep(time.Millisecond)
+		}
+	}
+	if records := meter.Take(time.Now().Add(time.Hour)); len(records) != 1 || records[0].Requests != 3 {
+		t.Fatalf("three requests booked: %+v", records)
 	}
 }
 

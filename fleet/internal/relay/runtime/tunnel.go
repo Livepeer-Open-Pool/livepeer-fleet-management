@@ -11,6 +11,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
 // unknownCredential is the reason given to a server the relay does not know.
@@ -95,8 +96,10 @@ func (t Tunnels) ServeQUIC(ctx context.Context, ln *tunnel.QUICListener) {
 
 // tunneled serves a deployment its servers serve: each request goes to the
 // server its session is bound to, over that server's tunnel, with its path
-// unchanged so the agent can tell the deployment.
-func tunneled(fleet *service.Fleet, log *slog.Logger) http.Handler {
+// unchanged so the agent can tell the deployment. A request whose session
+// the node's reserved has not opened yet opens it, and a single-shot
+// session ends once its request is answered.
+func tunneled(fleet *service.Fleet, sessions *service.Sessions, log *slog.Logger) http.Handler {
 	transport := &http.Transport{
 		// The host is the server's id; dial its current tunnel.
 		DialContext: func(ctx context.Context, _, addr string) (net.Conn, error) {
@@ -133,13 +136,17 @@ func tunneled(fleet *service.Fleet, log *slog.Logger) http.Handler {
 			return
 		}
 		deployment := r.PathValue("deployment")
-		server, _, err := fleet.Bind(deployment, session, r.Header.Get("Livepeer-Session-Token"))
+		server, _, err := sessions.Bind(deployment, session, r.Header.Get("Livepeer-Session-Token"))
 		if errors.Is(err, service.ErrNoServer) || errors.Is(err, service.ErrFull) {
 			log.Warn("no server for a session", "event", "session_unplaced", "deployment_id", deployment, "session_id", session, "error", err)
 			fail(w, http.StatusServiceUnavailable, err.Error())
 			return
 		}
 		proxy.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), serverKey{}, server)))
+		// A single-shot session is this one request.
+		if d, ok := fleet.Deployment(deployment); ok && d.Mode == types.SingleShot {
+			sessions.Answered(deployment, session)
+		}
 	})
 }
 

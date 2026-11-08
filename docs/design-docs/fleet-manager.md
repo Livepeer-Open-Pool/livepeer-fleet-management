@@ -159,6 +159,14 @@ service.
 - **Binding.** A session is bound when the node reports it `reserved`, or when
   the first request carrying its id arrives, whichever comes first. The router
   picks the in-rotation instance with the fewest sessions, ties at random.
+- **Lost events.** The node publishes `reserved` and `released` as trickle
+  segments on the o2r channel, and a reader that falls behind skips segments,
+  so under load either can be lost. A session opens for metering when it is
+  bound, by either path. Each heartbeat's answer lists the node's live
+  sessions per app; the relay ends, as released then, the sessions it saw
+  before that heartbeat which the node no longer lists, freeing their places
+  and closing their usage. Late events for a session that ended change
+  nothing.
 - **Capacity.** The registrar advertises the total capacity of the in-rotation
   instances, and heartbeats as soon as that number changes (at most once a
   second), not on the interval. The node counts the sessions in use itself. A
