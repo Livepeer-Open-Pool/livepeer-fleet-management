@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/types"
@@ -95,5 +98,54 @@ func TestADeploymentTheAgentRunsIsRoutedToItsApp(t *testing.T) {
 	resp.Body.Close()
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("a deployment the agent does not run: want 404, got %d", resp.StatusCode)
+	}
+}
+
+// Many requests at once go to an app over connections the agent keeps and
+// reuses, so a busy app does not use up the agent's ports: under make load,
+// an agent dialing its app for each request ran out of them.
+func TestTheAgentReusesItsConnectionsToAnApp(t *testing.T) {
+	var opened sync.Map
+	var mu sync.Mutex
+	count := 0
+	app := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(time.Millisecond)
+		_, _ = io.WriteString(w, "ok")
+	}))
+	app.Config.ConnState = func(c net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			if _, seen := opened.LoadOrStore(c, true); !seen {
+				mu.Lock()
+				count++
+				mu.Unlock()
+			}
+		}
+	}
+	app.Start()
+	defer app.Close()
+	agent := httptest.NewServer(runtime.Handler([]types.App{{Deployment: "gpu", URL: app.URL}}, nil, quiet()))
+	defer agent.Close()
+	client := &http.Client{Transport: &http.Transport{MaxIdleConnsPerHost: 64}}
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			for range 20 {
+				resp, err := client.Get(agent.URL + "/d/gpu/v1/x")
+				if err != nil {
+					t.Error(err)
+					return
+				}
+				_, _ = io.Copy(io.Discard, resp.Body)
+				resp.Body.Close()
+			}
+		})
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	// A request can dial just before another's connection goes back to the
+	// pool, so a few more than 16 may open; without reuse, about half do.
+	if count > 32 {
+		t.Fatalf("320 requests, 16 at a time, opened %d connections to the app; want at most 32", count)
 	}
 }

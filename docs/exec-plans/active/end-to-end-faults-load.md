@@ -171,7 +171,8 @@ writes the numbers into RELIABILITY and the scaling stages.
   segments and time it.
 
 - **2026-11-08. The scaling triggers** (`lfm-c2w.8`). Stage 1 moves on at
-  80% of the request rate one relay carried (2,000 of 2,600 a second), at a
+  80% of the request rate one relay carried (2,900 of 3,600 a second, once
+  `lfm-9dr` fixed the agent), at a
   p99 above 10 ms, or when tunnelled media nears the relay's bandwidth: the
   request rate is what limited it, while 500 held sessions cost it nothing
   measurable. The numbers come from a machine shared with the node, the
@@ -207,6 +208,14 @@ Each is answered in the bead that needs it, and recorded here:
   usage. The relay now opens a session on its first request, ends a
   single-shot one once answered, and reconciles against each heartbeat's
   list of the node's live sessions.
+- **The agent ran out of ports dialing its app** (`lfm-9dr`). At 128
+  requests in flight the node answered over 1,300 of them 502; its metrics
+  put the 5xx upstream, and gpu-1's agent logged "cannot assign requested
+  address" dialing the fake app. Its proxy kept Go's default two idle
+  connections per host. With 256 per app, the relay carries 3,600 requests
+  a second at 128 in flight, and QUIC's odd result at 1% loss (`lfm-d89`)
+  went away with it: those runs began right after the 128 phase, likely
+  while the agent's closed connections still held its ports.
 - **A contract test that started no agent started them all**
   (`lfm-c2w.5`). `compose up` with no service names starts every service,
   so the operator's agents connected, and gpu-3, which serves `applied`,
