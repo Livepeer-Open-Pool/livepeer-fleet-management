@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Channel is one of a live session's trickle channels, as the node returns it.
@@ -21,12 +23,25 @@ type Channel struct {
 type LiveStart struct {
 	Session  string    `json:"session"`
 	Channels []Channel `json:"channels"`
+	// PublishedBytes and PublishMs are the media a load test asked for, and
+	// how long publishing it took; zero when it asked for none.
+	PublishedBytes int64 `json:"published_bytes"`
+	PublishMs      int64 `json:"publish_ms"`
 }
+
+// segmentBytes is the size of each media segment a load test asks for, and
+// maxMedia the most it may ask for in one start.
+const (
+	segmentBytes = 1 << 20
+	maxMedia     = 1 << 30
+)
 
 // liveStart serves POST /v1/live/start, as a live runner does: it creates an
 // "out" channel with the node's runner callback, at the control URL the node
 // sent, and publishes one segment to it, "hello from <session>". The node's
 // address in that URL is RunnerServiceURL, so this proves the app reaches it.
+// With ?bytes=N it then publishes N bytes more, in segments of a mebibyte,
+// for a load test to time.
 func liveStart(client *http.Client) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		session, token := r.Header.Get("Livepeer-Session-Id"), r.Header.Get("Livepeer-Session-Token")
@@ -35,19 +50,42 @@ func liveStart(client *http.Client) http.HandlerFunc {
 			http.Error(w, "a live start comes through the node, with its session headers", http.StatusBadRequest)
 			return
 		}
+		var media int64
+		if v := r.URL.Query().Get("bytes"); v != "" {
+			n, err := strconv.ParseInt(v, 10, 64)
+			if err != nil || n < 0 || n > maxMedia {
+				http.Error(w, "bytes is how much media to publish, from 0 to a gibibyte", http.StatusBadRequest)
+				return
+			}
+			media = n
+		}
 		channels, err := createChannels(client, control, token)
 		if err != nil {
 			http.Error(w, "creating channels: "+err.Error(), http.StatusBadGateway)
 			return
 		}
 		for _, ch := range channels {
-			if err := publish(client, ch.InternalURL+"/0", "hello from "+session); err != nil {
+			if err := publish(client, ch.InternalURL+"/0", []byte("hello from "+session)); err != nil {
 				http.Error(w, "publishing to "+ch.Name+": "+err.Error(), http.StatusBadGateway)
 				return
 			}
 		}
+		answer := LiveStart{Session: session, Channels: channels}
+		started := time.Now()
+		segment := bytes.Repeat([]byte{'m'}, segmentBytes)
+		for seq := 1; answer.PublishedBytes < media; seq++ {
+			n := min(media-answer.PublishedBytes, segmentBytes)
+			if err := publish(client, fmt.Sprintf("%s/%d", channels[0].InternalURL, seq), segment[:n]); err != nil {
+				http.Error(w, "publishing media: "+err.Error(), http.StatusBadGateway)
+				return
+			}
+			answer.PublishedBytes += n
+		}
+		if media > 0 {
+			answer.PublishMs = time.Since(started).Milliseconds()
+		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(LiveStart{Session: session, Channels: channels})
+		_ = json.NewEncoder(w).Encode(answer)
 	}
 }
 
@@ -77,8 +115,8 @@ func createChannels(client *http.Client, control, token string) ([]Channel, erro
 	return answer.Channels, nil
 }
 
-func publish(client *http.Client, url, segment string) error {
-	resp, err := client.Post(url, "text/plain", bytes.NewBufferString(segment))
+func publish(client *http.Client, url string, segment []byte) error {
+	resp, err := client.Post(url, "text/plain", bytes.NewReader(segment))
 	if err != nil {
 		return err
 	}

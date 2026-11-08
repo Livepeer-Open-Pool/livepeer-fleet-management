@@ -227,6 +227,34 @@ starts the stack without the operator's agents:
 6. Her address receives what the node redeemed less the 15% commission, to
    the wei.
 
+## Load
+
+`make load` measures what the running stack carries (`tools/cmd/load`; start
+the stack with `make up` first). It prints the machine it ran on and four
+tables:
+
+- **Requests through one relay.** Single-shot requests to deployment `echo`
+  on gpu-1, through the node, the relay and the QUIC tunnel, at 1, 8, 32
+  and 128 in flight. Beside each level are the same requests straight to the
+  app, the commonest reason a request failed, and the relay's CPU and memory
+  halfway through.
+- **Sessions held through one relay.** 10, 100 and 500 persistent sessions
+  on deployment `live`, reserved 32 at a time and held, with the relay's
+  CPU and memory while they are held.
+- **QUIC against TCP under packet loss.** Requests to gpu-1 over QUIC
+  (`agent`), then over TCP (`agent-tcp`), while the agent's link to the relay
+  loses 0, 1 and 5% of its packets. The `netem` image runs `tc` in the
+  agent's network namespace.
+- **Media.** A live app publishing 64 MiB to the node: gpu-1's straight to
+  the node's public address, gpu-2's through its agent's tunnel and the
+  relay, with what the relay's network carried.
+
+While it runs it raises the deployments' capacities, so the node refuses
+nothing it measures, and swaps gpu-1's agent for `agent-tcp`; it puts both
+back when it ends, even when stopped. `-each` sets how long each
+measurement runs, 10 s by default:
+`go run ./tools/cmd/load -each 30s`.
+
 ## Requirements and known differences
 
 - Docker with Compose 2.23 or later. Rootless Docker works: the scripts take
