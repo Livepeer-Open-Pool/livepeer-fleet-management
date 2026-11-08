@@ -61,7 +61,7 @@ func run(ctx context.Context, path string) error {
 	control := service.New(s)
 	control.Key = key
 	api := runtime.API{Control: control, OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
-		RelayWait: relayWait, ConsoleOrigins: cfg.ConsoleOrigins, Agent: types.AgentSetup(cfg.Agent), Log: log}
+		RelayWait: relayWait, ConsoleOrigins: cfg.ConsoleOrigins, Agent: types.AgentSetup{Image: cfg.Agent.Image, RelayURL: cfg.Agent.RelayURL, RelayQUIC: cfg.Agent.RelayQUIC, RelayCA: cfg.Agent.RelayCA}, Log: log}
 	server := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go api.Maintain(ctx, 5*time.Second)
 	served := make(chan error, 1)

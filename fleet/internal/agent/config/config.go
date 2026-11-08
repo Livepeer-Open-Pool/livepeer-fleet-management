@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"crypto/ed25519"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -131,7 +132,9 @@ func listenAddr(addr string) bool {
 
 // FromEnv reads an agent's settings from its environment, as the command
 // fleet control gives a server's owner starts it: FLEET_RELAY_URL,
-// FLEET_RELAY_QUIC (optional), FLEET_CREDENTIAL, FLEET_OPERATOR_KEY and
+// FLEET_RELAY_QUIC (optional), FLEET_RELAY_CA (optional: the certificates to
+// trust the relay's QUIC by, each one's DER in base64, separated by commas;
+// the system's roots without it), FLEET_CREDENTIAL, FLEET_OPERATOR_KEY and
 // FLEET_SERVER_ID. It runs fleet control's desired state in the Compose
 // project FLEET_COMPOSE_PROJECT ("fleet"), joining its apps' networks as
 // FLEET_AGENT_CONTAINER ("fleet-agent"), and keeps it in FLEET_STATE_DIR
@@ -164,5 +167,28 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	if cfg.OperatorKey, err = desired.ParsePublicKey(key); err != nil {
 		return Config{}, fmt.Errorf("agent environment: FLEET_OPERATOR_KEY: %w", err)
 	}
+	if ca := or("FLEET_RELAY_CA", ""); ca != "" {
+		if cfg.RelayCAs, err = certificates(ca); err != nil {
+			return Config{}, fmt.Errorf("agent environment: FLEET_RELAY_CA: %w", err)
+		}
+	}
 	return cfg, nil
+}
+
+// certificates reads certificates as the agent's command carries them: each
+// one's DER in base64, separated by commas.
+func certificates(list string) (*x509.CertPool, error) {
+	pool := x509.NewCertPool()
+	for i, part := range strings.Split(list, ",") {
+		der, err := base64.StdEncoding.DecodeString(part)
+		if err != nil || len(der) == 0 {
+			return nil, fmt.Errorf("certificate %d is not base64 DER", i+1)
+		}
+		cert, err := x509.ParseCertificate(der)
+		if err != nil {
+			return nil, fmt.Errorf("certificate %d: %w", i+1, err)
+		}
+		pool.AddCert(cert)
+	}
+	return pool, nil
 }

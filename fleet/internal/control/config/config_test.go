@@ -1,9 +1,18 @@
 package config_test
 
 import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/base64"
+	"encoding/pem"
 	"errors"
+	"math/big"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/config"
 )
@@ -97,6 +106,59 @@ func TestTheAgentsImageAndRelaysAreWhatACommandCanCarry(t *testing.T) {
 	} {
 		if _, err := config.Parse([]byte(with(agent)), read); err == nil || !strings.Contains(err.Error(), "agent") {
 			t.Errorf("%s: want an error naming agent, got %v", name, err)
+		}
+	}
+}
+
+// selfSigned answers a new self-signed certificate for host, DER-encoded.
+func selfSigned(t *testing.T, host string) []byte {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: host}, DNSNames: []string{host},
+		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour)}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return der
+}
+
+// A relay's QUIC certificate that no public authority signed: fleet control
+// reads it from relay_ca_file and keeps it as the command carries it, each
+// certificate's DER in base64, separated by commas.
+func TestTheRelaysQUICCertificatesAreKeptAsTheCommandCarriesThem(t *testing.T) {
+	current, next := selfSigned(t, "relay.example.com"), selfSigned(t, "relay.example.com")
+	bundle := append(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: current}),
+		pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: next})...)
+	files := map[string][]byte{"/etc/fleet/relay-ca.pem": bundle, "/etc/fleet/not-a-cert.pem": []byte("hello\n")}
+	readAll := func(path string) ([]byte, error) {
+		if b, ok := files[path]; ok {
+			return b, nil
+		}
+		return read(path)
+	}
+	with := func(agent string) []byte {
+		return []byte(strings.Replace(valid, `"listen"`, `"agent": `+agent+`, "listen"`, 1))
+	}
+	cfg, err := config.Parse(with(`{"image": "ghcr.io/x/fleet-agent:v1", "relay_url": "wss://relay.example.com/tunnel",
+		"relay_quic": "relay.example.com:443", "relay_ca_file": "/etc/fleet/relay-ca.pem"}`), readAll)
+	want := base64.StdEncoding.EncodeToString(current) + "," + base64.StdEncoding.EncodeToString(next)
+	if err != nil || cfg.Agent.RelayCA != want {
+		t.Fatalf("got %q, %v; want %q", cfg.Agent.RelayCA, err, want)
+	}
+	for name, agent := range map[string]string{
+		"certificates for a relay that takes no QUIC": `{"image": "ghcr.io/x/fleet-agent:v1", "relay_url": "wss://relay.example.com/tunnel",
+			"relay_ca_file": "/etc/fleet/relay-ca.pem"}`,
+		"a file with no certificate": `{"image": "ghcr.io/x/fleet-agent:v1", "relay_url": "wss://relay.example.com/tunnel",
+			"relay_quic": "relay.example.com:443", "relay_ca_file": "/etc/fleet/not-a-cert.pem"}`,
+		"a file that is not there": `{"image": "ghcr.io/x/fleet-agent:v1", "relay_url": "wss://relay.example.com/tunnel",
+			"relay_quic": "relay.example.com:443", "relay_ca_file": "/etc/fleet/missing.pem"}`,
+	} {
+		if _, err := config.Parse(with(agent), readAll); err == nil || !strings.Contains(err.Error(), "relay_ca_file") {
+			t.Errorf("%s: want an error naming relay_ca_file, got %v", name, err)
 		}
 	}
 }

@@ -46,7 +46,11 @@ Who can reach what, and which secret lives where.
   sessions' callbacks and channels.
 - A relay that takes QUIC tunnels reads its TLS certificate and key from files
   its config names; agents check the certificate against `relay_ca_file` or the
-  system's roots. The local stack's certificate is self-signed, made by
+  system's roots. For a certificate no public authority signed, fleet
+  control's agent config names it too (`relay_ca_file`), and the command each
+  credential comes with carries it (`FLEET_RELAY_CA`), as it carries fleet
+  control's public key. The WebSocket tunnel is checked against the system's
+  roots only. The local stack's certificate is self-signed, made by
   `tools/devenv`.
 - Fleet control's signing key lives in the file `signing_key_file` names,
   created the first time with mode 0600. Agents are installed with its public

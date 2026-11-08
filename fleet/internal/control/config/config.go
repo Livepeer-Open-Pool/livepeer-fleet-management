@@ -4,8 +4,11 @@ package config
 import (
 	"bytes"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"fmt"
 	"net/url"
@@ -40,6 +43,11 @@ type Agent struct {
 	Image     string `json:"image"`      // such as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0
 	RelayURL  string `json:"relay_url"`  // the relays' public tunnel endpoint, wss://; ws:// only on a private network, as the local stack's
 	RelayQUIC string `json:"relay_quic"` // their public QUIC address, host:port; optional
+	// RelayCAFile holds the certificates, PEM, that agents trust the relays'
+	// QUIC by, for relays whose certificate no public authority signed;
+	// optional, and only with relay_quic.
+	RelayCAFile string `json:"relay_ca_file"`
+	RelayCA     string `json:"-"` // read from RelayCAFile: each certificate's DER in base64, separated by commas
 }
 
 // The agent's command is pasted into a shell, so each part it carries is
@@ -81,9 +89,16 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 			return Config{}, fmt.Errorf("fleet control config: agent relay_url %q must be the relays' wss:// tunnel address", cfg.Agent.RelayURL)
 		case cfg.Agent.RelayQUIC != "" && !agentQUIC.MatchString(cfg.Agent.RelayQUIC):
 			return Config{}, fmt.Errorf("fleet control config: agent relay_quic %q must be the relays' QUIC address, as host:443", cfg.Agent.RelayQUIC)
+		case cfg.Agent.RelayCAFile != "" && cfg.Agent.RelayQUIC == "":
+			return Config{}, errors.New("fleet control config: agent relay_ca_file names certificates for the relays' QUIC, but relay_quic is empty")
 		}
 	}
 	var err error
+	if cfg.Agent.RelayCAFile != "" {
+		if cfg.Agent.RelayCA, err = relayCertificates(read, cfg.Agent.RelayCAFile); err != nil {
+			return Config{}, err
+		}
+	}
 	if cfg.APITokenSHA256, err = hashedToken(read, "api_token_file", cfg.APITokenFile); err != nil {
 		return Config{}, err
 	}
@@ -105,4 +120,28 @@ func hashedToken(read func(string) ([]byte, error), field, path string) (string,
 	}
 	sum := sha256.Sum256([]byte(trimmed))
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// relayCertificates reads the PEM certificates at path as the agent's command
+// carries them: each one's DER in base64, separated by commas, characters a
+// shell takes as they are.
+func relayCertificates(read func(string) ([]byte, error), path string) (string, error) {
+	data, err := read(path)
+	if err != nil {
+		return "", fmt.Errorf("fleet control config: read agent relay_ca_file %s: %w", path, err)
+	}
+	var certs []string
+	for block, rest := pem.Decode(data); block != nil; block, rest = pem.Decode(rest) {
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		if _, err := x509.ParseCertificate(block.Bytes); err != nil {
+			return "", fmt.Errorf("fleet control config: agent relay_ca_file %s: %w", path, err)
+		}
+		certs = append(certs, base64.StdEncoding.EncodeToString(block.Bytes))
+	}
+	if len(certs) == 0 {
+		return "", fmt.Errorf("fleet control config: agent relay_ca_file %s holds no PEM certificate", path)
+	}
+	return strings.Join(certs, ","), nil
 }

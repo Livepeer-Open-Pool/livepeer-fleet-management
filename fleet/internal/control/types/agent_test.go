@@ -1,6 +1,7 @@
 package types_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
@@ -28,5 +29,16 @@ func TestTheAgentsCommandCarriesWhatItNeedsToStart(t *testing.T) {
 	// No image named, no command.
 	if got := types.AgentCommand(types.AgentSetup{}, "gpu-1", "c0ffee", "key"); got != "" {
 		t.Fatalf("got %s", got)
+	}
+}
+
+// A relay whose QUIC certificate no public authority signed: the command
+// carries the certificate, so the agent trusts the relay's QUIC by it.
+func TestTheAgentsCommandCarriesTheRelaysCertificate(t *testing.T) {
+	setup := types.AgentSetup{Image: "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0", RelayURL: "wss://relay.example.com/tunnel",
+		RelayQUIC: "relay.example.com:443", RelayCA: "MIIBcert=,MIIBnext="}
+	got := types.AgentCommand(setup, "gpu-1", "c0ffee", "key")
+	if !strings.Contains(got, " -e FLEET_RELAY_QUIC=relay.example.com:443 -e FLEET_RELAY_CA=MIIBcert=,MIIBnext= -e FLEET_OPERATOR_KEY=key ") {
+		t.Fatalf("want the relay's certificates after its QUIC address: %s", got)
 	}
 }

@@ -8,14 +8,18 @@ type AgentSetup struct {
 	Image     string // such as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0
 	RelayURL  string // the relay's tunnel endpoint, ws:// or wss://
 	RelayQUIC string // the relay's QUIC address, host:port; empty when it takes none
+	// RelayCA is the certificates the agent trusts the relay's QUIC by, each
+	// base64 DER, separated by commas; empty for the system's roots.
+	RelayCA string
 }
 
 // AgentCommand is the one command that starts the fleet agent on a server:
 // the image, run as root with the Docker socket, so it can run the server's
 // apps, and a volume for the desired state it keeps; its credential, the
-// relay's addresses and the operator's public key in its environment. Every
-// part is checked where it enters, so none needs quoting. Without an image
-// there is no command.
+// relay's addresses, the certificates to trust its QUIC by when it names any,
+// and the operator's public key in its environment. Every part is checked
+// where it enters, so none needs quoting. Without an image there is no
+// command.
 func AgentCommand(s AgentSetup, serverID, credential, operatorKey string) string {
 	if s.Image == "" {
 		return ""
@@ -25,6 +29,9 @@ func AgentCommand(s AgentSetup, serverID, credential, operatorKey string) string
 		"-e FLEET_SERVER_ID=" + serverID, "-e FLEET_CREDENTIAL=" + credential, "-e FLEET_RELAY_URL=" + s.RelayURL}
 	if s.RelayQUIC != "" {
 		parts = append(parts, "-e FLEET_RELAY_QUIC="+s.RelayQUIC)
+	}
+	if s.RelayCA != "" {
+		parts = append(parts, "-e FLEET_RELAY_CA="+s.RelayCA)
 	}
 	parts = append(parts, "-e FLEET_OPERATOR_KEY="+operatorKey, s.Image)
 	return strings.Join(parts, " ")

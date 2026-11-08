@@ -278,12 +278,19 @@ the command that starts the agent:
 "agent": {
   "image": "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0",
   "relay_url": "wss://relay.us-east.example.com/tunnel",
-  "relay_quic": "relay.us-east.example.com:443"
+  "relay_quic": "relay.us-east.example.com:443",
+  "relay_ca_file": "/etc/fleet/relay-quic.pem"
 }
 ```
 
+`relay_ca_file` is for a relay whose QUIC certificate no public authority
+signed: the command carries the certificates it holds (`FLEET_RELAY_CA`), and
+agents trust the relay's QUIC by them. Leave it out when a public authority
+signed it.
+
 The local stack's fleet control names `gpu-3`'s image, built from the same
-Dockerfile, and the relay's plain tunnel, `ws://relay:7443/tunnel`. So a
+Dockerfile, the relay's plain tunnel, `ws://relay:7443/tunnel`, and its QUIC
+address with the stack's self-signed certificate. So a
 credential the stack issues, to a member's server through the pool or to one
 the operator adds, comes with a command that works here once it runs on the
 stack's network. Add `--network <project>_wan`, and give the agent's

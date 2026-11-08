@@ -18,7 +18,8 @@ import (
 // the image dev/agent.Dockerfile builds and the release publishes, which then
 // reads its settings from its environment. Run as given, on the stack's
 // network and Docker, the agent connects, runs the server's desired state, and
-// its app serves through the node. The server's deployment, owned, is its
+// its app serves through the node, over QUIC, trusting the relay by the
+// certificate the command carries. The server's deployment, owned, is its
 // alone, and its app answers with that name.
 func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T) {
 	stack := start(t, "node", "nodeproxy", "relay", "fakeapp", "registry")
@@ -37,7 +38,8 @@ func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T
 	image := stack.project + "-agent3"
 	if command := added.AgentCommand; !strings.HasPrefix(command, "docker run ") || !strings.HasSuffix(command, " "+image) ||
 		!strings.Contains(command, " -e FLEET_CREDENTIAL="+added.Credential+" ") ||
-		!strings.Contains(command, " -e FLEET_RELAY_URL=ws://relay:7443/tunnel ") {
+		!strings.Contains(command, " -e FLEET_RELAY_URL=ws://relay:7443/tunnel ") ||
+		!strings.Contains(command, " -e FLEET_RELAY_QUIC=relay:7443 -e FLEET_RELAY_CA=") {
 		t.Fatalf("the command for the stack's agent image and relay: %q", command)
 	}
 
@@ -57,8 +59,13 @@ func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T
 	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&echo) != nil || echo.App != "owned" {
 		t.Fatalf("want the fake app named owned: %d", resp.StatusCode)
 	}
-	if logs, _ := exec.Command("docker", "logs", name).CombinedOutput(); !hasEvent(string(logs), "desired_state_applied") {
+	logs, _ := exec.Command("docker", "logs", name).CombinedOutput()
+	if !hasEvent(string(logs), "desired_state_applied") {
 		t.Errorf("the owner's agent logged no applied state:\n%s", logs)
+	}
+	// The relay's certificate is the stack's own, which the command carries.
+	if !strings.Contains(string(logs), `"event":"tunnel_open","transport":"quic"`) {
+		t.Errorf("the owner's agent opened no QUIC tunnel:\n%s", logs)
 	}
 }
 

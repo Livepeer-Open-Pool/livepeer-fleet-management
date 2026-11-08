@@ -50,7 +50,8 @@ Load tests compare the two under packet loss before either becomes the only one.
 
 Both run the same tunnel: the relay opens a stream per forwarded request, and
 the agent answers it as HTTP. QUIC always runs TLS, so a relay that takes QUIC
-has a certificate, and the agent checks it (`relay_ca_file`, or the system's
+has a certificate, and the agent checks it (`relay_ca_file`, or the
+certificates the command fleet control gives carries, or the system's
 roots). The agent offers ALPN `lfm-tunnel/1`, sends its credential on the first
 stream it opens, and the relay answers `OK` or `REFUSED <status> <reason>`. An
 agent tries QUIC first every time it dials, with a 5 s limit, then the
