@@ -57,8 +57,41 @@ fed over OTLP). Every service the stack gains must send all three there; see
 
 The node's limits apply per node: 256 runners, 128 apps per runner, 512 apps,
 10,000 concurrent sessions. The [scaling stages](design-docs/fleet-manager.md#scaling)
-say when to add relays and nodes. Targets for latency and throughput are set
-from the load tests (roadmap step 8), not before.
+say when to add relays and nodes, from what one relay carries, below.
+
+### What one relay carries
+
+`make load` measured the local stack on 2026-11-08, on one machine: an
+Intel i5-10400 (6 cores, 12 threads), 31 GiB, rootless Docker 29.9. The node, the relay,
+the agents and the fake apps all ran on it, so the relay shared the CPU with
+the rest, and each figure is a floor for a relay on a machine of its own.
+
+| Measure | What it carried |
+| --- | --- |
+| Single-shot requests through one relay, 1 in flight | 1,000 a second; p50 0.9 ms, p99 1.6 ms. Straight to the app: 6,700 a second, p99 0.2 ms. The node, the relay and the tunnel add under a millisecond. |
+| 8 in flight | 2,600 a second, the peak; p99 6 ms. The relay used 1.4 cores and 57 MiB. |
+| 32 in flight | 2,300 a second; p99 39 ms. |
+| 128 in flight | 850 a second; p99 370 ms, and 1,661 of the node's answers were 502 while the relay used a quarter of a core (`lfm-9dr`). |
+| Sessions held | 500 open through the relay at no measurable CPU and under 100 MiB; they opened at 13,000 a second. Not measured beyond 500; the scaling stages use the node's limit of 10,000. |
+| Packet loss on the agent's link, 8 in flight | At no loss, both about 2,600 a second. At 5%: QUIC 2,100 a second, p99 9 ms; TCP 520, p99 211 ms. At 1%, in both runs, QUIC did worse than at 5%, 1,400 a second with p99 23 ms, against TCP's 2,000 and 7 ms; that is not explained yet. |
+| Media, 64 MiB from a live app | 720 MiB a second straight to the node. 400 MiB a second through the agent's tunnel, and the relay carried every byte both ways. |
+
+From these:
+
+- **A relay's limit is its request rate**, about 2,600 single-shot requests a
+  second here, not its sessions or its memory.
+- **Media through tunnels is a relay's bandwidth.** Option C sends media
+  straight to the node by default, so a relay carries requests only. Each
+  server tunnelled for media (`node_fallback_listen`) adds its media to its
+  relay's bandwidth, both ways.
+- **QUIC holds where TCP collapses.** At 5% loss TCP's p99 is 23 times
+  QUIC's, which is why QUIC is the default and TCP the fallback.
+
+**Targets** for one relay, which `make load`'s first table shows against:
+
+- p99 under 2 ms at 1 request in flight, and under 10 ms at 8;
+- 2,000 single-shot requests a second at 8 in flight;
+- no request refused while the deployment has capacity.
 
 QUIC wants larger UDP buffers than Linux gives by default; quic-go says so on
 standard error at start. Raise `net.core.rmem_max` and `net.core.wmem_max` on
