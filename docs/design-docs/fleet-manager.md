@@ -175,7 +175,9 @@ service.
 - **Overbooking.** A session for a deployment with no free instance (a server
   just dropped) gets a 503, and the relay releases it with the node's runner stop
   callback (`POST /runner/{app_id}/session/{session_id}/stop`), so the customer
-  stops paying.
+  stops paying. It makes at most 16 such calls at once, over connections to
+  the node it keeps and reuses, so a burst of drops cannot use up its ports
+  and stall its heartbeat.
 - **Metering.** Usage accumulates in memory and reaches the relay's outbox once a
   second. Single-shot requests are summed per instance per minute.
 - **Grouping.** One registration covers every instance of a deployment with the

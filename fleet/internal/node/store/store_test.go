@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -178,5 +179,51 @@ func TestStopSessionSendsTheSessionsToken(t *testing.T) {
 	}
 	if got != "POST /runner/relay-1-live/session/session_1/stop tok" {
 		t.Fatalf("got %q", got)
+	}
+}
+
+// A relay calls the node often and many at once, stopping sessions it cannot
+// serve among other things: the client reuses its connections, so a burst
+// leaves no trail of closed ones holding the relay's ports.
+func TestTheNodeClientReusesItsConnections(t *testing.T) {
+	var opened sync.Map
+	var count int
+	var mu sync.Mutex
+	node := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(time.Millisecond)
+		_, _ = io.WriteString(w, `{"ok":true}`)
+	}))
+	node.Config.ConnState = func(c net.Conn, s http.ConnState) {
+		if s == http.StateNew {
+			if _, seen := opened.LoadOrStore(c, true); !seen {
+				mu.Lock()
+				count++
+				mu.Unlock()
+			}
+		}
+	}
+	node.Start()
+	defer node.Close()
+	c, err := store.New(node.URL, store.HTTPClient(nil))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 16 {
+		wg.Go(func() {
+			for range 20 {
+				if err := c.StopSession(context.Background(), "relay-1-echo", "s", "tok"); err != nil {
+					t.Error(err)
+				}
+			}
+		})
+	}
+	wg.Wait()
+	mu.Lock()
+	defer mu.Unlock()
+	// A call can dial just before another's connection goes back to the
+	// pool, so a few more than 16 may open; without reuse, about half do.
+	if count > 32 {
+		t.Fatalf("320 calls, 16 at a time, opened %d connections; want at most 32", count)
 	}
 }
