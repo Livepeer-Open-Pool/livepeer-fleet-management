@@ -19,25 +19,29 @@ import (
 
 // Config is a relay's settings.
 type Config struct {
-	RelayID          string           `json:"relay_id"`
-	Listen           string           `json:"listen"`        // where the node reaches the runner endpoint
-	TunnelListen     string           `json:"tunnel_listen"` // where servers' agents dial in
-	QUICListen       string           `json:"quic_listen"`   // the UDP address for tunnels over QUIC; optional
-	TLSCertFile      string           `json:"tls_cert_file"` // the relay's certificate, required with quic_listen
-	TLSKeyFile       string           `json:"tls_key_file"`  // its private key, a secret
-	TLS              *tls.Certificate `json:"-"`             // read from the two files
-	PublicURL        string           `json:"public_url"`    // where the node reaches this relay
-	NodeURL          string           `json:"node_url"`
-	NodeCAFile       string           `json:"node_ca_file"` // certificates to trust the node's public address by; the system's when empty
-	NodeCAs          *x509.CertPool   `json:"-"`
-	NodeTLSAddress   string           `json:"node_tls_address"`           // the node's TLS proxy, host:port: the one place servers' fallback connections go
-	SecretFile       string           `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
-	StateDir         string           `json:"state_dir"`                  // what the relay keeps across restarts
-	Version          string           `json:"version"`
-	ControlURL       string           `json:"control_url"`        // fleet control, which says what the relay serves
-	ControlTokenFile string           `json:"control_token_file"` // holds the relays' token for fleet control
-	ControlToken     string           `json:"-"`                  // read from ControlTokenFile
-	BootstrapSecret  string           `json:"-"`                  // read from SecretFile; never in the config itself
+	RelayID        string           `json:"relay_id"`
+	Listen         string           `json:"listen"`        // where the node reaches the runner endpoint
+	TunnelListen   string           `json:"tunnel_listen"` // where servers' agents dial in
+	QUICListen     string           `json:"quic_listen"`   // the UDP address for tunnels over QUIC; optional
+	TLSCertFile    string           `json:"tls_cert_file"` // the relay's certificate, required with quic_listen
+	TLSKeyFile     string           `json:"tls_key_file"`  // its private key, a secret
+	TLS            *tls.Certificate `json:"-"`             // read from the two files
+	PublicURL      string           `json:"public_url"`    // where the node reaches this relay
+	NodeURL        string           `json:"node_url"`
+	NodeCAFile     string           `json:"node_ca_file"` // certificates to trust the node's public address by; the system's when empty
+	NodeCAs        *x509.CertPool   `json:"-"`
+	NodeTLSAddress string           `json:"node_tls_address"` // the node's TLS proxy, host:port: the one place servers' fallback connections go
+	// NodeMetricsURL is the node's metrics, for a node that charges: the relay
+	// reconciles what it metered with what the node charged, and warns of
+	// drift. Optional; without it the relay reconciles nothing.
+	NodeMetricsURL   string `json:"node_metrics_url"`
+	SecretFile       string `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
+	StateDir         string `json:"state_dir"`                  // what the relay keeps across restarts
+	Version          string `json:"version"`
+	ControlURL       string `json:"control_url"`        // fleet control, which says what the relay serves
+	ControlTokenFile string `json:"control_token_file"` // holds the relays' token for fleet control
+	ControlToken     string `json:"-"`                  // read from ControlTokenFile
+	BootstrapSecret  string `json:"-"`                  // read from SecretFile; never in the config itself
 }
 
 var relayID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -114,6 +118,8 @@ func (c Config) validate() error {
 		return errors.New("tunnel_listen is empty; servers need an address to dial, such as :7443")
 	case !types.AbsoluteHTTP(c.ControlURL):
 		return fmt.Errorf("control_url %q must be fleet control's absolute http or https URL", c.ControlURL)
+	case c.NodeMetricsURL != "" && !types.AbsoluteHTTP(c.NodeMetricsURL):
+		return fmt.Errorf("node_metrics_url %q must be the node's metrics as an absolute http or https URL, such as http://node:8936/metrics", c.NodeMetricsURL)
 	}
 	return nil
 }

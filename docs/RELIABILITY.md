@@ -35,6 +35,7 @@ behind this is in [the Fleet Manager design](design-docs/fleet-manager.md).
 | A server does not come back from a rollout (its new app fails its test, or never starts) | That instance stays out of rotation; the deployment keeps the instances not yet moved | After 15 minutes the rollout moves on to the next instance; the stuck one stays out until its test passes. Holding an instance keeps a rollout off it |
 | A relay crashes while metering | The sessions it was serving end without usage records, and up to a minute of single-shot requests it had counted but not closed is lost | Records already closed wait in its outbox file and are delivered after the restart; fleet control keeps a record delivered twice once |
 | The node is unreachable | Relays cannot register or heartbeat | A relay retries every 2 s and serves sessions already open. |
+| Usage parts from what the node charged: the relay lost usage the node charged for, or metered work the node charged nothing for | Members are paid for too little or too much of the pot | A relay whose config names the node's metrics (`node_metrics_url`, for a node that charges) reconciles every minute, per priced deployment, what it metered with what the node charged its app ([below](#usage-against-what-the-node-charged)), and warns (`usage_drift`). |
 
 ## Observability
 
@@ -52,6 +53,34 @@ Every service emits:
 against real logs (VictoriaLogs), metrics (VictoriaMetrics) and traces (Jaeger,
 fed over OTLP). Every service the stack gains must send all three there; see
 [the local stack](../dev/README.md).
+
+### Usage against what the node charged
+
+A relay set beside a node that charges reads the node's charges for its own
+apps from the node's metrics every minute: `livepeer_payment_billed_seconds_total`
+for a persistent deployment, `livepeer_payment_fixed_charges_total` for a
+single-shot one, by `app_id` and `runner_id`. It sets beside each what it
+metered for the deployment over the same span, from the check that began the
+span, its open sessions so far included. A deployment priced at nothing is not
+reconciled; the node charges nothing for it.
+
+The node charges each paid live session every second, in whole seconds, from
+when it is paid for, so it charges a little less than the relay meters: up to
+two seconds a session is how it charges, not drift. It charges a single-shot
+request once, as it proxies it, so only requests under way at either end of
+the span may be counted on one side alone. Beyond that, the relay warns:
+
+```json
+{"level":"WARN","event":"usage_drift","deployment_id":"live","app_id":"relay-1-live",
+ "unit":"seconds","node":600,"relay":60,"allowed":2,"since":"2026-11-08T10:00:00Z"}
+```
+
+`node` above `relay` is usage the relay lost; `relay` above `node` is work the
+node charged nothing for. Each drift is warned of once, and the next span
+begins there; so does one after the node restarts and its counts fall. A
+relay that cannot read the node's metrics warns once (`usage_unreconciled`)
+and checks nothing until it can again (`usage_reconciled_again`). Alert on
+either warning; in the local stack, `event:usage_drift` in VictoriaLogs.
 
 ## Limits
 

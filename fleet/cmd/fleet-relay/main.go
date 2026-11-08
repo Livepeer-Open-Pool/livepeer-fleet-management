@@ -25,6 +25,7 @@ import (
 	"time"
 
 	nodestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/store"
+	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/config"
@@ -130,6 +131,15 @@ func run(ctx context.Context, path string) error {
 
 	go (&service.UsageDelivery{Meter: meter, Outbox: outbox, Reporter: control, Checkpoints: checkpoints, Log: log,
 		Now: time.Now}).Run(runCtx, time.Second)
+	if cfg.NodeMetricsURL != "" {
+		// A node that charges: what the relay metered is reconciled with what
+		// the node charged, and drift is warned of.
+		metrics := &http.Client{Timeout: 10 * time.Second}
+		go (&service.Drift{Meter: meter, Fleet: fleet, RelayID: cfg.RelayID, Log: log}).Run(runCtx, driftInterval,
+			func(ctx context.Context) (nodetypes.Charges, error) {
+				return nodestore.Charges(ctx, metrics, cfg.NodeMetricsURL, cfg.RelayID)
+			})
+	}
 	registrar := service.NewRegistrar(cfg, node, fleet, sessions, relaystore.NewCredential(cfg.StateDir), log)
 	_ = registrar.Run(runCtx) // waits for a catalog; unregisters before returning
 
@@ -168,6 +178,10 @@ func serve(addr string, handler http.Handler, failed chan<- error, cancel contex
 func tunnelsFor(cfg config.Config, fleet *service.Fleet, log *slog.Logger) runtime.Tunnels {
 	return runtime.Tunnels{Fleet: fleet, NodeTLS: cfg.NodeTLSAddress, Log: log}
 }
+
+// driftInterval is how often the relay reconciles what it metered with what
+// a node that charges charged.
+const driftInterval = time.Minute
 
 // statusInterval is how often the relay tells fleet control which servers
 // are connected to it; service.StatusFresh in fleet control allows for four

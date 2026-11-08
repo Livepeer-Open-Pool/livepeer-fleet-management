@@ -141,6 +141,14 @@ func TestOnTheDevnetAliceIsPaidHerShareOfWhatTheNodeRedeemed(t *testing.T) {
 	if got := new(big.Int).Sub(balance(t, stack, aliceAddress), paidBefore); got.Cmp(share) != 0 {
 		t.Fatalf("Alice's address received %s wei; the node redeemed %s, and her share is %s", got, redeemed, share)
 	}
+	// The relay reconciled what it metered with what the node charged, every
+	// minute of the run, and found them agreeing.
+	relayLogs := stack.logs("relay", time.Time{})
+	for _, event := range []string{"usage_drift", "usage_unreconciled"} {
+		if hasEvent(relayLogs, event) {
+			t.Errorf("the relay logged %s:\n%s", event, relayLogs)
+		}
+	}
 }
 
 // poolAPI calls the pool's API.

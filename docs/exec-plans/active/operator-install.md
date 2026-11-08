@@ -130,6 +130,13 @@ Each is answered in the bead that needs it, and recorded here:
 - What "one payment interval" is for a live session and for a single-shot
   one, read from the pinned node, and whether the node's charge counters
   and the relay's usage records measure the same thing (`lfm-yp9.4`).
+  Answered from the node's source at `d5af6f1`: it charges every paid live
+  session once a second (`ChargePaidSessions`), in whole seconds since its
+  last charge, from when the session is paid for, and a single-shot request
+  once, as it proxies it. Its counters carry the app's id and the runner's,
+  which are the relay's own. So a live session's charge trails what the relay
+  meters by under two seconds, and single-shot requests differ only by those
+  under way.
 - Which of the operator spec's journey steps and criteria existing tests
   already cover (`lfm-yp9.7`). Mapped on 2026-11-08: a failing instance never
   entering rotation, adding, changing and retiring servers, and usage by hour
