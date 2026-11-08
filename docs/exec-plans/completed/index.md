@@ -5,6 +5,7 @@ first.
 
 | Plan | Epic | Closed |
 | --- | --- | --- |
+| [End to end, faults and load](end-to-end-faults-load.md) | `lfm-c2w` | 2026-11-08 |
 | [The pool on the Fleet Manager](pool-on-the-fleet-manager.md) | `lfm-xnk` | 2026-11-07 |
 | [Usage and the pot](usage-and-the-pot.md) | `lfm-7n7` | 2026-11-07 |
 | [Fleet console and CLI](fleet-console.md) | `lfm-qrh` | 2026-11-07 |

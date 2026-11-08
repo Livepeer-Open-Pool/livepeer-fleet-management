@@ -190,7 +190,11 @@ Each is answered in the bead that needs it, and recorded here:
   address. The node's 402 challenge carries its ticket parameters, which
   the signer turns into the payment headers (`dev/README.md`, the devnet).
 - What the node sends when `reserved` arrives after the first request, and
-  whether that fault can happen with the pinned node at all.
+  whether that fault can happen with the pinned node at all. Answered in
+  `lfm-c2w.6`: the node decides the order, so no contract test can force
+  it, and the relay keeps the session where its first request went, which
+  a relay unit test pins. Since `lfm-n4f` the first request opens the
+  session, so a late `reserved` finds it open and changes nothing.
 
 ## Surprises
 
@@ -225,4 +229,48 @@ Each is answered in the bead that needs it, and recorded here:
 
 ## Outcome
 
-Written when `lfm-c2w` closes.
+Closed 2026-11-08, with roadmap step 8 done, and with it the roadmap. Ten
+pull requests of the epic's own (#88, #89, #91 to #96, #98, #99) and six
+for what turned up along the way (#90, #97, #100 to #103) made the three
+claims and tested them:
+
+- **Money moves for real.** `make devnet` builds Livepeer's contracts on
+  anvil and runs the pinned node as a paid orchestrator with a funded
+  signer. A customer pays a single-shot request and a live session through
+  the signer, the node redeems every ticket, and the node's database, the
+  signer's deposit on chain and the pool's ledger agree to the wei. In the
+  end-to-end run, Alice applies, runs the agent's published image with the
+  command her credential comes with, serves a paid week, and is paid
+  exactly what the node redeemed less the commission.
+  `.github/workflows/nightly.yml` runs both at 03:00 UTC; its first run on
+  `main` passed in 12 minutes.
+- **Faults are survived.** Each of the five faults the testing strategy
+  names has a test that runs on every pull request. Writing them found
+  that a node which crashes never releases its sessions, which the relay
+  now ends itself, and that a relay crash lost its open sessions' usage,
+  which it now checkpoints every second (`lfm-qfl`).
+- **The scaling stages have numbers.** `make load` measured one relay at
+  3,600 single-shot requests a second, at a p99 of 77 ms with 128 in
+  flight, and QUIC holding at 5% packet loss where TCP 443 fell to a
+  seventh. Stage 1 moves on at 80% of that rate or a p99 above 10 ms.
+  RELIABILITY says what was measured on which machine, and that these are
+  floors until measured on a relay's own hardware.
+
+`make load` found three defects that no functional test had, all fixed
+before the numbers were written: the relay trusted o2r events the node's
+trickle drops under load (`lfm-n4f`), and both the relay and the agent ran
+out of ports, dialing the node and the apps (`lfm-3kc`, `lfm-9dr`).
+
+Open threads, each a bead or noted here:
+
+- The node's pin moves to a release with multi-app registration once one
+  is out (`lfm-10z`); v1.0.6 is the latest and does not have it.
+- The relay has no metrics or traces of its own; `make load` reads its
+  CPU and memory from Docker.
+- Sessions are measured only to 500 through one relay, and the load
+  numbers come from a machine the relay shared with everything else.
+- Whether the devnet's contracts, from the protocol's `delta` branch, are
+  byte for byte the ones Arbitrum One runs is not checked.
+- From step 7, still open: fleet control's own API and console can retire
+  or remove a member's server without the pool knowing, and nothing
+  reports the sites' own errors.
