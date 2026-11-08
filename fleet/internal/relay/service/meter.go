@@ -24,7 +24,17 @@ type Meter struct {
 	mu      sync.Mutex
 	open    map[string]metered // by session
 	done    []types.UsageRecord
-	buckets map[bucket]int64 // requests released in a minute
+	buckets map[bucket]int64   // requests released in a minute
+	totals  map[string]Metered // by deployment, what ended since the relay started
+}
+
+// Metered is what the relay metered for one deployment since it started, to
+// set beside what the node charged for it.
+type Metered struct {
+	Seconds  float64 // a persistent deployment's session time, open sessions' so far included
+	Requests int64   // a single-shot deployment's requests, those under way included
+	Sessions int64   // sessions opened
+	Open     int64   // sessions open now
 }
 
 // metered is a reserved session and what it was agreed at.
@@ -57,7 +67,39 @@ func (m *Meter) Reserved(deployment, session, server string, at time.Time) {
 	if m.open == nil {
 		m.open = map[string]metered{}
 	}
+	_, again := m.open[session]
 	m.open[session] = metered{deployment: d, server: server, owner: owner, start: at}
+	if again {
+		return
+	}
+	if m.totals == nil {
+		m.totals = map[string]Metered{}
+	}
+	t := m.totals[d.ID]
+	t.Sessions++
+	m.totals[d.ID] = t
+}
+
+// Totals is what the relay metered for each deployment since it started, up
+// to now: what ended, and what is under way so far.
+func (m *Meter) Totals(now time.Time) map[string]Metered {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]Metered, len(m.totals))
+	for id, t := range m.totals {
+		out[id] = t
+	}
+	for _, s := range m.open {
+		t := out[s.deployment.ID]
+		t.Open++
+		if s.deployment.Mode == types.Persistent {
+			t.Seconds += max(now.Sub(s.start).Seconds(), 0)
+		} else {
+			t.Requests++
+		}
+		out[s.deployment.ID] = t
+	}
+	return out
 }
 
 // Released ends a session's metering: a persistent one becomes a record;
@@ -77,14 +119,21 @@ func (m *Meter) Released(session string, at time.Time) {
 // single-shot one as a request in its instance's minute.
 func (m *Meter) endLocked(session string, s metered, at time.Time) {
 	d := s.deployment
+	if m.totals == nil {
+		m.totals = map[string]Metered{}
+	}
+	t := m.totals[d.ID]
+	defer func() { m.totals[d.ID] = t }()
 	if d.Mode == types.Persistent {
 		duration := max(at.Sub(s.start).Milliseconds(), 0)
+		t.Seconds += float64(duration) / 1000
 		m.done = append(m.done, types.UsageRecord{RecordID: m.RelayID + ":" + session, Kind: types.SessionUsage,
 			RelayID: m.RelayID, ServerID: s.server, DeploymentID: d.ID, OwnerID: s.owner, SessionID: session,
 			StartedAt: stamp(s.start), EndedAt: stamp(at), DurationMs: duration, PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit,
 			ValueUSD: types.SessionValue(d.PriceUSD, duration)})
 		return
 	}
+	t.Requests++
 	if m.buckets == nil {
 		m.buckets = map[bucket]int64{}
 	}

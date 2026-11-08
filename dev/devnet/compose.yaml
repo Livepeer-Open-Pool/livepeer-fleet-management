@@ -93,6 +93,28 @@ services:
       devnet-setup: {condition: service_completed_successfully}
 
 configs:
+  # dev/compose.yaml's, with the node's metrics named: the node charges on the
+  # devnet, so the relay reconciles its usage with what the node charged.
+  relay:
+    content: |
+      {
+        "relay_id": "relay-1",
+        "listen": ":7000",
+        "tunnel_listen": ":7443",
+        "quic_listen": ":7443",
+        "tls_cert_file": "/etc/fleet/relay-tls.crt",
+        "tls_key_file": "/run/secrets/relay_tls_key",
+        "public_url": "http://relay:7000",
+        "node_url": "http://node:8935",
+        "node_ca_file": "/etc/fleet/node-ca.pem",
+        "node_tls_address": "node-public:8443",
+        "node_metrics_url": "http://node:8936/metrics",
+        "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",
+        "state_dir": "/var/lib/fleet-relay",
+        "control_url": "http://fleet-control:8080",
+        "control_token_file": "/run/secrets/relay_token"
+      }
+
   # dev/compose.yaml's, with payouts on the devnet, the clock's offset, and
   # the usage log read every second.
   pool:

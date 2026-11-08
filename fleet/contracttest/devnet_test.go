@@ -94,6 +94,16 @@ func TestAPaidNodeOnTheDevnet(t *testing.T) {
 		}
 		stop(t, stack, "relay-1-live", session.SessionID)
 
+		// What the node charged, labelled as a relay reads it to reconcile its
+		// usage (node_metrics_url): by its app's id and its runner's.
+		relay1 := `runner_id="relay-1"`
+		if n := metric(t, stack, "livepeer_payment_fixed_charges_total", `app_id="`+appID+`"`, relay1); n != 1 {
+			t.Errorf("the node charged %v requests to %s, as a relay reads it; want the one", n, appID)
+		}
+		if s := metric(t, stack, "livepeer_payment_billed_seconds_total", `app_id="relay-1-live"`, relay1); s < 1 {
+			t.Errorf("the node charged %v seconds to relay-1-live, as a relay reads it; want the session's", s)
+		}
+
 		// The node redeems each winning ticket once its parameters expire, and
 		// counts it settled once the devnet finalizes the redemption.
 		var winning float64
@@ -222,8 +232,9 @@ func deposit(t *testing.T, stack *stack, account string) *big.Int {
 	return wei
 }
 
-// metric sums the node's metric over the series whose labels hold match.
-func metric(t *testing.T, stack *stack, name, match string) float64 {
+// metric sums the node's metric over the series whose labels hold every
+// match.
+func metric(t *testing.T, stack *stack, name string, match ...string) float64 {
 	t.Helper()
 	body, err := get(stack.nodeMetrics + "/metrics")
 	if err != nil {
@@ -232,7 +243,7 @@ func metric(t *testing.T, stack *stack, name, match string) float64 {
 	var sum float64
 	for _, line := range strings.Split(body, "\n") {
 		series, value, ok := strings.Cut(line, " ")
-		if !ok || (series != name && !strings.HasPrefix(series, name+"{")) || !strings.Contains(series, match) {
+		if !ok || (series != name && !strings.HasPrefix(series, name+"{")) || !containsAll(series, match) {
 			continue
 		}
 		v, err := strconv.ParseFloat(strings.TrimSpace(value), 64)
@@ -242,6 +253,15 @@ func metric(t *testing.T, stack *stack, name, match string) float64 {
 		sum += v
 	}
 	return sum
+}
+
+func containsAll(s string, parts []string) bool {
+	for _, p := range parts {
+		if !strings.Contains(s, p) {
+			return false
+		}
+	}
+	return true
 }
 
 // booked sums what the pool's ledger booked as redeemed, in wei, over every

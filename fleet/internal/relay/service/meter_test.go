@@ -108,3 +108,32 @@ func TestARestartedRelayBooksWhatItsMeterHeldAtItsLastCheckpoint(t *testing.T) {
 		t.Errorf("booked %d records: %+v", len(got), got)
 	}
 }
+
+// What the relay metered for each deployment since it started, to set beside
+// what the node charged: a persistent deployment's seconds, its open
+// sessions' up to now included; a single-shot one's requests, those still
+// open included; and for each, the sessions opened and those open now.
+// Taking the records changes none of it.
+func TestTheMeterTotalsWhatItMeteredForEachDeployment(t *testing.T) {
+	f := service.NewFleet(nil, nil)
+	f.Update(meteredCatalog("0.60"))
+	m := &service.Meter{Fleet: f, RelayID: "relay-1"}
+	m.Reserved("live", "s1", "gpu-1", t10)
+	m.Released("s1", t10.Add(30*time.Second))
+	m.Reserved("live", "s2", "gpu-1", t10.Add(time.Minute))
+	m.Reserved("live", "s2", "gpu-1", t10.Add(time.Minute)) // told twice, one session
+	m.Reserved("echo", "r1", "gpu-1", t10)
+	m.Released("r1", t10.Add(time.Second))
+	m.Reserved("echo", "r2", "gpu-1", t10.Add(2*time.Second))
+	now := t10.Add(90 * time.Second)
+	m.Take(now)
+
+	got := m.Totals(now)
+	want := map[string]service.Metered{
+		"live": {Seconds: 60, Sessions: 2, Open: 1}, // 30 s booked, 30 s of s2 so far
+		"echo": {Requests: 2, Sessions: 2, Open: 1}, // r1 answered, r2 under way
+	}
+	if len(got) != len(want) || got["live"] != want["live"] || got["echo"] != want["echo"] {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}

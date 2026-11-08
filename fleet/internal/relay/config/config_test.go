@@ -84,6 +84,7 @@ func TestRefusesWhatWouldFailLater(t *testing.T) {
 		{"unreadable control token", "", "", "/run/secrets/relay_token", files(map[string]string{"/run/secrets/node_bootstrap": "s"})},
 		{"a deployment in the file", `"relay_id"`, `"deployments": [], "relay_id"`, "deployments", secretFile},
 		{"unknown field", `"relay_id"`, `"relay_name": "x", "relay_id"`, "relay_name", secretFile},
+		{"relative node metrics URL", `"relay_id"`, `"node_metrics_url": "node:8936/metrics", "relay_id"`, "node_metrics_url", secretFile},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -188,5 +189,17 @@ func TestTheFallbackReachesOnlyTheNodesTLSProxy(t *testing.T) {
 	bad := strings.Replace(valid, `"node_url": "http://node:8935",`, `"node_url": "http://node:8935", "node_tls_address": "https://node-public:8443",`, 1)
 	if _, err := config.Parse([]byte(bad), secretFile); err == nil || !strings.Contains(err.Error(), "node_tls_address") {
 		t.Fatalf("want an error mentioning node_tls_address, got %v", err)
+	}
+}
+
+// A relay set beside a node that charges reads what it charged from the
+// node's metrics; without node_metrics_url it reconciles nothing.
+func TestTheNodesMetricsAreOptional(t *testing.T) {
+	cfg, err := config.Parse([]byte(strings.Replace(valid, `"relay_id"`, `"node_metrics_url": "http://node:8936/metrics", "relay_id"`, 1)), secretFile)
+	if err != nil || cfg.NodeMetricsURL != "http://node:8936/metrics" {
+		t.Fatalf("got %q, %v", cfg.NodeMetricsURL, err)
+	}
+	if cfg, err := config.Parse([]byte(valid), secretFile); err != nil || cfg.NodeMetricsURL != "" {
+		t.Fatalf("without it: %q, %v", cfg.NodeMetricsURL, err)
 	}
 }
