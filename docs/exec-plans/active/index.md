@@ -6,4 +6,3 @@ when no plan is active, so the folder does too.
 
 | Plan | Epic |
 | --- | --- |
-| [An operator installs the Fleet Manager](operator-install.md) | `lfm-yp9` |
