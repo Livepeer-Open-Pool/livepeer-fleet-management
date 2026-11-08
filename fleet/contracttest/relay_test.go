@@ -664,6 +664,7 @@ type stack struct {
 	fakeappImage string
 	apiToken     string
 	state        string // the state folder: certificates and credentials
+	dockerSocket string // the Docker socket on the host, which agents drive
 	root         string // the repository
 }
 
@@ -720,6 +721,7 @@ func startWith(t *testing.T, overrides []string, services ...string) *stack {
 		socket = host
 	}
 	fmt.Fprintf(&env, "LFM_DOCKER_SOCKET=%s\n", socket)
+	s.dockerSocket = socket
 	s.envFile = filepath.Join(t.TempDir(), "env")
 	if err := os.WriteFile(s.envFile, []byte(env.String()), 0o600); err != nil {
 		t.Fatal(err)
@@ -822,7 +824,7 @@ func (s *stack) operator(t *testing.T, method, path, body string, out any) {
 	}
 	defer resp.Body.Close()
 	answer, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode != http.StatusOK {
+	if resp.StatusCode/100 != 2 {
 		t.Fatalf("%s %s: fleet control answered %d: %s", method, path, resp.StatusCode, answer)
 	}
 	if out != nil {

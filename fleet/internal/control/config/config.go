@@ -38,7 +38,7 @@ type Config struct {
 // Agent is the image servers' owners run, and the relays it dials.
 type Agent struct {
 	Image     string `json:"image"`      // such as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0
-	RelayURL  string `json:"relay_url"`  // the relays' public tunnel endpoint, wss://
+	RelayURL  string `json:"relay_url"`  // the relays' public tunnel endpoint, wss://; ws:// only on a private network, as the local stack's
 	RelayQUIC string `json:"relay_quic"` // their public QUIC address, host:port; optional
 }
 

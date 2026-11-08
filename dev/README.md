@@ -232,3 +232,12 @@ the command that starts the agent:
   "relay_quic": "relay.us-east.example.com:443"
 }
 ```
+
+The local stack's fleet control names `gpu-3`'s image, built from the same
+Dockerfile, and the relay's plain tunnel, `ws://relay:7443/tunnel`. So a
+credential the stack issues, to a member's server through the pool or to one
+the operator adds, comes with a command that works here once it runs on the
+stack's network. Add `--network <project>_wan`, and give the agent's
+container, volume and Compose project names of their own if two stacks
+share this Docker. The contract test
+`TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives` does that.
