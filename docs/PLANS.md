@@ -34,7 +34,8 @@ other.
 ## Roadmap
 
 The order of work from the [Fleet Manager design](design-docs/fleet-manager.md).
-Each step becomes an epic when it starts.
+Each step became an epic when it started. All nine are done; each plan, with
+its outcome and open threads, is in [completed](exec-plans/completed/index.md).
 
 | Step | Work | Done when | Epic |
 | --- | --- | --- | --- |
