@@ -162,4 +162,48 @@ Each is answered in the bead that needs it, and recorded here:
 
 ## Outcome
 
-Written when `lfm-yp9` closes.
+Closed 2026-11-08, with roadmap step 9 done, and with it the roadmap. Eight
+pull requests of the epic's own (#105 to #112) made the three claims and
+tested them:
+
+- **Installable.** `deploy/` installs the Fleet Manager on an orchestrator's
+  host: the pinned node, fleet control, one relay, the console, and Caddy,
+  which holds TCP 443 and 80 for the node's public address and the relay's
+  WebSocket tunnel. The relay takes QUIC on UDP 443 itself, with a
+  certificate the agent command carries (#106). Fleet control's API and the
+  console listen on localhost. `deploy/README.md` walks an operator from an
+  empty host to a first server in rotation. `TestAnOperatorInstallsFromTheExample`
+  installs from those files on every pull request, with this checkout's
+  images under the release's names, and serves a request through the node's
+  public address from two servers, one over QUIC and one through Caddy's
+  WebSocket.
+- **Published.** A version tag builds and pushes the agent's, fleet
+  control's, the relay's and the console's images (#107 added the console's),
+  and attaches the fleet CLI for Linux and macOS, amd64 and arm64, with their
+  SHA-256 sums (#111). `tools/release` fails when the install names an image
+  the release does not publish.
+- **Built to the spec.** The operator spec is built (#112): each journey step
+  and acceptance criterion names its test. The CLI does what the console does
+  (#108). A relay beside a node that charges reconciles its usage with the
+  node's charges every minute and warns of drift (#109), which the nightly
+  devnet run checks against a paid node. A server that loses its network is
+  released once its tunnel goes quiet, measured at 20 s, and only relays,
+  with the node's secret, can register an app or a price.
+
+Open threads, each a bead or noted here:
+
+- No tag has been pushed, so the release workflow has not run. The first
+  tag's packages start private; each must be made public before an operator
+  can pull it.
+- The install's test stands Caddy's own authority in for Let's Encrypt; a
+  certificate from an ACME issuer is first seen on a real host.
+- Images are linux/amd64 only.
+- A running agent keeps the image it started with; moving it to a new release
+  takes a new credential and its command.
+- The relay's QUIC certificate is pinned in every agent command, so replacing
+  it means starting every agent again, as losing fleet control's signing key
+  does.
+- The relay still has no metrics or traces of its own, and nothing reports
+  the console's or the sites' own errors.
+- The node's pin moves to a release with multi-app registration once one is
+  out (`lfm-10z`).
