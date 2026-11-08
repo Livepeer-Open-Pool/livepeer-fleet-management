@@ -93,6 +93,27 @@ From these:
 - 2,000 single-shot requests a second at 8 in flight;
 - no request refused while the deployment has capacity.
 
+### Redemptions, one payer at a time
+
+The pinned node redeems a payer's winning tickets one at a time: it submits
+the next only once the last redemption is final by the chain's `finalized`
+block (`d5af6f1`, `orchestrator/redeemer_db.go`). On Arbitrum One a block is
+final when the Ethereum block carrying its batch is: the time to post the
+batch, plus about 13 minutes of Ethereum finality
+([Arbitrum's docs](https://docs.arbitrum.io/how-arbitrum-works/reference/finality-and-reorgs)).
+So a backlog of winning tickets from one signer drains at about one every
+quarter of an hour or slower. A ticket can be redeemed until two rounds
+after the round it was made in (a round is 5,760 Ethereum blocks, about 19
+hours), so a signer whose tickets win faster than that for a day and more
+leaves some to expire. Tickets from different signers redeem side by side.
+
+The backlog shows in `livepeer_redemption_queue_tickets{state="eligible"}`
+and the age of its oldest ticket. The node's reference suggests alerting at
+an eligible ticket ten minutes old; on Arbitrum One a second ticket from one
+signer waits longer than that behind the first, so set the threshold above
+the backlog the operator accepts, at about 15 minutes a ticket. The devnet
+finalizes two blocks deep for the same reason (`dev/README.md`, the devnet).
+
 QUIC wants larger UDP buffers than Linux gives by default; quic-go says so on
 standard error at start. Raise `net.core.rmem_max` and `net.core.wmem_max` on
 relays and servers (quic-go's wiki, "UDP Buffer Sizes").
