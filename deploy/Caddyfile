@@ -1,0 +1,31 @@
+# TLS in front of the node's public address and the relay's WebSocket tunnel,
+# with certificates Caddy gets and renews itself. Every value comes from the
+# environment deploy/compose.yaml gives it, from .env.
+{
+	email {$ACME_EMAIL}
+	# acme: Let's Encrypt. internal: Caddy's own authority, for a test or a
+	# private network, whose root clients must be told to trust.
+	cert_issuer {$CERT_ISSUER}
+	https_port {$HTTPS_PORT}
+	http_port {$HTTP_PORT}
+	servers {
+		# No HTTP/3: UDP 443 is the relay's QUIC.
+		protocols h1 h2
+	}
+}
+
+# The node's public address: gateways, and servers' apps calling back and
+# publishing live media.
+{$NODE_HOST} {
+	reverse_proxy node:8935
+}
+
+# Servers' agents open their tunnels here when QUIC does not reach the relay.
+{$RELAY_HOST} {
+	handle /tunnel {
+		reverse_proxy relay:7443
+	}
+	handle {
+		respond 404
+	}
+}
