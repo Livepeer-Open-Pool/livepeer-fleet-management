@@ -18,15 +18,22 @@ import (
 // the image dev/agent.Dockerfile builds and the release publishes, which then
 // reads its settings from its environment. Run as given, on the stack's
 // network and Docker, the agent connects, runs the server's desired state, and
-// its app serves through the node.
+// its app serves through the node. The server's deployment, owned, is its
+// alone, and its app answers with that name.
 func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T) {
 	stack := start(t, "node", "nodeproxy", "relay", "fakeapp", "registry")
 	if out, err := stack.run(5*time.Minute, "build", "agent3"); err != nil {
 		t.Fatalf("building the agent's image: %v\n%s", err, out)
 	}
+	stack.operator(t, http.MethodPut, "/v1/deployments/owned", `{"id":"owned","capability":"echo","image":"`+stack.fakeappImage+
+		`","command":["-name","owned"],"env":[],"port":9000,"gpus":"none","shm_size":"","cache_path":"","mode":"single-shot",`+
+		`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":""}`, nil)
+	stack.operator(t, http.MethodPut, "/v1/deployments/owned/test", `{"method":"GET","path":"/healthz","headers":[],"body_kind":"none",`+
+		`"body":"","parts":[],"expect_status":200,"expect_content_type":"","expect_contains":[],"expect_json":[],"expect_min_bytes":0,`+
+		`"expect_stream":{"min_events":0,"last_contains":""},"timeout_ms":5000}`, nil)
 
 	var added contracts.ServerCredential
-	stack.operator(t, http.MethodPost, "/v1/servers", `{"id":"owned-1","owner_id":"operator","deployments":["applied"]}`, &added)
+	stack.operator(t, http.MethodPost, "/v1/servers", `{"id":"owned-1","owner_id":"operator","deployments":["owned"]}`, &added)
 	image := stack.project + "-agent3"
 	if command := added.AgentCommand; !strings.HasPrefix(command, "docker run ") || !strings.HasSuffix(command, " "+image) ||
 		!strings.Contains(command, " -e FLEET_CREDENTIAL="+added.Credential+" ") ||
@@ -37,9 +44,9 @@ func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T
 	name := ownersAgent(t, stack, added.AgentCommand)
 	waitFor(t, "the owner's agent to run the fake app and the node to offer it", 3*time.Minute, func() bool {
 		body, err := get(stack.node + "/discovery")
-		return err == nil && strings.Contains(body, "/apps/relay-1-applied/app")
+		return err == nil && strings.Contains(body, "/apps/relay-1-owned/app")
 	})
-	resp, err := http.Get(stack.node + "/apps/relay-1-applied/app/v1/echo")
+	resp, err := http.Get(stack.node + "/apps/relay-1-owned/app/v1/echo")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,8 +54,8 @@ func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T
 	var echo struct {
 		App string `json:"app"`
 	}
-	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&echo) != nil || echo.App != "applied" {
-		t.Fatalf("want the fake app named applied: %d", resp.StatusCode)
+	if resp.StatusCode != http.StatusOK || json.NewDecoder(resp.Body).Decode(&echo) != nil || echo.App != "owned" {
+		t.Fatalf("want the fake app named owned: %d", resp.StatusCode)
 	}
 	if logs, _ := exec.Command("docker", "logs", name).CombinedOutput(); !hasEvent(string(logs), "desired_state_applied") {
 		t.Errorf("the owner's agent logged no applied state:\n%s", logs)

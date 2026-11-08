@@ -148,6 +148,19 @@ writes the numbers into RELIABILITY and the scaling stages.
   static binaries ignore; and scheduling the run across a Monday, which
   makes it weekly.
 
+- **2026-11-08. The end-to-end run** (`lfm-c2w.5`). A Go test in
+  `fleet/contracttest`, beside the paid node's, not the web journey: it
+  needs the Compose stack on the devnet, which the journey's harness does
+  not run. Alice acts through the pool's API, signing with `cast` in the
+  chain container, so the fleet module needs no Ethereum library; the
+  journey already drives the sites. Her server runs the command her
+  credential comes with (`lfm-c2w.10`). The setup job makes the pool's
+  payout wallet; the pool restarts a week ahead to close the week
+  (`lfm-c2w.9`). Only her server serves, so the expected payment is what
+  the node redeemed less the 15% commission, and the pool's line, the
+  chain and the test must agree to the wei. `.github/workflows/nightly.yml`
+  runs `make devnet` at 03:00 UTC, so a run never spans Monday 00:00.
+
 ## Questions to answer first
 
 Each is answered in the bead that needs it, and recorded here:
@@ -169,6 +182,12 @@ Each is answered in the bead that needs it, and recorded here:
   the devnet finalizes two blocks deep. On Arbitrum One a backlog of
   winning tickets from one signer drains at the same pace, one finalization
   at a time; `lfm-3ow` puts that in RELIABILITY.
+- **A contract test that started no agent started them all**
+  (`lfm-c2w.5`). `compose up` with no service names starts every service,
+  so the operator's agents connected, and gpu-3, which serves `applied`,
+  took the end-to-end run's requests; the pool booked them as the
+  operator's. The stack now starts only what a test names, and the
+  owner's-agent test serves a deployment of its own (`lfm-c2w.10`).
 
 ## Outcome
 

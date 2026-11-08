@@ -1,0 +1,33 @@
+# The end-to-end run, nightly (docs/design-docs/testing-strategy.md): make
+# devnet builds the devnet, Livepeer's contracts on anvil, and runs the paid
+# node on it, then Alice's whole journey, from her application to her
+# payout, paid from what the node redeemed for a paying customer. It takes
+# longer than make check's budget, so it runs each night at 03:00 UTC, away
+# from Monday 00:00, when a week closes; and by hand from the Actions tab.
+# Actions are pinned by commit.
+name: Nightly
+
+on:
+  schedule:
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  devnet:
+    name: make devnet
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: tools/go.mod
+          cache-dependency-path: "**/go.sum"
+      - run: make devnet

@@ -163,15 +163,20 @@ docker compose -f dev/compose.yaml -f dev/devnet/compose.yaml up ...
 
 - `chain` runs the devnet image, and copies its addresses to a shared volume.
 - `devnet-setup` (the node's image with foundry's `cast`) runs once:
-  - it creates an orchestrator account and a signer account with the node's
-    own `livepeer chain account create`;
-  - funds them with ether from anvil and LPT from the deployer;
+  - it creates an orchestrator account, a signer account and the pool's
+    payout wallet with the node's own `livepeer chain account create`;
+  - funds them with ether from anvil, and the orchestrator with LPT from the
+    deployer;
   - registers the orchestrator with `orchestrator register`, then passes and
     initializes a round, so it is active;
   - gives the signer a TicketBroker deposit and reserve of 10 ETH each;
   - and writes the environment the node and the signer start with.
 - `node` starts paid on the devnet once the job has run: it prices through
   the stand-in feed and redeems into the payments database the reader reads.
+- `pool` pays on the devnet, from the payout wallet, and reads the usage log
+  every second. Its clock runs `LFM_POOL_CLOCK_OFFSET` ahead of the real
+  one, none unless set, so a test can close the week by starting the pool
+  again with it set.
 - `signer` signs customers' payments from its deposit, within its price
   limits. It runs without Kafka, so it keeps no accounting events. It
   publishes its payment API at `127.0.0.1:$LFM_SIGNER_PORT`, for customers
@@ -205,6 +210,22 @@ session; the test waits for the node to settle every winning ticket, and
 checks that the signer's deposit fell by their face value and that the
 pool booked the same, even after the reader restarts and delivers them all
 again.
+
+The end-to-end run, `TestOnTheDevnetAliceIsPaidHerShareOfWhatTheNodeRedeemed`
+(also in `make devnet`, and nightly in CI, `.github/workflows/nightly.yml`),
+starts the stack without the operator's agents:
+
+1. Alice, anvil's test account 5, signs in to the pool with her wallet,
+   applies, and is approved with one server, for deployment `applied`.
+2. She takes the server's credential and runs the command it comes with:
+   the agent's image, which runs the fake app from its desired state.
+3. A customer pays for three requests, which her server serves.
+4. The node redeems the winning tickets, and the pool books them with her
+   usage, the only usage there is.
+5. The pool starts again a week and an hour ahead, so the week closes; the
+   operator approves the payout.
+6. Her address receives what the node redeemed less the 15% commission, to
+   the wei.
 
 ## Requirements and known differences
 

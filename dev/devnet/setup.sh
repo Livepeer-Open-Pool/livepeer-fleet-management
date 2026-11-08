@@ -1,7 +1,8 @@
 #!/bin/sh
 # Makes the devnet ready for a paid node, once, in the shared directory /shared:
 # an orchestrator account registered and active, a signer account with a
-# TicketBroker deposit and reserve, and the environment each one runs with.
+# TicketBroker deposit and reserve, the environment each one runs with, and
+# a payout wallet for the pool.
 # The chain service copies the devnet's contract addresses there first.
 set -eu
 
@@ -52,10 +53,12 @@ as() {
 
 ORCHESTRATOR=$(account orchestrator)
 SIGNER=$(account signer)
-echo "orchestrator $ORCHESTRATOR, signer $SIGNER"
+PAYOUT=$(account payout)
+echo "orchestrator $ORCHESTRATOR, signer $SIGNER, payout wallet $PAYOUT"
 
-# Ether for gas and the signer's deposit, from anvil; LPT to bond, from the deployer.
-for a in "$ORCHESTRATOR" "$SIGNER"; do
+# Ether for gas, the signer's deposit and the pool's payouts, from anvil;
+# LPT to bond, from the deployer.
+for a in "$ORCHESTRATOR" "$SIGNER" "$PAYOUT"; do
     cast rpc --rpc-url "$RPC" anvil_setBalance "$a" 0x56BC75E2D63100000 >/dev/null # 100 ETH
 done
 cast send -q --rpc-url "$RPC" --unlocked --from "$DEPLOYER" "$LPT" "transfer(address,uint256)" "$ORCHESTRATOR" 1000ether
@@ -94,6 +97,6 @@ export LIVEPEER_SIGNER_KEYSTORE_FILE=$S/signer.keystore.json
 export LIVEPEER_SIGNER_KEYSTORE_PASSWORD_FILE=$S/signer.password
 export LIVEPEER_SIGNER_DATA_DIR=/data/signer
 EOF
-printf '%s\n%s\n' "$ORCHESTRATOR" "$SIGNER" >"$S/accounts"
+printf '%s\n%s\n%s\n' "$ORCHESTRATOR" "$SIGNER" "$PAYOUT" >"$S/accounts"
 touch "$S/ready"
 echo "the devnet is set up"

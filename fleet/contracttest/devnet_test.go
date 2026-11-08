@@ -36,8 +36,8 @@ func TestAPaidNodeOnTheDevnet(t *testing.T) {
 		t.Fatalf("the setup job's accounts: %v\n%s", err, accounts)
 	}
 	lines := strings.Fields(accounts)
-	if len(lines) != 2 {
-		t.Fatalf("want the orchestrator's and the signer's accounts, got %q", accounts)
+	if len(lines) != 3 {
+		t.Fatalf("want the orchestrator's, the signer's and the payout wallet's accounts, got %q", accounts)
 	}
 	orchestrator, signer := lines[0], lines[1]
 
