@@ -98,6 +98,8 @@ type poolProcess struct {
 	url    string
 	cmd    *exec.Cmd
 	logs   *bytes.Buffer
+	// clockOffset, when set, moves the pool's clock ahead from its next start.
+	clockOffset string
 }
 
 func buildPool(t *testing.T) *poolProcess {
@@ -141,7 +143,7 @@ func (p *poolProcess) start(control, chain string, countsFrom time.Time, settleD
 	if err != nil {
 		t.Fatal(err)
 	}
-	config, err := json.Marshal(map[string]any{
+	settings := map[string]any{
 		"listen": strings.TrimPrefix(p.url, "http://"), "database": filepath.Join(p.dir, "pool.sqlite"), "control_api": control,
 		"control_token_file": p.file("control_token", operatorToken), "reader_token_file": p.file("reader_token", readerTok),
 		"api_token_file": p.file("api_token", apiToken), "counts_from": countsFrom.Format(time.DateOnly), "poll_every": "1s",
@@ -152,7 +154,11 @@ func (p *poolProcess) start(control, chain string, countsFrom time.Time, settleD
 		"settings": map[string]any{"commission": "0.15", "batches_need_approval": true},
 		"payouts": map[string]any{"rpc": chain, "chain_id": devChainID, "keystore_file": p.file("keystore.json", string(ks)),
 			"password_file": p.file("password", "wallet password"), "replace_after": "10m"},
-	})
+	}
+	if p.clockOffset != "" {
+		settings["clock_offset"] = p.clockOffset
+	}
+	config, err := json.Marshal(settings)
 	if err != nil {
 		t.Fatal(err)
 	}

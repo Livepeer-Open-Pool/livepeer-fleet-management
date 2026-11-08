@@ -61,6 +61,7 @@ import (
 	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	peopletypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/clock"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/configfile"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/cors"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
@@ -127,11 +128,23 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	log := logging.New(os.Stdout, "pool")
+	// The pool's one clock: the real one, unless a test stack moves it ahead.
+	payoutChain := int64(0)
+	if paying {
+		payoutChain = wallet.ChainID
+	}
+	now, err := clock.New(cfg.ClockOffset, payoutChain, time.Now)
+	if err != nil {
+		return err
+	}
+	if cfg.ClockOffset != 0 {
+		log.Warn("the pool's clock runs ahead of the real one", "event", "clock_offset", "offset", cfg.ClockOffset.String())
+	}
 	mailer, err := mail.New(sections["mail"], os.ReadFile, log)
 	if err != nil {
 		return err
 	}
-	tokens, err := session.NewTokens(signIn.SessionSecret, signIn.SessionTTL, time.Now)
+	tokens, err := session.NewTokens(signIn.SessionSecret, signIn.SessionTTL, now)
 	if err != nil {
 		return err
 	}
@@ -147,12 +160,12 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	defer ledger.Close()
-	settingsStore, err := settingsstore.Open(cfg.Database, first, time.Now())
+	settingsStore, err := settingsstore.Open(cfg.Database, first, now())
 	if err != nil {
 		return err
 	}
 	defer settingsStore.Close()
-	settings := &settingsservice.Settings{Store: settingsStore, Now: time.Now}
+	settings := &settingsservice.Settings{Store: settingsStore, Now: now}
 	payoutsStore, err := payoutsstore.Open(cfg.Database)
 	if err != nil {
 		return err
@@ -166,27 +179,27 @@ func run(ctx context.Context, path string) error {
 
 	mux := http.NewServeMux()
 	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, OperatorTokenSHA256: cfg.APITokenSHA256,
-		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log}
+		CountsFrom: cfg.CountsFrom, Now: now, Log: log}
 	mux.Handle("/", api.Handler())
 	gate := session.Gate{Tokens: tokens, OperatorTokenSHA256: cfg.APITokenSHA256}
 	memory := signinstore.NewMemory()
 	signinruntime.API{
-		Wallet: &signinservice.Wallet{Store: memory, Tokens: tokens, Domains: signIn.Domains, ChainID: signIn.ChainID, Now: time.Now},
-		Operator: &signinservice.Operator{Store: memory, Tokens: tokens, Mail: mailer, Email: signIn.OperatorEmail, Now: time.Now,
+		Wallet: &signinservice.Wallet{Store: memory, Tokens: tokens, Domains: signIn.Domains, ChainID: signIn.ChainID, Now: now},
+		Operator: &signinservice.Operator{Store: memory, Tokens: tokens, Mail: mailer, Email: signIn.OperatorEmail, Now: now,
 			Log: log},
 		Log: log,
 	}.Register(mux)
 	fleet := peopleruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 30 * time.Second}}
 	applications := &peopleservice.Applications{
 		Store: people, Mail: mailer, Fleet: fleet, Region: region.Region, RegionName: region.RegionName,
-		AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
+		AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: now, NewID: peopleservice.RandomID, Log: log,
 	}
 	members := &peopleservice.Members{
 		Store: people, Mail: mailer, Fleet: fleet, Region: region.Region, RegionName: region.RegionName,
-		AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: time.Now, NewID: peopleservice.RandomID, Log: log,
+		AdminSite: region.AdminSite, OperatorEmail: signIn.OperatorEmail, Now: now, NewID: peopleservice.RandomID, Log: log,
 	}
 	peopleruntime.API{
-		Terms:        &peopleservice.Terms{Store: people, Now: time.Now},
+		Terms:        &peopleservice.Terms{Store: people, Now: now},
 		Applications: applications,
 		Members:      members,
 		Fleet:        fleet,
@@ -197,9 +210,9 @@ func run(ctx context.Context, path string) error {
 	payouts := &payoutsservice.Payouts{
 		Store: payoutsStore, Ledger: ledger, Members: people, NeedApproval: settings.BatchesNeedApproval, Mail: mailer,
 		OperatorEmail: signIn.OperatorEmail, Region: region.Region, RegionName: region.RegionName, AdminSite: region.AdminSite,
-		CountsFrom: cfg.CountsFrom, Now: time.Now, Log: log, MemberOf: members.Active,
+		CountsFrom: cfg.CountsFrom, Now: now, Log: log, MemberOf: members.Active,
 		Weeks: func(ctx context.Context) ([]ledgertypes.WindowSummary, error) {
-			return ledgerservice.Windows(ctx, ledger, cfg.CountsFrom, time.Now())
+			return ledgerservice.Windows(ctx, ledger, cfg.CountsFrom, now())
 		},
 	}
 	var sender *payoutsservice.Sender
@@ -210,14 +223,14 @@ func run(ctx context.Context, path string) error {
 		}
 		defer chain.Close()
 		sender = &payoutsservice.Sender{Store: payoutsStore, Chain: chain, Key: wallet.Key, ChainID: wallet.ChainID,
-			ReplaceAfter: wallet.ReplaceAfter, Now: time.Now, Log: log}
+			ReplaceAfter: wallet.ReplaceAfter, Now: now, Log: log}
 		log.Info("the payout wallet sends approved payouts", "event", "payout_wallet", "address",
 			crypto.PubkeyToAddress(wallet.Key.PublicKey).Hex(), "chain_id", wallet.ChainID)
 	} else {
 		log.Warn("no payout wallet: payouts are approved and not sent", "event", "payout_wallet_missing")
 	}
 	payoutsruntime.API{Payouts: payouts, Sender: sender, Gate: gate, Log: log}.Register(mux)
-	forwardingruntime.Forward{Control: fleetAPI, Token: cfg.ControlToken, Gate: gate, Audit: auditLog, Now: time.Now, Log: log,
+	forwardingruntime.Forward{Control: fleetAPI, Token: cfg.ControlToken, Gate: gate, Audit: auditLog, Now: now, Log: log,
 		MembersServer: func(ctx context.Context, id string) (bool, error) {
 			_, err := people.Server(ctx, id)
 			if errors.As(err, new(peopletypes.NotFound)) {
@@ -252,7 +265,7 @@ func run(ctx context.Context, path string) error {
 	defer ticker.Stop()
 	ran := make(chan error, 1)
 	rules := runtime.Settings{CountsFrom: cfg.CountsFrom, SettleDelay: cfg.SettleDelay, Commission: settings.Commission}
-	go func() { ran <- runtime.Run(ctx, ledger, control, rules, time.Now, ticker.C, log) }()
+	go func() { ran <- runtime.Run(ctx, ledger, control, rules, now, ticker.C, log) }()
 	registerEvery := time.NewTicker(30 * time.Second)
 	defer registerEvery.Stop()
 	go peopleruntime.Repeat(ctx, registerEvery.C, applications.RegisterWaiting, members.ApplyStandings)

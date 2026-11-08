@@ -93,6 +93,9 @@ ended, before that day are not counted.
   next window. Nothing can be booked between the reads and the close.
 - A record that arrives after its window closed is booked in the window still
   open, so it is paid late rather than lost.
+- The pool's clock is the real one. A test stack may move it ahead with
+  `clock_offset`, so a week closes without waiting for it; the pool refuses
+  that unless it pays on the local test chain (chain id 31337).
 
 ## Closing a window
 
