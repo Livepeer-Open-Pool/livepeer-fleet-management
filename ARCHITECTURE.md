@@ -61,7 +61,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/internal/control` | Fleet control's domain: its values, config, SQLite store and migrations, service, and the Control API's handlers | exists |
 | `fleet/internal/desired` | A server's desired state: its Docker Compose file, generated, checked against the agent's allowlist, and signed. Fleet control and the agent both import it | exists: fleet control signs it, relays carry it, agents verify, keep and run it |
 | `fleet/internal/apptest` | A deployment's test: the request, the checks on its answer, and its contract shape. Fleet control and relays both import it | exists |
-| `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, tester, usage outbox | exists: registrar, tunnel endpoint, session router, runner endpoint, tester, session log and usage outbox |
+| `fleet/cmd/fleet-relay` | A relay: tunnel endpoint, registrar, session router, runner endpoint, tester, usage outbox | exists: registrar, tunnel endpoint, session router, runner endpoint, tester, session log and usage outbox; beside a node that charges, it reconciles its usage with the node's charges and warns of drift |
 | `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |
 | `fleet/internal/relay` | The relay's domain: deployments and servers, config, the registrar, the table of connected servers and bound sessions, the runner and tunnel endpoints | exists |
 | `fleet/internal/providers/logging` | The JSON logger every fleet component takes | exists |
@@ -109,7 +109,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `tools/devnet` | The devnet image's test: anvil with Livepeer's protocol contracts from `dev/devnet`, read with the pinned node's own chain commands (`make devnet`) | exists |
 | `tools/tlsproxy` | The local stack's stand-in for the HTTPS proxy in front of the node's public address | exists |
 | `tools/load`, `tools/cmd/load` | `make load`: requests and sessions through one relay, QUIC against TCP under packet loss, and media straight to the node against through a tunnel, measured on the running local stack | exists |
-| `e2e/` | The devnet end-to-end run | planned |
+| `fleet/contracttest` (`devnet` tag) | The devnet runs, nightly (`make devnet`): a customer pays the paid node through its signer and the pool books what it redeemed; Alice is paid her share; the node's charges are labelled as relays read them, and the relay finds no drift | exists |
 
 `contracts/`, `fleet/`, `pool/` and `tools/` are separate Go modules in one
 workspace (`go.work`). `fleet` and `pool` never require each other; they share
