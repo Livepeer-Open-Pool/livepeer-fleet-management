@@ -1,6 +1,8 @@
 // Serves the built site as a host would: the prerendered pages and their
 // assets, /config.json, /sitemap.xml and /robots.txt, the policy with every answer, and the 404 page with
-// status 404 for any other address. PORT chooses the port (4173).
+// status 404 for any other address. PORT chooses the port (4173), and HOST
+// the address it listens on: this machine alone (127.0.0.1) unless told, as
+// the site's image tells it, to listen on every one (0.0.0.0).
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
@@ -23,6 +25,7 @@ const site = await productionServer({
 });
 
 const port = Number(process.env['PORT'] ?? 4173);
+const host = process.env['HOST'] ?? '127.0.0.1';
 // What prerender wrote beside the pages, which the pages server does not serve.
 const files: Readonly<Record<string, readonly [string, string]>> = {
   '/config.json': [JSON.stringify(config), 'application/json'],
@@ -37,6 +40,6 @@ createServer(
       ? site.fetch(request)
       : new Response(file[0], { headers: { 'Content-Type': file[1], 'Content-Security-Policy': policy } });
   }),
-).listen(port, '127.0.0.1', () => {
-  console.log(`the public site: http://127.0.0.1:${String(port)}`);
+).listen(port, host, () => {
+  console.log(`the public site: http://${host}:${String(port)}`);
 });
