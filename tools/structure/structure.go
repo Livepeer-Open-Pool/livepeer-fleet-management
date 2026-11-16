@@ -1,5 +1,6 @@
-// Package structure checks the shape of the repository's Go code: module
-// paths, the separation of fleet and pool, and the layout of internal trees.
+// Package structure checks the shape of the repository: its Go code's module
+// paths, the separation of fleet and pool, the layout of internal trees, and
+// the runner images its workflows name.
 package structure
 
 import (
@@ -7,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"golang.org/x/mod/modfile"
@@ -56,6 +58,44 @@ func Check(root string) ([]string, error) {
 			return nil, err
 		}
 		problems = append(problems, layout...)
+	}
+	runners, err := checkRunners(root)
+	if err != nil {
+		return nil, err
+	}
+	return append(problems, runners...), nil
+}
+
+// runsOn finds the runner each job of a workflow names.
+var runsOn = regexp.MustCompile(`(?m)^\s*runs-on:\s*([^\s#]+)`)
+
+// checkRunners holds each workflow to a runner image named by version. A
+// label such as ubuntu-latest moves to a newer image when GitHub says so, and
+// a job then runs on an image nothing here was tested on.
+func checkRunners(root string) ([]string, error) {
+	var problems []string
+	dir := path.Join(".github", "workflows")
+	entries, err := os.ReadDir(filepath.Join(root, filepath.FromSlash(dir)))
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !(strings.HasSuffix(entry.Name(), ".yml") || strings.HasSuffix(entry.Name(), ".yaml")) {
+			continue
+		}
+		rel := path.Join(dir, entry.Name())
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(rel)))
+		if err != nil {
+			return nil, err
+		}
+		for _, m := range runsOn.FindAllSubmatch(data, -1) {
+			if runner := string(m[1]); strings.HasSuffix(runner, "-latest") {
+				problems = append(problems, fmt.Sprintf("structure: %s runs on %s, a label GitHub moves to a newer image; name the image by version, as ubuntu-24.04, so the job runs on what it was tested on.", rel, runner))
+			}
+		}
 	}
 	return problems, nil
 }

@@ -34,8 +34,10 @@ other.
 ## Roadmap
 
 The order of work from the [Fleet Manager design](design-docs/fleet-manager.md).
-Each step became an epic when it started. Every step is done; each plan, with
-its outcome and open threads, is in [completed](exec-plans/completed/index.md).
+Each step became an epic when it started. Steps 0 to 9 are done; each plan,
+with its outcome and open threads, is in
+[completed](exec-plans/completed/index.md). Step 10 was added once they were:
+the pool ran everywhere but on an operator's host.
 
 | Step | Work | Done when | Epic |
 | --- | --- | --- | --- |
@@ -49,3 +51,4 @@ its outcome and open threads, is in [completed](exec-plans/completed/index.md).
 | 7 | The pool on the Fleet Manager | Applications, trust policy, tests and rollouts work through the Control API; the pool's sites use the console's fleet pages | `lfm-xnk` |
 | 8 | End to end, faults and load | The devnet run pays a member exactly, the fault tests pass, and load tests set the scaling triggers | `lfm-c2w` |
 | 9 | An operator installs the Fleet Manager | A version tag publishes every image the install guide names, a test installs from its example, and the operator spec's criteria pass | `lfm-yp9` |
+| 10 | A pool operator installs Open Pool | A version tag publishes every image the pool's install names, a test installs a region's pool and the sites from its example, and a runbook moves the fork's members | `lfm-1qx` |
