@@ -181,8 +181,9 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		stack.must("stop", "agent")
 		defer func() { // even on failure, so the next subtest has its agent
 			_, _ = stack.run(time.Minute, "stop", "agent-tcp")
+			back := time.Now()
 			_, _ = stack.run(time.Minute, "start", "agent")
-			waitForDiscovery(t, stack, true, 30*time.Second)
+			waitForServer(t, stack, back, 30*time.Second)
 		}()
 		stack.must("up", "--detach", "--no-deps", "agent-tcp")
 		waitFor(t, "the agent to fall back to a WebSocket", 30*time.Second, func() bool {
@@ -201,8 +202,9 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 	t.Run("an agent that leaves takes its capacity", func(t *testing.T) {
 		stack.must("stop", "agent")
 		waitForDiscovery(t, stack, false, 15*time.Second)
+		back := time.Now()
 		stack.must("start", "agent")
-		waitForDiscovery(t, stack, true, 15*time.Second)
+		waitForServer(t, stack, back, 15*time.Second)
 	})
 
 	t.Run("a session whose server leaves is released on the node", func(t *testing.T) {
@@ -212,8 +214,9 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 		stack.must("stop", "agent")
 		defer func() { // even on failure, so the next subtest has its agent
+			back := time.Now()
 			_, _ = stack.run(time.Minute, "start", "agent")
-			waitForDiscovery(t, stack, true, 15*time.Second)
+			waitForServer(t, stack, back, 15*time.Second)
 		}()
 		waitFor(t, "the relay to stop the session and the node to release it", 15*time.Second, func() bool {
 			logs := stack.logs("relay", time.Time{})
@@ -240,8 +243,9 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 			t.Fatalf("cutting gpu-1 off: %v\n%s", err, out)
 		}
 		defer func() { // even on failure, so the next subtest has its agent
+			back := time.Now()
 			_ = exec.Command("docker", "network", "connect", wan, container).Run()
-			waitForDiscovery(t, stack, true, 45*time.Second)
+			waitForServer(t, stack, back, 45*time.Second)
 		}()
 		waitFor(t, "the relay to stop the session and the node to release it", 30*time.Second, func() bool {
 			logs := stack.logs("relay", time.Time{})
@@ -574,6 +578,19 @@ func waitForDiscovery(t *testing.T, stack *stack, listed bool, limit time.Durati
 		body, err := get(stack.node + "/discovery")
 		return err == nil && strings.Contains(body, "/apps/"+appID+"/app") == listed
 	})
+}
+
+// waitForServer waits until gpu-1, whose agent came back after since, serves
+// again: the relay has its tunnel, and the node lists the app. The listing
+// alone does not say so. When an agent leaves and returns within a heartbeat,
+// the node still lists the app from before it left; a session reserved then
+// finds no server at the relay, which stops it at once (lfm-vve).
+func waitForServer(t *testing.T, stack *stack, since time.Time, limit time.Duration) {
+	t.Helper()
+	waitFor(t, "the relay to have gpu-1's tunnel again", limit, func() bool {
+		return hasField(stack.logs("relay", since), "server_connected", "server_id", "gpu-1")
+	})
+	waitForDiscovery(t, stack, true, limit)
 }
 
 // reserve opens a persistent session on app through the node, as a gateway
