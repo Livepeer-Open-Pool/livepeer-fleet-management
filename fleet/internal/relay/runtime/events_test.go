@@ -78,24 +78,31 @@ func slowApp(t *testing.T) (func(session, kind string), chan string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	first := true
+	firstOfSlow := true
 	var mu sync.Mutex
 	app := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var e map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&e)
 		mu.Lock()
-		slow := first && e["session"] == "slow"
-		first = false
+		// Whichever event arrives first: the relay sends each session's
+		// events from a goroutine of its own.
+		slow := firstOfSlow && e["session"] == "slow"
+		if slow {
+			firstOfSlow = false
+		}
 		mu.Unlock()
 		if slow {
 			select {
 			case <-another:
 			case <-time.After(300 * time.Millisecond):
 			}
-		} else {
-			once.Do(func() { close(another) })
+			handled <- e["session"] + " " + e["event"]
+			return
 		}
+		// Recorded before the slow event is let go, so the order handled
+		// shows is the order the app answered in.
 		handled <- e["session"] + " " + e["event"]
+		once.Do(func() { close(another) })
 	})}
 	go func() { _ = app.Serve(s) }()
 	t.Cleanup(func() { app.Close(); s.Close() })
