@@ -1,6 +1,6 @@
-// Package release checks that a version tag publishes every image of ours
-// that the operator's install names: deploy/compose.yaml's services, and the
-// agent's image in fleet control's config there.
+// Package release checks that a version tag publishes what the operator's
+// install names: every image of ours in deploy's Compose files, the agent's
+// in fleet control's config among them, and every CLI its guides fetch.
 package release
 
 import (
@@ -9,27 +9,30 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strings"
 )
 
 const (
-	install  = "deploy/compose.yaml"
+	install  = "deploy"
 	workflow = ".github/workflows/release.yml"
+	makefile = "Makefile"
 )
 
 var (
 	// An image of ours, as the install names it: ghcr.io/livepeer-open-pool/<name>:<tag>.
 	named = regexp.MustCompile(`ghcr\.io/livepeer-open-pool/([a-z0-9-]+):`)
-	// An image the release builds, as its matrix lists it.
-	built = regexp.MustCompile(`(?m)^\s*-\s*\{image:\s*([a-z0-9-]+),\s*dockerfile:\s*([^\s}]+)\s*\}`)
+	// An image the release builds, as its matrix lists it; an entry may go
+	// on, with the build argument its Dockerfile takes.
+	built = regexp.MustCompile(`(?m)^\s*-\s*\{image:\s*([a-z0-9-]+),\s*dockerfile:\s*([^\s,}]+)\s*[,}]`)
+	// A CLI a guide fetches from the release, as "$release/<name>-linux-amd64".
+	fetched = regexp.MustCompile(`\$release/([a-z0-9]+)-linux-amd64`)
+	// The CLIs make cli-binaries builds, as the Makefile lists them.
+	clis = regexp.MustCompile(`(?m)^CLIS\s*:=\s*(.+)$`)
 )
 
-// Check answers what the release does not publish that the install names,
-// and the Dockerfiles it builds from that are not there.
+// Check answers what the release does not publish that the install names:
+// images, the Dockerfiles it builds from that are not there, and CLIs.
 func Check(root string) ([]string, error) {
-	compose, err := os.ReadFile(filepath.Join(root, install))
-	if err != nil {
-		return nil, err
-	}
 	release, err := os.ReadFile(filepath.Join(root, workflow))
 	if err != nil {
 		return nil, err
@@ -45,23 +48,87 @@ func Check(root string) ([]string, error) {
 	if len(published) == 0 {
 		problems = append(problems, fmt.Sprintf("%s publishes no image: list each as - {image: <name>, dockerfile: <path>}", workflow))
 	}
-	missing := map[string]bool{}
-	for _, m := range named.FindAllStringSubmatch(string(compose), -1) {
-		if !published[m[1]] {
-			missing[m[1]] = true
+	layers, err := read(root, "*.yaml")
+	if err != nil {
+		return nil, err
+	}
+	if len(layers) == 0 {
+		return nil, fmt.Errorf("%s holds no Compose file", install)
+	}
+	for _, file := range sorted(layers) {
+		for _, name := range names(named, layers[file]) {
+			if !published[name] {
+				problems = append(problems, fmt.Sprintf("%s names ghcr.io/livepeer-open-pool/%s, which %s does not publish", file, name, workflow))
+			}
 		}
 	}
-	for _, name := range sorted(missing) {
-		problems = append(problems, fmt.Sprintf("%s names ghcr.io/livepeer-open-pool/%s, which %s does not publish", install, name, workflow))
+
+	guides, err := read(root, "*.md")
+	if err != nil {
+		return nil, err
+	}
+	var builds []string
+	if make, err := os.ReadFile(filepath.Join(root, makefile)); err == nil {
+		if m := clis.FindSubmatch(make); m != nil {
+			builds = strings.Fields(string(m[1]))
+		}
+	}
+	for _, file := range sorted(guides) {
+		for _, name := range names(fetched, guides[file]) {
+			if !contains(builds, name) {
+				problems = append(problems, fmt.Sprintf("%s fetches %s-linux-amd64, which make cli-binaries does not build: %s's CLIS are %s",
+					file, name, makefile, strings.Join(builds, " ")))
+			}
+		}
 	}
 	return problems, nil
 }
 
-func sorted(set map[string]bool) []string {
+// read answers the install's files that match pattern, by their path from root.
+func read(root, pattern string) (map[string]string, error) {
+	paths, err := filepath.Glob(filepath.Join(root, install, pattern))
+	if err != nil {
+		return nil, err
+	}
+	files := map[string]string{}
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		files[install+"/"+filepath.Base(path)] = string(data)
+	}
+	return files, nil
+}
+
+// names are what pattern's first group matched in text, each once, in order.
+func names(pattern *regexp.Regexp, text string) []string {
+	set := map[string]bool{}
+	for _, m := range pattern.FindAllStringSubmatch(text, -1) {
+		set[m[1]] = true
+	}
 	out := make([]string, 0, len(set))
 	for k := range set {
 		out = append(out, k)
 	}
 	sort.Strings(out)
 	return out
+}
+
+func sorted(files map[string]string) []string {
+	out := make([]string, 0, len(files))
+	for k := range files {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }

@@ -266,20 +266,25 @@ measurement runs, 10 s by default:
 
 ## Releasing
 
-Pushing a version tag, such as `v0.1.0`, publishes what the operator's install
-([deploy/README.md](../deploy/README.md)) runs (`.github/workflows/release.yml`):
+Pushing a version tag, such as `v0.1.0`, publishes what the operator's
+installs run, the Fleet Manager ([deploy/README.md](../deploy/README.md)) and
+a region of Open Pool over it ([deploy/POOL.md](../deploy/POOL.md)), from
+`.github/workflows/release.yml`:
 
 - the images `ghcr.io/livepeer-open-pool/fleet-agent`, `fleet-control`,
-  `fleet-relay` and `fleet-console`, tagged `v0.1.0`, each built from its
-  Dockerfile in `dev/`;
-- the fleet CLI for Linux and macOS, on amd64 and arm64, with their
-  `SHA256SUMS`, on the tag's GitHub release (`make cli-binaries` builds them,
-  and `make check` does too, into `bin/release`).
+  `fleet-relay` and `fleet-console`, and `pool`, `pool-admin`, `pool-member`
+  and `pool-site`, tagged `v0.1.0`, each built from its Dockerfile in `dev/`.
+  `pool` holds the pool service, the redemption reader and the `openpool`
+  CLI; `pool-admin` and `pool-member` come from one Dockerfile;
+- the fleet and openpool CLIs for Linux and macOS, on amd64 and arm64, with
+  their `SHA256SUMS`, on the tag's GitHub release (`make cli-binaries` builds
+  them, and `make check` does too, into `bin/release`).
 
-`tools/release` fails when `deploy/compose.yaml` names an image of ours the
-release does not publish. The first push of each image creates its package
-private: make it public in the organization's package settings, so operators
-and servers can pull it.
+`tools/release` fails when a Compose file in `deploy/` names an image of ours
+the release does not publish, or a guide there fetches a CLI the Makefile's
+`CLIS` does not list. The first push of each image creates its package
+private: make each of the eight public in the organization's package
+settings, so operators and servers can pull it.
 
 Fleet control's config names the agent's image, with the relays' public
 addresses, and every new credential comes with the command that starts the
