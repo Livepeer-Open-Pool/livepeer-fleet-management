@@ -171,6 +171,33 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		}
 	})
 
+	// The node's o2r channel holds its four newest events, and tells a reader
+	// that asks for an older one which event is yet to be written. A relay
+	// that fell further behind reads what the node still holds: it loses the
+	// events the node dropped, and never the newest.
+	t.Run("a relay that falls behind on the node's events reads those the node still holds", func(t *testing.T) {
+		stack.must("pause", "relay")
+		paused := true
+		defer func() { // even on failure, so the next subtest has its relay
+			if paused {
+				_, _ = stack.run(time.Minute, "unpause", "relay")
+			}
+		}()
+		// Seven events while the relay reads none: three sessions reserved
+		// and released, and a fourth reserved.
+		for range 3 {
+			session, _ := reserve(t, stack, "relay-1-live")
+			stop(t, stack, "relay-1-live", session)
+		}
+		newest, _ := reserve(t, stack, "relay-1-live")
+		defer stop(t, stack, "relay-1-live", newest)
+		stack.must("unpause", "relay")
+		paused = false
+		waitFor(t, "the relay to bind the newest session, from its reserved event", 15*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", newest)
+		})
+	})
+
 	t.Run("tunnels over QUIC", func(t *testing.T) {
 		if !hasField(stack.logs("agent", time.Time{}), "tunnel_open", "transport", "quic") {
 			t.Fatalf("the agent did not tunnel over QUIC:\n%s", stack.logs("agent", time.Time{}))

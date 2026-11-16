@@ -24,9 +24,14 @@ import (
 // for a new one.
 var ErrChannelGone = errors.New("node: the o2r channel is gone")
 
-// statusSegmentMissing is trickle's answer for a segment the channel no longer
-// or does not yet hold; Lp-Trickle-Latest says where to resume.
+// statusSegmentMissing is trickle's answer for a segment the channel no
+// longer holds. Its Lp-Trickle-Latest header is the number of the segment
+// yet to be written, one past the newest.
 const statusSegmentMissing = 470
+
+// segmentsHeld is how many published segments the node's channel holds: of
+// the five it retains, one is the segment being written.
+const segmentsHeld = 4
 
 // callTimeout bounds every call except the long poll for the next event.
 const callTimeout = 10 * time.Second
@@ -134,7 +139,8 @@ func refusal(status int, body []byte) *types.Refusal {
 // Subscribe reads the o2r channel at channelURL and calls handle with each
 // session event, in order, until ctx ends or the channel is gone. A segment
 // that is not a valid event is skipped. After falling behind, it resumes at
-// the newest segment.
+// the oldest segment the node still holds, so it loses only the events the
+// node has dropped.
 func (c *Client) Subscribe(ctx context.Context, channelURL string, handle func(types.SessionEvent)) error {
 	seq, err := c.next(ctx, channelURL)
 	if err != nil {
@@ -151,7 +157,7 @@ func (c *Client) Subscribe(ctx context.Context, channelURL string, handle func(t
 			}
 			seq++
 		case status == statusSegmentMissing && latest >= 0:
-			seq = latest
+			seq = resume(seq, latest)
 		case status == statusSegmentMissing:
 			if seq, err = c.next(ctx, channelURL); err != nil {
 				return err
@@ -162,6 +168,13 @@ func (c *Client) Subscribe(ctx context.Context, channelURL string, handle func(t
 			return refusal(status, data)
 		}
 	}
+}
+
+// resume is the segment to read after the channel answered that it no longer
+// holds seq, with latest the segment yet to be written: the oldest it may
+// still hold, or the one after seq when that was no longer held either.
+func resume(seq, latest int) int {
+	return min(max(seq+1, latest-segmentsHeld), latest)
 }
 
 // next asks the channel for the number of the next segment to be published.

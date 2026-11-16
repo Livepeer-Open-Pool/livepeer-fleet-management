@@ -8,8 +8,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -79,23 +81,30 @@ func TestUnregister(t *testing.T) {
 	}
 }
 
-// trickle serves a channel's segments from a map, answering 470 for a segment
-// it does not have unless the request is canceled first.
+// trickle serves a channel as the pinned node does. It answers with the
+// segments it holds; for one it no longer holds, with 470 and, as
+// Lp-Trickle-Latest, the number of the segment yet to be written; and it
+// waits on a segment not yet published.
 type trickle struct {
-	next     string
-	segments map[string]string
-	latest   map[string]string // for 470 answers: Lp-Trickle-Latest
+	next     string            // /next's answer
+	segments map[string]string // the segments the channel holds
+	latest   int               // the segment yet to be written; 0 when the channel has dropped none
+	asked    *atomic.Int32     // counts requests, when set
 }
 
 func (tr trickle) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if tr.asked != nil {
+		tr.asked.Add(1)
+	}
 	seq := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+	n, err := strconv.Atoi(seq)
 	switch {
 	case seq == "next":
 		_, _ = io.WriteString(w, tr.next)
 	case tr.segments[seq] != "":
 		_, _ = io.WriteString(w, tr.segments[seq])
-	case tr.latest[seq] != "":
-		w.Header().Set("Lp-Trickle-Latest", tr.latest[seq])
+	case err == nil && n < tr.latest:
+		w.Header().Set("Lp-Trickle-Latest", strconv.Itoa(tr.latest))
 		w.WriteHeader(470)
 	default:
 		<-r.Context().Done() // a segment not yet published: wait
@@ -115,15 +124,42 @@ func TestSubscribeDeliversEventsInOrderAndSkipsKeepalives(t *testing.T) {
 	}
 }
 
-func TestSubscribeCatchesUpAfterFallingBehind(t *testing.T) {
-	node := httptest.NewServer(trickle{next: "3",
-		latest:   map[string]string{"3": "7"},
-		segments: map[string]string{"7": `{"event":"reserved","app_id":"a","session":"s9","timestamp":"2026-11-06T20:00:00Z"}`},
-	})
-	defer node.Close()
-	events := subscribe(t, node.URL+"/ai/trickle/c1", 1)
-	if len(events) != 1 || events[0].Session != "s9" {
-		t.Fatalf("want the event at the latest segment, got %+v", events)
+// The pinned node's channel holds its four newest published segments, and
+// says on a 470 which segment is yet to be written, not which is newest. A
+// relay that fell behind reads what the node still holds: resuming at the
+// segment yet to be written would lose those too, the newest event among them.
+func TestSubscribeReadsWhatTheNodeStillHoldsAfterFallingBehind(t *testing.T) {
+	held := map[string]string{
+		"201": `{"event":"released","app_id":"a","session":"s1","timestamp":"2026-11-06T20:00:01Z"}`,
+		"202": `{"keep":"alive"}`,
+		"203": `{"event":"reserved","app_id":"a","session":"s2","timestamp":"2026-11-06T20:00:02Z"}`,
+		"204": `{"event":"reserved","app_id":"a","session":"s3","timestamp":"2026-11-06T20:00:03Z"}`,
+	}
+	for _, c := range []struct {
+		name, next string
+		segments   map[string]string
+		want       string
+		atMost     int32 // requests
+	}{
+		{"one segment behind", "200", held, "s1 released, s2 reserved, s3 reserved", 7},
+		{"far behind", "3", held, "s1 released, s2 reserved, s3 reserved", 7},
+		{"the node holds fewer than it did", "200", map[string]string{"203": held["203"], "204": held["204"]}, "s2 reserved, s3 reserved", 7},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var asked atomic.Int32
+			node := httptest.NewServer(trickle{next: c.next, latest: 205, segments: c.segments, asked: &asked})
+			defer node.Close()
+			var got []string
+			for _, e := range subscribe(t, node.URL+"/ai/trickle/c1", strings.Count(c.want, ",")+1) {
+				got = append(got, e.Session+" "+e.Kind)
+			}
+			if strings.Join(got, ", ") != c.want {
+				t.Fatalf("want %s, got %s", c.want, strings.Join(got, ", "))
+			}
+			if n := asked.Load(); n > c.atMost {
+				t.Fatalf("the subscriber asked the node %d times; want it to go straight to what the node holds", n)
+			}
+		})
 	}
 }
 

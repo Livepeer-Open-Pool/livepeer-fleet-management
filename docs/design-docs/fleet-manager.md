@@ -160,9 +160,11 @@ service.
   the first request carrying its id arrives, whichever comes first. The router
   picks the in-rotation instance with the fewest sessions, ties at random.
 - **Lost events.** The node publishes `reserved` and `released` as trickle
-  segments on the o2r channel, and a reader that falls behind skips segments,
-  so under load either can be lost. A session opens for metering when it is
-  bound, by either path. Each heartbeat's answer lists the node's live
+  segments on the o2r channel, which holds only its four newest. A relay
+  more than four events behind has lost the older ones, so under a burst
+  either event can be lost. It resumes at the oldest segment the node still
+  holds, so it loses no more than the node dropped, and never the newest
+  event. A session opens for metering when it is bound, by either path. Each heartbeat's answer lists the node's live
   sessions per app; the relay ends, as released then, the sessions it saw
   before that heartbeat which the node no longer lists, freeing their places
   and closing their usage. Late events for a session that ended change
