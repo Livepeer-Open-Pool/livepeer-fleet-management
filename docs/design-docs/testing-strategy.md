@@ -26,6 +26,8 @@ daemon (`fleet/internal/agent/store`). Each run starts its own Compose project
 from `dev/compose.yaml` on free ports. So far they cover:
 
 - registration, o2r events and the headers on proxied requests;
+- a relay that fell behind on the o2r channel reading the events the node
+  still holds, the newest among them;
 - a request reaching an app only through an agent's tunnel, with capacity
   following the agent;
 - each agent accepting the desired state fleet control signed for it, and one
