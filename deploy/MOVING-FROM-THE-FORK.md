@@ -8,7 +8,7 @@ members, moves to this repository's pool, which
 
 **Nothing is imported.** The fork pays out everything it owes, its members
 apply again with the same wallet, and its database is kept as an archive.
-[The plan](../docs/exec-plans/active/pool-install.md#decision-log) records
+[The plan](../docs/exec-plans/completed/pool-install.md#decision-log) records
 why: the two pools split a pot differently, so the fork's batches have no
 place in this ledger, and with a few members a signature each costs less than
 an importer that would run once.
