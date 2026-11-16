@@ -100,6 +100,8 @@ type poolProcess struct {
 	logs   *bytes.Buffer
 	// clockOffset, when set, moves the pool's clock ahead from its next start.
 	clockOffset string
+	// rpcFromFile gives the chain's RPC address in a file the config names.
+	rpcFromFile bool
 }
 
 func buildPool(t *testing.T) *poolProcess {
@@ -157,6 +159,11 @@ func (p *poolProcess) start(control, chain string, countsFrom time.Time, settleD
 	}
 	if p.clockOffset != "" {
 		settings["clock_offset"] = p.clockOffset
+	}
+	if p.rpcFromFile {
+		payouts := settings["payouts"].(map[string]any)
+		delete(payouts, "rpc")
+		payouts["rpc_file"] = p.file("rpc", chain+"\n")
 	}
 	config, err := json.Marshal(settings)
 	if err != nil {
@@ -364,5 +371,32 @@ func TestAPayoutIsPaidOnceOnADevChainAcrossACrashMidSend(t *testing.T) {
 	}
 	if line().Payment != "paid" {
 		t.Fatalf("the payment is %s after more blocks", line().Payment)
+	}
+}
+
+// TestThePoolNeverSaysItsRPCAddress: an RPC address often holds its
+// provider's key, so the pool takes it from a file, and when the chain does
+// not answer, neither the payout wallet's problem, which the admin site
+// shows, nor the pool's log says the address the request went to.
+func TestThePoolNeverSaysItsRPCAddress(t *testing.T) {
+	control := fleetControl(t)
+	pool := buildPool(t)
+	pool.rpcFromFile = true
+	// Nothing listens there: every call fails, and Go's error names the address.
+	pool.start(control, fmt.Sprintf("http://127.0.0.1:%d/v2/its-key", freePort(t)), time.Now().UTC().AddDate(0, 0, -7), "10m")
+
+	var wallet struct {
+		Configured bool   `json:"configured"`
+		Problem    string `json:"problem"`
+	}
+	pool.call(http.MethodGet, "/v1/payout-wallet", apiToken, nil, &wallet)
+	if !wallet.Configured || !strings.Contains(wallet.Problem, "connection refused") {
+		t.Fatalf("the payout wallet, with its chain not answering: %+v", wallet)
+	}
+	if strings.Contains(wallet.Problem, "its-key") {
+		t.Errorf("the payout wallet's problem says the RPC address: %s", wallet.Problem)
+	}
+	if strings.Contains(pool.logs.String(), "its-key") {
+		t.Errorf("the pool's log says the RPC address:\n%s", pool.logs.String())
 	}
 }
