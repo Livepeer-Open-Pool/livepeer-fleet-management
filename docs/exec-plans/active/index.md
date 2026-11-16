@@ -6,3 +6,4 @@ when no plan is active, so the folder does too.
 
 | Plan | Epic |
 | --- | --- |
+| [A pool operator installs Open Pool](pool-install.md) | `lfm-1qx` |
