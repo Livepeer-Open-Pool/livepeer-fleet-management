@@ -21,6 +21,7 @@ func validTree() map[string]string {
 		"fleet/internal/servers/service/rules/r.go": "package rules\n",
 		"fleet/internal/providers/clock/clock.go":   "package clock\n",
 		"fleet/cmd/fleet-relay/main.go":             "package main\n",
+		".github/workflows/ci.yml":                  "jobs:\n  check:\n    runs-on: ubuntu-24.04\n",
 	}
 }
 
@@ -48,6 +49,9 @@ func TestEachBreakageIsReported(t *testing.T) {
 			"structure: fleet/internal/servers/servers.go sits directly in a domain; put it in one of its layers"},
 		{"code directly in internal", func(f map[string]string) { f["pool/internal/util.go"] = "package internal\n" },
 			"structure: pool/internal/util.go sits directly in internal/; put it in a domain's layer or a provider"},
+		{"a workflow on a runner label that moves", func(f map[string]string) {
+			f[".github/workflows/nightly.yml"] = "jobs:\n  devnet:\n    name: make devnet\n    runs-on: ubuntu-latest # the newest\n"
+		}, "structure: .github/workflows/nightly.yml runs on ubuntu-latest, a label GitHub moves to a newer image; name the image by version, as ubuntu-24.04"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
