@@ -170,6 +170,22 @@ Its browser tests give the browser a wallet that holds a test key, against
 two regions of their own, and follow the fork's member tests that still
 apply.
 
+## The admin and member sites' image
+
+`dev/site.Dockerfile` builds an image for either site, chosen by its `SITE`
+build argument (`admin` or `member`), that does what a host must but the
+last, which is each pool's config: nginx, as an unprivileged user, on port
+8080, serving the built site with the regions from `POOL_REGIONS`, the same
+JSON list `/config.json` holds: `[{"id":"us-east","name":"US East","api":
+"https://us-east.pool.example.com","tx_url":"https://arbiscan.io/tx/{tx}"}]`.
+It writes `/config.json` from the list and names each region's `api` in the
+policy, in the list's order. It refuses to start unless `POOL_REGIONS` is
+such a list and every `api` is an origin with no path, since the policy
+names it as it is. The policy is written out in
+`dev/site/default.conf.template`, so a change to `contentSecurityPolicy`
+changes that file too; the contract test
+`TestTheSiteImagesServeTheSitesAsFrontendSays` holds both images to it.
+
 ## The public site
 
 `web/apps/marketing` is rendered on the server with `@gyral/ssr`, at build

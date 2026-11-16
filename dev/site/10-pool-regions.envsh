@@ -1,0 +1,28 @@
+#!/bin/sh
+# POOL_REGIONS is the pool's regions, as JSON, in the order the site asks
+# them: [{"id":"us-east","name":"US East","api":"https://us-east.pool.example.com",
+# "tx_url":"https://arbiscan.io/tx/{tx}"}], where api is the region's pool,
+# an origin with no path, and tx_url, which a region may leave out, is where
+# its chain's block explorer shows a transaction. The site's /config.json
+# lists them, and its Content-Security-Policy lets the page call each api, as
+# it is. Anything else stops the site from starting.
+#
+# The image's entrypoint sources this file, so what it exports reaches the
+# template.
+pool_site_config=$(printf '%s' "${POOL_REGIONS:-}" | jq -ce '
+  if type == "array" and length > 0 and all(.[];
+    type == "object"
+    and (keys - ["api", "id", "name", "tx_url"] == [])
+    and (.id | type == "string" and test("^[a-z0-9][a-z0-9-]{0,31}$"))
+    and (.name | type == "string" and length >= 1 and length <= 40)
+    and (.api | type == "string" and test("^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?$"))
+    and ((has("tx_url") | not) or (.tx_url | type == "string" and test("^https?://[^\\s{}]+\\{tx\\}[^\\s{}]*$"))))
+  then {regions: .} else error("not the regions") end' 2>/dev/null) || {
+	echo "pool site: POOL_REGIONS must list the pool's regions as JSON, as [{\"id\":\"us-east\",\"name\":\"US East\",\"api\":\"https://us-east.pool.example.com\"}], each api an origin with no path; got \"${POOL_REGIONS:-}\"" >&2
+	exit 1
+}
+mkdir -p /tmp/pool-site
+printf '%s' "$pool_site_config" > /tmp/pool-site/config.json
+POOL_API_ORIGINS=$(printf '%s' "$pool_site_config" | jq -r 'reduce .regions[].api as $api ([]; if index($api) then . else . + [$api] end) | join(" ")')
+export POOL_API_ORIGINS
+unset pool_site_config
