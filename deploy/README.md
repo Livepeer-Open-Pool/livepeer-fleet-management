@@ -188,6 +188,20 @@ control's `console_origins` to those names, and limit who reaches them.
 
 ## 7. A node that charges
 
+A node that charges needs its chain's RPC address, its account's keystore and
+the keystore's password, each in a file only the node's user reads. Put them
+in the node's data directory, which is the `node-data` volume, as that user:
+
+```sh
+for f in rpc-url keystore.json keystore.password; do
+  docker compose run --rm --no-deps -T --entrypoint /bin/sh node \
+    -c "umask 077 && cat > /home/livepeer/.lpData/$f" < "$f"
+done
+```
+
+`node.env.example` names those paths. The node keeps its payments database
+there too, `payments.sqlite`: the tickets it has won and not yet redeemed.
+
 With the node's payments set in `node.env`, set in `.env`:
 
 ```sh
@@ -212,7 +226,8 @@ look like drift.
   volume: fleet control's database, and its signing key. Losing the signing
   key means starting every agent again. The `relay-state` volume holds the
   relay's registration and its usage not yet delivered; the `node-data`
-  volume, the node's own state, its payments database included.
+  volume, the node's data directory: its keystore, and its payments database,
+  which holds the tickets it has won and not yet redeemed.
 - **Logs.** Fleet control and the relay log JSON, one event a line, with an
   `event` field: `docker compose logs relay`. The node logs `event=` fields in
   logfmt. [RELIABILITY](../docs/RELIABILITY.md) says what each failure looks

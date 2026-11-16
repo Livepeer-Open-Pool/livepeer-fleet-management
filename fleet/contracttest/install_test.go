@@ -87,6 +87,31 @@ func TestAnOperatorInstallsFromTheExample(t *testing.T) {
 		config.API != "http://127.0.0.1:"+in.controlPort {
 		t.Errorf("the console's config: want the fleet control the example runs, got %q, %v", body, err)
 	}
+
+	// The node's payments database holds the tickets it has won and not yet
+	// redeemed, so it must outlive the node's container, which every upgrade
+	// makes again. The node's own command makes the database where the node
+	// keeps it: in its data directory, or by its default under its home.
+	const database = `${LIVEPEER_ORCHESTRATOR_DATA_DIR:-$HOME/.lpData/offchain/orchestrator}/payments.sqlite`
+	in.must(time.Minute, "exec", "-T", "node", "/bin/sh", "-c", `db="`+database+`" && mkdir -p "$(dirname "$db")" && touch "$db" && chmod 600 "$db" &&`+
+		` livepeer orchestrator redemptions --network offchain --config=`)
+	// A file the operator puts in the node's data directory as the guide
+	// says, such as its keystore, is the node's own and no one else's.
+	put := exec.Command("docker", "compose", "--project-directory", in.dir, "-p", in.project, "-f", filepath.Join(in.dir, "compose.yaml"),
+		"-f", filepath.Join(in.dir, "test.yaml"), "run", "--rm", "--no-deps", "-T", "--entrypoint", "/bin/sh", "node",
+		"-c", "umask 077 && cat > /home/livepeer/.lpData/keystore.json")
+	put.Stdin = strings.NewReader(`{"a keystore":"stands here"}`)
+	if out, err := put.CombinedOutput(); err != nil {
+		t.Fatalf("putting a file in the node's data directory, as the guide says: %v\n%s", err, out)
+	}
+	in.must(2*time.Minute, "up", "--detach", "--force-recreate", "--no-deps", "--wait", "node")
+	if out, err := in.compose(time.Minute, "exec", "-T", "node", "/bin/sh", "-c", `test -s "`+database+`"`); err != nil {
+		t.Errorf("the node's payments database did not outlive its container: %v\n%s", err, out)
+	}
+	if out, err := in.compose(time.Minute, "exec", "-T", "node", "stat", "-c", "%U %a", "/home/livepeer/.lpData/keystore.json"); err != nil ||
+		strings.TrimSpace(out) != "livepeer 600" {
+		t.Errorf("the file put in the node's data directory: want it the node's alone (livepeer 600), got %q, %v", out, err)
+	}
 }
 
 // installed is a stack installed from deploy/, and how a test reaches it.
