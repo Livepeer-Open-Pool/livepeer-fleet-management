@@ -33,8 +33,10 @@ lint: ## Architecture lints: layers, logging, file size
 test: ## Unit, schema and structure tests; no Docker needed
 	@go test -count=1 $(GO_PKGS)
 
+# Each package gets 25 minutes: the fleet's contract tests take 6 to 9, and
+# have taken 14 on a slow CI runner.
 contract: ## Run fleet components and the redemption reader against the pinned livepeer/node image, the pool's ledger against fleet control, the pool's payout wallet against a dev chain, and the agent's Docker driver against Docker (needs Docker)
-	@go test -tags contract -count=1 -timeout 15m ./fleet/contracttest/ ./fleet/internal/agent/store/ ./pool/contracttest/
+	@go test -tags contract -count=1 -timeout 25m ./fleet/contracttest/ ./fleet/internal/agent/store/ ./pool/contracttest/
 
 tidy-check: ## Fail if a module's go.mod or go.sum is not what go mod tidy writes for it alone, as its image builds it
 	@for d in $(GO_DIRS); do \
