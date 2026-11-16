@@ -170,6 +170,22 @@ Its browser tests give the browser a wallet that holds a test key, against
 two regions of their own, and follow the fork's member tests that still
 apply.
 
+## The admin and member sites' image
+
+`dev/site.Dockerfile` builds an image for either site, chosen by its `SITE`
+build argument (`admin` or `member`), that does what a host must but the
+last, which is each pool's config: nginx, as an unprivileged user, on port
+8080, serving the built site with the regions from `POOL_REGIONS`, the same
+JSON list `/config.json` holds: `[{"id":"us-east","name":"US East","api":
+"https://us-east.pool.example.com","tx_url":"https://arbiscan.io/tx/{tx}"}]`.
+It writes `/config.json` from the list and names each region's `api` in the
+policy, in the list's order. It refuses to start unless `POOL_REGIONS` is
+such a list and every `api` is an origin with no path, since the policy
+names it as it is. The policy is written out in
+`dev/site/default.conf.template`, so a change to `contentSecurityPolicy`
+changes that file too; the contract test
+`TestTheSiteImagesServeTheSitesAsFrontendSays` holds both images to it.
+
 ## The public site
 
 `web/apps/marketing` is rendered on the server with `@gyral/ssr`, at build
@@ -202,9 +218,20 @@ every page, and the 404 page is `noindex`. The build reads its config from
 serves `dist/static` as files, `404.html` with status 404 for any other
 address, and the policy in `dist/content-security-policy.txt` with every
 answer; that policy allows the inline stylesheet by its hash and calls to the
-regions only. `node server/serve.ts` serves the build that way, on `PORT`.
-Its browser tests serve it so, against two regions of their own, and read a
-page with scripts off.
+regions only. `node server/serve.ts` serves the build that way, on `PORT`,
+to this machine alone unless `HOST` says otherwise. Its browser tests serve
+it so, against two regions of their own, and read a page with scripts off.
+
+`dev/public-site.Dockerfile` builds an image that does all of it. Because
+the pages hold the config, the image holds the client build and renders the
+pages when it starts, then serves them, as an unprivileged user, on port
+8080. It takes the config from its environment: `POOL_REGIONS`, the same
+list the admin and member sites' image takes; `MEMBER_SITE`; and
+`SITE_ORIGIN`, the site's own origin. `SITE_CONFIG` gives all three at once,
+as `/config.json` holds them. Without a config, or with one that is wrong,
+it does not start, and names the setting to fix. The contract test
+`TestThePublicSiteImageRendersWithItsConfigAndServesIt` holds the image to
+this.
 
 ## Acceptance specs
 

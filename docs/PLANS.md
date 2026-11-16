@@ -34,10 +34,10 @@ other.
 ## Roadmap
 
 The order of work from the [Fleet Manager design](design-docs/fleet-manager.md).
-Each step became an epic when it started. Steps 0 to 9 are done; each plan,
-with its outcome and open threads, is in
-[completed](exec-plans/completed/index.md). Step 10 was added once they were:
-the pool ran everywhere but on an operator's host.
+Each step became an epic when it started. Every step is done; each plan, with
+its outcome and open threads, is in [completed](exec-plans/completed/index.md).
+Step 10 was added once the first nine were done: the pool ran everywhere but
+on an operator's host.
 
 | Step | Work | Done when | Epic |
 | --- | --- | --- | --- |

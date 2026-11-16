@@ -41,6 +41,13 @@ The pot is read from that database, not from the chain. On chain,
 operator may share; nodes may also share a redemption key. The database holds
 one node's tickets and nothing else.
 
+A ticket's face value counts whole. On chain, a redeemed ticket's value is
+the orchestrator's fees, and an orchestrator that shares fees with its
+delegators keeps only the rest. The pool does not know that share: members
+are paid from the whole pot, out of the payout wallet the operator funds. So
+an orchestrator in a pool shares no fees with delegators, as the go-livepeer
+pool required, or sets a commission that covers what it shares.
+
 **The redemption reader** runs beside the node and:
 
 - opens the database **read-only**, as the node's user (the node requires

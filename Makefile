@@ -76,16 +76,21 @@ devnet: ## Build the devnet image, Livepeer's contracts on anvil; read it with t
 	@LFM_DEVNET_IMAGE=$(DEVNET_IMAGE) go test -tags devnet -count=1 ./tools/devnet/
 	@go test -tags contract,devnet -count=1 -timeout 40m -run OnTheDevnet ./fleet/contracttest/
 
-# The systems the release ships the fleet CLI for.
+# The CLIs the release ships, each the command of its name: fleet in the
+# fleet module, openpool in the pool module. tools/release holds the guides'
+# downloads to this list.
+CLIS := fleet openpool
+CLI_MODULE_fleet := fleet
+CLI_MODULE_openpool := pool
+# The systems the release ships them for.
 CLI_SYSTEMS := linux/amd64 linux/arm64 darwin/amd64 darwin/arm64
 
-cli-binaries: ## Build the fleet CLI for each system the release ships, with their SHA-256 sums, into bin/release
-	@mkdir -p bin/release
-	@for system in $(CLI_SYSTEMS); do \
-		os=$${system%/*}; arch=$${system#*/}; \
-		(cd fleet && CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -trimpath -ldflags='-s -w' -o ../bin/release/fleet-$$os-$$arch ./cmd/fleet) || exit 1; \
-	done
-	@cd bin/release && sha256sum fleet-* > SHA256SUMS
+cli-binaries: ## Build the fleet and openpool CLIs for each system the release ships, with their SHA-256 sums, into bin/release
+	@rm -rf bin/release && mkdir -p bin/release
+	@$(foreach cli,$(CLIS),$(foreach system,$(CLI_SYSTEMS),\
+		(cd $(CLI_MODULE_$(cli)) && CGO_ENABLED=0 GOOS=$(firstword $(subst /, ,$(system))) GOARCH=$(lastword $(subst /, ,$(system))) \
+			go build -trimpath -ldflags='-s -w' -o ../bin/release/$(cli)-$(subst /,-,$(system)) ./cmd/$(cli)) || exit 1;))
+	@cd bin/release && sha256sum $(addsuffix -*,$(CLIS)) > SHA256SUMS
 
 docs: ## Check links, indexes, statuses, plans and AGENTS.md
 	@go run ./tools/cmd/docscheck .

@@ -16,7 +16,10 @@ const workflow = `jobs:
         include:
           - {image: fleet-agent, dockerfile: dev/agent.Dockerfile}
           - {image: fleet-control, dockerfile: dev/control.Dockerfile}
+          - {image: pool-admin, dockerfile: dev/site.Dockerfile, build_arg: SITE=admin}
 `
+
+const makefile = "CLIS := fleet openpool\n"
 
 func tree(t *testing.T, files map[string]string) string {
 	t.Helper()
@@ -38,14 +41,21 @@ func valid() map[string]string {
 		".github/workflows/release.yml": workflow,
 		"dev/agent.Dockerfile":          "FROM scratch\n",
 		"dev/control.Dockerfile":        "FROM scratch\n",
+		"dev/site.Dockerfile":           "FROM scratch\n",
+		"Makefile":                      makefile,
+		// A layer over the install, and a guide: both are read too.
+		"deploy/sites.yaml": "services:\n  admin:\n    image: ghcr.io/livepeer-open-pool/pool-admin:${FLEET_VERSION}\n",
+		"deploy/README.md":  "curl -fsSL --remote-name-all \"$release/fleet-linux-amd64\" \"$release/SHA256SUMS\"\n",
+		"deploy/POOL.md":    "curl -fsSL --remote-name-all \"$release/openpool-linux-amd64\" \"$release/SHA256SUMS\"\n",
 		"deploy/compose.yaml": "services:\n  fleet-control:\n    image: ghcr.io/livepeer-open-pool/fleet-control:${FLEET_VERSION}\n" +
 			"configs:\n  control:\n    content: |\n      {\"agent\": {\"image\": \"ghcr.io/livepeer-open-pool/fleet-agent:${FLEET_VERSION}\"}}\n",
 	}
 }
 
-// Every image of ours the operator's install names, the agent's in fleet
-// control's config included, is one the release publishes, from a Dockerfile
-// that is there.
+// Every image of ours the operator's install names, in any of its Compose
+// files, the agent's in fleet control's config included, is one the release
+// publishes, from a Dockerfile that is there; and every CLI a guide fetches
+// from the release is one make cli-binaries builds.
 func TestTheReleasePublishesWhatTheInstallNames(t *testing.T) {
 	if problems, err := release.Check(tree(t, valid())); err != nil || len(problems) != 0 {
 		t.Fatalf("want none, got %v, %v", problems, err)
@@ -64,6 +74,11 @@ func TestEachGapIsReported(t *testing.T) {
 			".github/workflows/release.yml builds fleet-control from dev/control.Dockerfile, which is not there"},
 		"a release that publishes nothing": {func(f map[string]string) { f[".github/workflows/release.yml"] = "jobs: {}\n" },
 			".github/workflows/release.yml publishes no image"},
+		"an image only a layer names": {func(f map[string]string) {
+			f["deploy/pool.yaml"] = "services:\n  pool:\n    image: ghcr.io/livepeer-open-pool/pool:${FLEET_VERSION}\n"
+		}, "deploy/pool.yaml names ghcr.io/livepeer-open-pool/pool, which .github/workflows/release.yml does not publish"},
+		"a CLI a guide fetches that the release does not attach": {func(f map[string]string) { f["Makefile"] = "CLIS := fleet\n" },
+			"deploy/POOL.md fetches openpool-linux-amd64, which make cli-binaries does not build: Makefile's CLIS are fleet"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			files := valid()

@@ -15,12 +15,15 @@ services:
   # its account and its payments (docs at github.com/livepeer/node). The
   # settings below are the Fleet Manager's: relays register its apps with the
   # bootstrap secret, from runner addresses on this host's own network, and
-  # servers' apps call back to its public address.
+  # servers' apps call back to its public address. Its data directory is its
+  # volume, whichever network it is on: the payments database, with the
+  # tickets it has won and not yet redeemed, and its keystore.
   node:
     image: ${NODE_IMAGE:-ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27}
     command: ["orchestrator", "--config="]
     env_file: [node.env]
     environment:
+      LIVEPEER_ORCHESTRATOR_DATA_DIR: /home/livepeer/.lpData
       LIVEPEER_ORCHESTRATOR_BOOTSTRAP_SECRET_FILE: /run/secrets/node_bootstrap
       LIVEPEER_ORCHESTRATOR_LISTEN: unsafe@0.0.0.0:8935
       LIVEPEER_ORCHESTRATOR_METRICS_LISTEN: unsafe@0.0.0.0:8936
@@ -29,7 +32,9 @@ services:
       LIVEPEER_ORCHESTRATOR_RUNNER_GRANTS: ${FLEET_SUBNET:-172.29.0.0/24}
     secrets: [node_bootstrap]
     volumes:
-      - node-data:/data
+      # The image's own folder, which belongs to the node's user: a new
+      # volume mounted there does too.
+      - node-data:/home/livepeer/.lpData
     restart: unless-stopped
 
   # Fleet control: servers, credentials, deployments, prices and usage, on

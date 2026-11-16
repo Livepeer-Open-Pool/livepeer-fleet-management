@@ -34,6 +34,8 @@ This file is a map. Read it, then open only what your task needs.
 | Known debt | `docs/exec-plans/tech-debt-tracker.md` |
 | Running the system, and querying its logs, metrics and traces | `dev/README.md` |
 | Installing it on an orchestrator's host, as an operator does | `deploy/README.md` |
+| Installing a region of Open Pool over it, and the pool's sites | `deploy/POOL.md` |
+| Moving a region from the go-livepeer pool | `deploy/MOVING-FROM-THE-FORK.md` |
 
 ## Layout
 
@@ -47,7 +49,7 @@ This file is a map. Read it, then open only what your task needs.
 | `web/` | pnpm workspace: `@lfm/contracts`, the shared packages, the fleet console, and the admin, member and public sites |
 | `tools/` | Custom lints, structure tests, docs checks (`ARCHITECTURE.md#enforcement`) |
 | `dev/` | `make up`: the whole system for this worktree, with logs, metrics and traces |
-| `deploy/` | The operator's install: a Compose file for the orchestrator's host, and its guide |
+| `deploy/` | The operator's install: Compose files for the orchestrator's host, the Fleet Manager and, over it, a region of Open Pool and the pool's sites, and their guides |
 
 ## Rules that always apply
 

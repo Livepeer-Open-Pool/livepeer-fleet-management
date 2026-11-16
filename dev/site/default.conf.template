@@ -1,0 +1,22 @@
+# The admin or member site's host (docs/FRONTEND.md). The image's entrypoint
+# fills in ${POOL_API_ORIGINS}: the regions' pools, which
+# 10-pool-regions.envsh has checked are origins.
+server {
+    listen 8080;
+    root /usr/share/nginx/html;
+    server_tokens off;
+
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' ${POOL_API_ORIGINS}; img-src 'self' data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'" always;
+
+    # The regions, as 10-pool-regions.envsh wrote them from POOL_REGIONS.
+    location = /config.json {
+        default_type application/json;
+        alias /tmp/pool-site/config.json;
+    }
+
+    # Every address is the site's one page, which routes in the browser, so
+    # a reload or a mailed link opens the page it names.
+    location / {
+        try_files $uri /index.html;
+    }
+}

@@ -217,11 +217,13 @@ func run(ctx context.Context, path string) error {
 	}
 	var sender *payoutsservice.Sender
 	if paying {
-		chain, err := ethclient.DialContext(ctx, wallet.RPC)
+		// The RPC address may hold its provider's key: no error says it.
+		client, err := ethclient.DialContext(ctx, wallet.RPC)
 		if err != nil {
-			return fmt.Errorf("the payout chain: %w", err)
+			return fmt.Errorf("the payout chain: %w", payoutsservice.Quiet(err, wallet.RPC))
 		}
-		defer chain.Close()
+		defer client.Close()
+		chain := payoutsservice.WithoutAddress(client, wallet.RPC)
 		sender = &payoutsservice.Sender{Store: payoutsStore, Chain: chain, Key: wallet.Key, ChainID: wallet.ChainID,
 			ReplaceAfter: wallet.ReplaceAfter, Now: now, Log: log}
 		log.Info("the payout wallet sends approved payouts", "event", "payout_wallet", "address",

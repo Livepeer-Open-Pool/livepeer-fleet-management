@@ -1,9 +1,11 @@
 # Publishes a release when a version tag is pushed: the images the operator's
-# install runs (deploy/), as ghcr.io/livepeer-open-pool/<image>:<tag>, and the
-# fleet CLI for each system, with their SHA-256 sums, on the tag's GitHub
-# release. People push tags; nothing here runs otherwise. Docker and gh are
-# the runner's own, so no third-party action handles the token. tools/release
-# checks that the images below are every one deploy/ names.
+# install runs (deploy/), the Fleet Manager's and Open Pool's, as
+# ghcr.io/livepeer-open-pool/<image>:<tag>, and the fleet and openpool CLIs
+# for each system, with their SHA-256 sums, on the tag's GitHub release.
+# People push tags; nothing here runs otherwise. Docker and gh are the
+# runner's own, so no third-party action handles the token. tools/release
+# checks that the images below are every one deploy/ names, and that the
+# CLIs are every one its guides fetch.
 name: Release
 
 on:
@@ -28,6 +30,10 @@ jobs:
           - {image: fleet-control, dockerfile: dev/control.Dockerfile}
           - {image: fleet-relay, dockerfile: dev/relay.Dockerfile}
           - {image: fleet-console, dockerfile: dev/console.Dockerfile}
+          - {image: pool, dockerfile: dev/pool.Dockerfile}
+          - {image: pool-admin, dockerfile: dev/site.Dockerfile, build_arg: SITE=admin}
+          - {image: pool-member, dockerfile: dev/site.Dockerfile, build_arg: SITE=member}
+          - {image: pool-site, dockerfile: dev/public-site.Dockerfile}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build and push the image
@@ -37,17 +43,20 @@ jobs:
           TAG: ${{ github.ref_name }}
           IMAGE: ${{ matrix.image }}
           DOCKERFILE: ${{ matrix.dockerfile }}
+          # The one argument a Dockerfile shared by two images takes, as
+          # SITE=admin; empty for the rest.
+          BUILD_ARG: ${{ matrix.build_arg }}
         run: |
           image="ghcr.io/livepeer-open-pool/${IMAGE}:${TAG}"
           echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
-          docker build --file "$DOCKERFILE" \
+          docker build --file "$DOCKERFILE" ${BUILD_ARG:+--build-arg "$BUILD_ARG"} \
             --label org.opencontainers.image.source=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management \
             --label org.opencontainers.image.version="$TAG" \
             --tag "$image" .
           docker push "$image"
 
   cli:
-    name: fleet CLI
+    name: The CLIs
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -65,4 +74,4 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           gh release create "$TAG" bin/release/* --verify-tag --title "$TAG" --notes \
-            "Images: ghcr.io/livepeer-open-pool/fleet-{agent,control,relay,console}:$TAG. Install with deploy/README.md at this tag; check the CLI with SHA256SUMS."
+            "Images: ghcr.io/livepeer-open-pool/fleet-{agent,control,relay,console}:$TAG and pool, pool-{admin,member,site}:$TAG. Install the Fleet Manager with deploy/README.md at this tag, and a region of Open Pool over it with deploy/POOL.md; check the CLIs with SHA256SUMS."

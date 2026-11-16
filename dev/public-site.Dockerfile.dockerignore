@@ -1,0 +1,10 @@
+# The public site's image reads the web workspace and its own start script
+# only; the repository's .dockerignore, which leaves web out of the Go
+# images, does not apply to it.
+**
+!web/
+!dev/public-site/
+web/**/node_modules
+web/**/dist
+web/**/test-results
+web/**/playwright-report

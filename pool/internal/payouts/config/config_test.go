@@ -25,7 +25,8 @@ func files(t *testing.T) (func(string) ([]byte, error), string) {
 		t.Fatal(err)
 	}
 	contents := map[string][]byte{"/etc/pool/payout.json": data, "/etc/pool/payout.password": []byte("correct horse\n"),
-		"/etc/pool/wrong.password": []byte("battery staple")}
+		"/etc/pool/wrong.password": []byte("battery staple"), "/etc/pool/payout.rpc": []byte("https://arb.example.com/v2/its-key\n"),
+		"/etc/pool/empty.rpc": []byte("\n")}
 	return func(path string) ([]byte, error) {
 		if c, ok := contents[path]; ok {
 			return c, nil
@@ -56,6 +57,17 @@ func TestReadsThePayoutWallet(t *testing.T) {
 	}
 }
 
+// An RPC address often holds its provider's key, so it can come from a file,
+// as the other secrets do, and then stays out of the config.
+func TestReadsTheRPCAddressFromAFile(t *testing.T) {
+	read, _ := files(t)
+	cfg, ok, err := config.Parse([]byte(`{"rpc_file":"/etc/pool/payout.rpc","chain_id":42161,"keystore_file":"/etc/pool/payout.json",`+
+		`"password_file":"/etc/pool/payout.password"}`), read)
+	if err != nil || !ok || cfg.RPC != "https://arb.example.com/v2/its-key" {
+		t.Fatalf("got %+v, %v, %v", cfg, ok, err)
+	}
+}
+
 func TestRefusesAPayoutWalletItCannotUse(t *testing.T) {
 	read, _ := files(t)
 	for name, section := range map[string]string{
@@ -65,6 +77,9 @@ func TestRefusesAPayoutWalletItCannotUse(t *testing.T) {
 		"no keystore":           `{"rpc":"https://arb1.arbitrum.io/rpc","chain_id":42161,"keystore_file":"/none","password_file":"/etc/pool/payout.password"}`,
 		"the wrong password":    `{"rpc":"https://arb1.arbitrum.io/rpc","chain_id":42161,"keystore_file":"/etc/pool/payout.json","password_file":"/etc/pool/wrong.password"}`,
 		"a password inline":     `{` + base + `,"password":"correct horse"}`,
+		"an rpc given twice":    `{` + base + `,"rpc_file":"/etc/pool/payout.rpc"}`,
+		"no rpc file":           `{"rpc_file":"/none","chain_id":42161,"keystore_file":"/etc/pool/payout.json","password_file":"/etc/pool/payout.password"}`,
+		"an empty rpc file":     `{"rpc_file":"/etc/pool/empty.rpc","chain_id":42161,"keystore_file":"/etc/pool/payout.json","password_file":"/etc/pool/payout.password"}`,
 		"no time to replace":    `{` + base + `,"replace_after":"0s"}`,
 	} {
 		if _, _, err := config.Parse([]byte(section), read); err == nil {

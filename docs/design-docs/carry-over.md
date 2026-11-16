@@ -8,6 +8,11 @@ The first Open Pool was built inside a fork of go-livepeer:
 it. This repository replaces it. Code ports **with its tests**, renamed to this
 repository's language; nothing is ported without the tests that pin it.
 
+That is the code. A region that runs the fork with real members moves its
+people and its money as
+[the runbook](../../deploy/MOVING-FROM-THE-FORK.md) says: the fork pays out,
+and its members apply again. No data is imported.
+
 ## What moves, and where
 
 | In the fork | Becomes | Renamed |

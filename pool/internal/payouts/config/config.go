@@ -1,7 +1,9 @@
 // Package config reads the "payouts" section of the pool service's config:
 // the payout wallet, a keystore file and its password file, and the chain it
-// pays on, set apart from the chain members sign in on. Without the section
-// the pool has no payout wallet: payouts are approved and not sent.
+// pays on, set apart from the chain members sign in on. The chain's RPC
+// address comes from the config, or from a file when it holds its provider's
+// key. Without the section the pool has no payout wallet: payouts are
+// approved and not sent.
 package config
 
 import (
@@ -37,6 +39,7 @@ func Parse(section []byte, read func(string) ([]byte, error)) (Config, bool, err
 	}
 	var raw struct {
 		RPC          string `json:"rpc"`
+		RPCFile      string `json:"rpc_file"`
 		ChainID      int64  `json:"chain_id"`
 		KeystoreFile string `json:"keystore_file"`
 		PasswordFile string `json:"password_file"`
@@ -48,9 +51,20 @@ func Parse(section []byte, read func(string) ([]byte, error)) (Config, bool, err
 		return Config{}, false, fmt.Errorf("pool config: payouts: %w", err)
 	}
 	cfg := Config{RPC: raw.RPC, ChainID: raw.ChainID, ReplaceAfter: 5 * time.Minute}
+	if raw.RPCFile != "" {
+		if raw.RPC != "" {
+			return Config{}, false, errors.New("pool config: payouts: give the chain's JSON-RPC address as rpc or in rpc_file, not both")
+		}
+		address, err := read(raw.RPCFile)
+		if err != nil {
+			return Config{}, false, fmt.Errorf("pool config: payouts: rpc_file: %w", err)
+		}
+		cfg.RPC = strings.TrimSpace(string(address))
+	}
+	// The address may hold a key, so what was given is never said back.
 	u, err := url.Parse(cfg.RPC)
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http" && u.Scheme != "wss" && u.Scheme != "ws") {
-		return Config{}, false, errors.New("pool config: payouts: rpc must be the chain's JSON-RPC address, such as https://arb1.arbitrum.io/rpc")
+		return Config{}, false, errors.New("pool config: payouts: rpc, or the file rpc_file names, must hold the chain's JSON-RPC address, such as https://arb1.arbitrum.io/rpc")
 	}
 	if cfg.ChainID < 1 {
 		return Config{}, false, errors.New("pool config: payouts: chain_id must be the chain payouts are made on, such as 42161")

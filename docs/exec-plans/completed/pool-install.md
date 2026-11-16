@@ -23,7 +23,7 @@ written way across:
 
 ## Context
 
-- [An operator installs the Fleet Manager](../completed/operator-install.md):
+- [An operator installs the Fleet Manager](operator-install.md):
   what `deploy/` holds today, the host's shape, and the install's test. This
   epic builds on all three.
 - [Settlement](../../design-docs/settlement.md): the pot is what the node
@@ -51,7 +51,8 @@ written way across:
 | The installed node keeps its data in its volume | `lfm-1qx.2` | — |
 | Images for the admin and member sites | `lfm-1qx.3` | — |
 | An image for the public site | `lfm-1qx.4` | — |
-| The pool's install: the pool, the reader and the sites in `deploy/`, and a guide | `lfm-1qx.5` | `.2`, `.3`, `.4` |
+| The payout wallet's RPC address is a secret: from a file, and never said | `lfm-1qx.9` | — |
+| The pool's install: the pool, the reader and the sites in `deploy/`, and a guide | `lfm-1qx.5` | `.2`, `.3`, `.4`, `.9` |
 | The release publishes the pool's image, the sites' images and the `openpool` CLI | `lfm-1qx.6` | `.5` |
 | A runbook for moving the fork's members | `lfm-1qx.7` | `.5` |
 | The outcome | `lfm-1qx.8` | `.6`, `.7` |
@@ -110,6 +111,16 @@ pays only what its own node redeemed.
   mail the operator cannot sign in to the admin site, and without a wallet
   nothing is paid; an install that leaves either out is not a pool.
 
+- **2026-11-16. The reader's way in stays off the internet** (`lfm-1qx.5`).
+  The pool's API is public, because browsers call it, but the reader delivers
+  on the host's own network. Caddy answers 404 for `/v1/redemptions` at the
+  pool's public name, so a leaked reader token cannot add to the pot from
+  outside.
+- **2026-11-16. The payout wallet's keystore is made with the node's own
+  image** (`lfm-1qx.5`): `livepeer chain account create`, which the host
+  already runs, writes a keystore the pool opens. Rejected: naming geth or
+  Foundry, a tool the operator would install for one command.
+
 ## Surprises
 
 - **2026-11-16. The Fleet Manager's install loses a paid node's payments
@@ -117,6 +128,63 @@ pays only what its own node redeemed.
   working out which path the reader reads. No release has been tagged, so no
   host runs it.
 
+- **2026-11-16. The pool said its RPC address when the payout chain did not
+  answer** (`lfm-1qx.9`): in its log, and as the wallet's and a payment's
+  problem, which the admin site shows. An RPC address usually holds its
+  provider's key. Found while deciding which file the install gives it in.
+- **2026-11-16. Nothing said that the pot counts a ticket's value whole**
+  (`lfm-1qx.5`). The fork's guide required the orchestrator to share no fees
+  with delegators; settlement and the pool's guide now say so too.
+
 ## Outcome
 
-Written when the epic closes.
+Closed 2026-11-16, with roadmap step 10 done. Eight pull requests of the
+epic's own (#114 to #121) made the three claims:
+
+- **Installable.** `deploy/` installs a region of Open Pool over the Fleet
+  Manager: `pool.yaml` adds the pool and its redemption reader, and
+  `sites.yaml` the admin, member and public sites, each chosen by
+  `COMPOSE_FILE` (#119). `deploy/POOL.md` goes from the Fleet Manager's
+  install to a first member's server in rotation, a first payout and a second
+  region. `TestAPoolOperatorInstallsFromTheExample` installs from those files
+  on every pull request, with this checkout's images under the release's
+  names: a wallet applies through the pool's public address, the operator
+  signs in with a mailed code and approves, the member's server serves a
+  request through the node, and the pool books that usage and a ticket the
+  reader found redeemed in the node's volume. The sites have images of their
+  own (#116, #118), which take the regions when they start.
+- **Published.** A version tag now builds and pushes eight images, the Fleet
+  Manager's four and `pool`, `pool-admin`, `pool-member` and `pool-site`, and
+  attaches the `openpool` CLI beside the fleet CLI (#120). `tools/release`
+  reads every Compose file and guide in `deploy/`.
+- **A way across.** `deploy/MOVING-FROM-THE-FORK.md` moves a region from the
+  go-livepeer pool without importing anything (#121): the fork pays its last
+  batch, members apply again, and the fork's database is kept.
+
+Two defects were found and fixed on the way:
+
+- The Fleet Manager's install kept a paid node's payments database outside
+  its volume, so making the node's container again lost it (#115).
+- The pool said its payout chain's RPC address, its provider's key included,
+  in its log and on the admin site, when the chain did not answer (#117).
+
+Open threads, each a bead or noted here:
+
+- No tag has been pushed, so the release workflow has not run, for the Fleet
+  Manager's images or the pool's. Each of the eight packages starts private.
+- The runbook for the fork has not been run. It was written from the fork's
+  design and code, and says where each claim comes from.
+- The install's test stands anvil in for Arbitrum, a recording server for the
+  mail API, and a written ticket for a won one. A payout on Arbitrum One, and
+  mail through Resend, are first seen on a real region; the nightly devnet
+  run covers a won ticket and a payment on a test chain.
+- A second region is described in the guide and not installed by a test: the
+  sites' browser tests run two regions, but from the checkout, not `deploy/`.
+- The public site's image is about 270 MB, since it renders its pages when it
+  starts and so holds Node.
+- A relay contract test failed once in eight full runs of `make check`
+  during this work, on a branch that changed no fleet code: the one that cuts
+  a server's network (`lfm-vve`).
+- The pool's install has the Fleet Manager's limits too: amd64 images only,
+  and a node pinned to a snapshot until a release has multi-app registration
+  (`lfm-10z`).
