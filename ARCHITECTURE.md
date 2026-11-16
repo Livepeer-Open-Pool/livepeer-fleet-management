@@ -105,7 +105,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `tools/structure` | Module and layout checks, run as tests | exists |
 | `tools/release` | Checks that a version tag publishes every image the operator's install names, run as a test | exists |
 | `dev/` | Boots the whole system per worktree, with logs, metrics and traces | exists |
-| `deploy/` | The operator's install, from the release's images: the node, fleet control, a relay, the console and Caddy on the orchestrator's host (`compose.yaml`, `README.md`); laid over it, a region's pool and redemption reader (`pool.yaml`) and the pool's three sites (`sites.yaml`), with their guide (`POOL.md`) | exists |
+| `deploy/` | The operator's install, from the release's images: the node, fleet control, a relay, the console and Caddy on the orchestrator's host (`compose.yaml`, `README.md`); laid over it, a region's pool and redemption reader (`pool.yaml`) and the pool's three sites (`sites.yaml`), with their guide (`POOL.md`); and the runbook for a region moving from the go-livepeer pool (`MOVING-FROM-THE-FORK.md`) | exists |
 | `tools/devenv`, `tools/fakeapp` | Per-worktree ports, secrets and certificates; the stand-in app container, which also starts live sessions | exists |
 | `tools/devseed` | Puts the local stack's deployments and servers into fleet control through the Control API, and writes each server's credential for its agent | exists |
 | `tools/devnet` | The devnet image's test: anvil with Livepeer's protocol contracts from `dev/devnet`, read with the pinned node's own chain commands (`make devnet`) | exists |

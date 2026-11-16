@@ -6,6 +6,9 @@ the Fleet Manager, as [the Fleet Manager's guide](README.md) installs it, with
 the pool and its redemption reader beside it. This guide adds them, and the
 pool's three sites, to that install.
 
+A region that runs the go-livepeer pool today moves over as
+[its runbook](MOVING-FROM-THE-FORK.md) says.
+
 A contract test installs from these files on every pull request
 (`TestAPoolOperatorInstallsFromTheExample`, `make contract`): a wallet applies
 through the pool's public address, the operator approves it, and the member's

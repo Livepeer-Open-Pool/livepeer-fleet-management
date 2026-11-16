@@ -35,6 +35,7 @@ This file is a map. Read it, then open only what your task needs.
 | Running the system, and querying its logs, metrics and traces | `dev/README.md` |
 | Installing it on an orchestrator's host, as an operator does | `deploy/README.md` |
 | Installing a region of Open Pool over it, and the pool's sites | `deploy/POOL.md` |
+| Moving a region from the go-livepeer pool | `deploy/MOVING-FROM-THE-FORK.md` |
 
 ## Layout
 
