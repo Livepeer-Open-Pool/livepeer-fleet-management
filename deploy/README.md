@@ -6,6 +6,9 @@ installs it on the orchestrator's host: the node, fleet control, one relay,
 the fleet console, and Caddy in front. Each GPU server then runs one command,
 the fleet agent, which dials out to the relay.
 
+For a pool, where other people's servers join and are paid, install this
+first, then [a region of Open Pool](POOL.md) over it.
+
 This is the first [scaling stage](../docs/design-docs/fleet-manager.md#scaling):
 one node, and fleet control and one relay on its host. A contract test
 installs from these files on every pull request

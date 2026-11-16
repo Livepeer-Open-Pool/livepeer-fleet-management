@@ -29,3 +29,7 @@
 		respond 404
 	}
 }
+
+# Layers add their names here: pool.yaml the pool's API, sites.yaml the
+# three sites. Without a layer, nothing is added.
+import layers/*.caddy

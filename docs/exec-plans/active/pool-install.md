@@ -51,7 +51,8 @@ written way across:
 | The installed node keeps its data in its volume | `lfm-1qx.2` | — |
 | Images for the admin and member sites | `lfm-1qx.3` | — |
 | An image for the public site | `lfm-1qx.4` | — |
-| The pool's install: the pool, the reader and the sites in `deploy/`, and a guide | `lfm-1qx.5` | `.2`, `.3`, `.4` |
+| The payout wallet's RPC address is a secret: from a file, and never said | `lfm-1qx.9` | — |
+| The pool's install: the pool, the reader and the sites in `deploy/`, and a guide | `lfm-1qx.5` | `.2`, `.3`, `.4`, `.9` |
 | The release publishes the pool's image, the sites' images and the `openpool` CLI | `lfm-1qx.6` | `.5` |
 | A runbook for moving the fork's members | `lfm-1qx.7` | `.5` |
 | The outcome | `lfm-1qx.8` | `.6`, `.7` |
@@ -110,12 +111,30 @@ pays only what its own node redeemed.
   mail the operator cannot sign in to the admin site, and without a wallet
   nothing is paid; an install that leaves either out is not a pool.
 
+- **2026-11-16. The reader's way in stays off the internet** (`lfm-1qx.5`).
+  The pool's API is public, because browsers call it, but the reader delivers
+  on the host's own network. Caddy answers 404 for `/v1/redemptions` at the
+  pool's public name, so a leaked reader token cannot add to the pot from
+  outside.
+- **2026-11-16. The payout wallet's keystore is made with the node's own
+  image** (`lfm-1qx.5`): `livepeer chain account create`, which the host
+  already runs, writes a keystore the pool opens. Rejected: naming geth or
+  Foundry, a tool the operator would install for one command.
+
 ## Surprises
 
 - **2026-11-16. The Fleet Manager's install loses a paid node's payments
   database when its container is made again** (`lfm-1qx.2`). Found while
   working out which path the reader reads. No release has been tagged, so no
   host runs it.
+
+- **2026-11-16. The pool said its RPC address when the payout chain did not
+  answer** (`lfm-1qx.9`): in its log, and as the wallet's and a payment's
+  problem, which the admin site shows. An RPC address usually holds its
+  provider's key. Found while deciding which file the install gives it in.
+- **2026-11-16. Nothing said that the pot counts a ticket's value whole**
+  (`lfm-1qx.5`). The fork's guide required the orchestrator to share no fees
+  with delegators; settlement and the pool's guide now say so too.
 
 ## Outcome
 

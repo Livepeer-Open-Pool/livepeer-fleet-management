@@ -1,0 +1,58 @@
+# Open Pool's three sites, laid over the Fleet Manager's install and a
+# region's pool: the admin site, the member site and the public site, each at
+# a name of its own. One region's host serves them for the whole pool; they
+# ask every region in POOL_REGIONS from the visitor's browser.
+# deploy/POOL.md says how to set them up. Run them by naming this file in
+# .env too: COMPOSE_FILE=compose.yaml:pool.yaml:sites.yaml
+#
+# What it adds to the internet's side of this host:
+#   TCP 443  Caddy: the admin site (ADMIN_HOST), the member site
+#            (MEMBER_HOST) and the public site (SITE_HOST)
+
+services:
+  # The operator's site: every region's applications, members, payouts,
+  # terms and fleet. The operator signs in with a code the pool mails.
+  admin:
+    image: ghcr.io/livepeer-open-pool/pool-admin:${FLEET_VERSION}
+    environment:
+      POOL_REGIONS: ${POOL_REGIONS:?set POOL_REGIONS in .env}
+    restart: unless-stopped
+
+  # Applicants' and members' site. They sign in with their wallet.
+  member:
+    image: ghcr.io/livepeer-open-pool/pool-member:${FLEET_VERSION}
+    environment:
+      POOL_REGIONS: ${POOL_REGIONS}
+    restart: unless-stopped
+
+  # The public site, which renders its pages when it starts, with the
+  # regions, the member site and its own address.
+  site:
+    image: ghcr.io/livepeer-open-pool/pool-site:${FLEET_VERSION}
+    environment:
+      POOL_REGIONS: ${POOL_REGIONS}
+      MEMBER_SITE: https://${MEMBER_HOST:?set MEMBER_HOST in .env}${PUBLIC_PORT_SUFFIX:-}
+      SITE_ORIGIN: https://${SITE_HOST:?set SITE_HOST in .env}${PUBLIC_PORT_SUFFIX:-}
+    restart: unless-stopped
+
+  caddy:
+    environment:
+      ADMIN_HOST: ${ADMIN_HOST:?set ADMIN_HOST in .env}
+      MEMBER_HOST: ${MEMBER_HOST}
+      SITE_HOST: ${SITE_HOST}
+    configs:
+      - source: sites_caddy
+        target: /etc/caddy/layers/sites.caddy
+
+configs:
+  sites_caddy:
+    content: |
+      {$$ADMIN_HOST} {
+      	reverse_proxy admin:8080
+      }
+      {$$MEMBER_HOST} {
+      	reverse_proxy member:8080
+      }
+      {$$SITE_HOST} {
+      	reverse_proxy site:8080
+      }

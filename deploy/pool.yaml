@@ -1,0 +1,148 @@
+# A region of Open Pool, laid over the Fleet Manager's install: the pool
+# service and the redemption reader, on the orchestrator's host.
+# deploy/POOL.md says how to set it up. Run it with compose.yaml, by naming
+# both in .env: COMPOSE_FILE=compose.yaml:pool.yaml
+#
+# What it adds to the internet's side of this host:
+#   TCP 443  Caddy: the pool's API (POOL_HOST), which members' browsers and
+#            the admin site call
+# The pool's API also listens on 127.0.0.1, for the openpool CLI.
+
+services:
+  # The pool: applications, members and terms, the ledger of usage and
+  # redemptions, and each week's payout, on SQLite. It reads fleet control's
+  # usage log and registers members' servers with the operator's token, pays
+  # from the payout wallet, and mails the operator.
+  pool:
+    image: ghcr.io/livepeer-open-pool/pool:${FLEET_VERSION}
+    command: ["-config", "/etc/pool/pool.json"]
+    configs:
+      - source: pool
+        target: /etc/pool/pool.json
+    secrets: [api_token, pool_api_token, reader_token, session_secret, mail_api_key, payout_keystore, payout_password, payout_rpc]
+    volumes:
+      - pool-data:/var/lib/pool
+    ports:
+      - 127.0.0.1:${POOL_PORT:-8090}:8090
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8090/healthz"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    depends_on:
+      fleet-control: {condition: service_healthy}
+    restart: unless-stopped
+
+  # The redemption reader: it reads what the node redeemed from the node's
+  # payments database, in the node's volume, and delivers it to the pool: the
+  # pot members are paid from. The image's user is the node's (65532), which
+  # the node's owner-only files require. It only ever reads the database, but
+  # the volume is not mounted read-only: reading a database another process
+  # writes takes its lock file.
+  reader:
+    image: ghcr.io/livepeer-open-pool/pool:${FLEET_VERSION}
+    entrypoint: ["/usr/local/bin/pool-redemption-reader"]
+    command: ["-config", "/etc/pool/reader.json"]
+    configs:
+      - source: reader
+        target: /etc/pool/reader.json
+    secrets: [reader_token]
+    volumes:
+      - node-data:/node
+    depends_on:
+      node: {condition: service_started}
+      pool: {condition: service_healthy}
+    # Until a node that charges has made its database, the reader stops and
+    # is started again.
+    restart: unless-stopped
+
+  caddy:
+    environment:
+      POOL_HOST: ${POOL_HOST:?set POOL_HOST in .env}
+    configs:
+      - source: pool_caddy
+        target: /etc/caddy/layers/pool.caddy
+
+volumes:
+  pool-data: {}
+
+secrets:
+  # Made once with the commands in deploy/POOL.md, beside the Fleet
+  # Manager's. The session secret is the same file in every region.
+  pool_api_token:
+    file: secrets/pool_api_token
+  reader_token:
+    file: secrets/reader_token
+  session_secret:
+    file: secrets/session_secret
+  mail_api_key:
+    file: secrets/mail_api_key
+  payout_keystore:
+    file: secrets/payout-keystore.json
+  payout_password:
+    file: secrets/payout-password
+  payout_rpc:
+    file: secrets/payout-rpc
+
+configs:
+  pool_caddy:
+    content: |
+      # The pool's API: members' browsers, and the admin and public sites.
+      # The redemption reader delivers on this host's own network, so what
+      # it delivers to is not offered to the internet.
+      {$$POOL_HOST} {
+      	handle /v1/redemptions* {
+      		respond 404
+      	}
+      	handle {
+      		reverse_proxy pool:8090
+      	}
+      }
+  pool:
+    content: |
+      {
+        "listen": ":8090",
+        "database": "/var/lib/pool/pool.db",
+        "control_api": "http://fleet-control:8080",
+        "control_token_file": "/run/secrets/api_token",
+        "reader_token_file": "/run/secrets/reader_token",
+        "api_token_file": "/run/secrets/pool_api_token",
+        "counts_from": "${POOL_COUNTS_FROM:?set POOL_COUNTS_FROM in .env}",
+        "sign_in": {
+          "session_secret_file": "/run/secrets/session_secret",
+          "domains": ["${MEMBER_HOST:?set MEMBER_HOST in .env}${PUBLIC_PORT_SUFFIX:-}"],
+          "operator_email": "${OPERATOR_EMAIL:?set OPERATOR_EMAIL in .env}"
+        },
+        "mail": {
+          "api": "${MAIL_API:-https://api.resend.com}",
+          "api_key_file": "/run/secrets/mail_api_key",
+          "from": "${MAIL_FROM:?set MAIL_FROM in .env}"
+        },
+        "people": {
+          "region": "${REGION_ID:?set REGION_ID in .env}",
+          "region_name": "${REGION_NAME:?set REGION_NAME in .env}",
+          "admin_site": "https://${ADMIN_HOST:?set ADMIN_HOST in .env}${PUBLIC_PORT_SUFFIX:-}"
+        },
+        "settings": { "commission": "${COMMISSION:-0.15}", "batches_need_approval": true },
+        "payouts": {
+          "rpc_file": "/run/secrets/payout_rpc",
+          "chain_id": ${PAYOUT_CHAIN_ID:-42161},
+          "keystore_file": "/run/secrets/payout_keystore",
+          "password_file": "/run/secrets/payout_password"
+        },
+        "sites": {
+          "origins": [
+            "https://${ADMIN_HOST}${PUBLIC_PORT_SUFFIX:-}",
+            "https://${MEMBER_HOST}${PUBLIC_PORT_SUFFIX:-}",
+            "https://${SITE_HOST:?set SITE_HOST in .env}${PUBLIC_PORT_SUFFIX:-}"
+          ]
+        }
+      }
+  reader:
+    content: |
+      {
+        "payments_database": "/node/payments.sqlite",
+        "node_id": "${REGION_ID}",
+        "pool_api": "http://pool:8090",
+        "pool_token_file": "/run/secrets/reader_token"
+      }
