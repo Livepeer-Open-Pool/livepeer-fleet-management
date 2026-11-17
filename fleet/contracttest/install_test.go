@@ -205,6 +205,10 @@ func install(t *testing.T) *installed {
 		out, _ := in.compose(time.Minute, "logs", "--no-color", "--no-log-prefix", "relay")
 		return hasEvent(out, "registered")
 	})
+	// The relay tells the node which release it is, not a build's default.
+	if out, _ := in.compose(time.Minute, "logs", "--no-color", "--no-log-prefix", "relay"); !hasField(out, "start", "version", "fleet-relay/"+in.version) {
+		t.Errorf("the relay did not start as fleet-relay/%s:\n%s", in.version, out)
+	}
 	in.app = pushApp(t, root, fmt.Sprintf("127.0.0.1:%d", registry))
 	in.fleet = filepath.Join(in.dir, "fleet")
 	build := exec.Command("go", "build", "-o", in.fleet, "./cmd/fleet")

@@ -110,7 +110,7 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	log.Info("listening", "event", "start", "listen", cfg.Listen, "control_url", cfg.ControlURL)
+	log.Info("listening", "event", "start", "version", cfg.Version, "listen", cfg.Listen, "control_url", cfg.ControlURL)
 	tunnels, err := serve(cfg.TunnelListen, tunnelsFor(cfg, fleet, log).Handler(), failed, cancel)
 	if err != nil {
 		return err
