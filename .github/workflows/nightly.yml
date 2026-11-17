@@ -4,7 +4,8 @@
 # payout, paid from what the node redeemed for a paying customer. It takes
 # longer than make check's budget, so it runs each night at 03:00 UTC, away
 # from Monday 00:00, when a week closes; and by hand from the Actions tab.
-# Actions are pinned by commit.
+# It runs on the operator's Xode runners, as CI does (ci.yml says what a
+# worker has). Actions are pinned by commit.
 name: Nightly
 
 on:
@@ -22,12 +23,23 @@ concurrency:
 jobs:
   devnet:
     name: make devnet
-    runs-on: ubuntu-24.04
+    runs-on: xode-linux-x64
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # As in ci.yml: make, a tool cache for setup-go, and temporary files
+      # where the job's Docker daemon can mount them.
+      - name: Prepare the worker
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y make
+          sudo mkdir -p "$RUNNER_TOOL_CACHE"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TOOL_CACHE"
+          echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: tools/go.mod
-          cache-dependency-path: "**/go.sum"
+          cache: false
       - run: make devnet

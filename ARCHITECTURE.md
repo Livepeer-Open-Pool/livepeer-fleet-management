@@ -170,15 +170,17 @@ services, then Gyral components.
 
 ## Enforcement
 
-`make check` runs every check below, and CI runs `make check` on every pull
-request. Each message names the rule broken and how to fix it.
+`make check` runs every check below, and CI runs `make check` on every push to
+a branch, so on each pull request's branch and on main, on the operator's own
+runners (`.github/workflows/ci.yml`). Each message names the rule broken and
+how to fix it.
 
 | Check | Enforces | Code |
 | --- | --- | --- |
 | `layers` | The import rules above | `tools/archlint/layers.go` |
 | `logging` | Internal code logs through the `*slog.Logger` it is given: no `fmt.Print*`, `print`, the `log` package, or slog's global logger outside providers | `tools/archlint/logging.go` |
 | `filesize` | At most 500 lines in a code file and 800 in a test file; generated files are exempt | `tools/archlint/filesize.go` |
-| Structure tests | Module paths match their folders; `fleet` and `pool` never require each other; internal trees hold only domains, layers and providers; each workflow names its runner image by version, never a label such as `ubuntu-latest` that GitHub moves | `tools/structure` |
+| Structure tests | Module paths match their folders; `fleet` and `pool` never require each other; internal trees hold only domains, layers and providers; no workflow runs on a label such as `ubuntu-latest`, which GitHub moves to a newer image | `tools/structure` |
 | The release | Every image of ours a Compose file in `deploy/` names, the agent's in fleet control's config included, is one `.github/workflows/release.yml` publishes, from a Dockerfile that is there; every CLI a guide in `deploy/` fetches from the release is one `make cli-binaries` builds, the fleet and openpool CLIs for each system the release ships, with their SHA-256 sums | `tools/release`, `Makefile` |
 | Docs checks | Links and anchors resolve; design docs, specs and completed plans are indexed, with statuses that match; active plans name their epic; `AGENTS.md` stays under 120 lines and names only real paths | `tools/docscheck` |
 | Generated contracts | The Go types and Zod schemas match `contracts/schemas` | `tools/contractgen` |

@@ -69,9 +69,11 @@ func Check(root string) ([]string, error) {
 // runsOn finds the runner each job of a workflow names.
 var runsOn = regexp.MustCompile(`(?m)^\s*runs-on:\s*([^\s#]+)`)
 
-// checkRunners holds each workflow to a runner image named by version. A
+// checkRunners keeps every workflow off a runner label that GitHub moves. A
 // label such as ubuntu-latest moves to a newer image when GitHub says so, and
-// a job then runs on an image nothing here was tested on.
+// a job then runs on an image nothing here was tested on. A workflow names a
+// GitHub image by version, or the operator's runners, whose image their own
+// repository pins.
 func checkRunners(root string) ([]string, error) {
 	var problems []string
 	dir := path.Join(".github", "workflows")

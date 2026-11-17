@@ -1,14 +1,21 @@
 # Runs `make check`, the same command people and agents run locally, on every
-# pull request (stacked ones included) and on main. Actions are pinned by
-# commit, and the runner image by version: the Playwright the sites pin
-# installs its browser only on an Ubuntu it knows, so the image moves in a
-# change of its own, with a Playwright that supports it (tools/structure).
+# push to a branch: so on each pull request's branch (stacked ones included)
+# and on main. A pull request shows the check of its branch's last commit,
+# not of that commit merged with main.
+#
+# It runs on the operator's Xode runners, which take pushes, manual runs and
+# schedules from this repository and refuse pull_request events. Each job gets
+# a fresh worker with Git, curl, sudo and a Docker daemon of its own, so the
+# job installs the rest. The worker's image is Ubuntu 24.04, pinned by the
+# runners' own repository. The Playwright the sites pin installs its browser
+# only on an Ubuntu it knows: before the runners move to a newer Ubuntu, a
+# Playwright here must support it. Actions are pinned by commit.
 name: CI
 
 on:
-  pull_request:
   push:
-    branches: [main]
+    branches: ["**"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,16 +27,31 @@ concurrency:
 jobs:
   check:
     name: make check
-    runs-on: ubuntu-24.04
+    runs-on: xode-linux-x64
     # A run takes 14 to 17 minutes, and a slow runner has taken more than
     # 20 with every test passing. The limit is for a run that hangs.
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # A worker has no make, and no tool cache for the setup actions to
+      # install into. Its Docker daemon shares only the job's work directory
+      # with the job, so temporary files go there: a test that mounts its
+      # temporary directory into a container would otherwise mount an empty one.
+      - name: Prepare the worker
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install --no-install-recommends -y make
+          sudo mkdir -p "$RUNNER_TOOL_CACHE"
+          sudo chown "$(id -u):$(id -g)" "$RUNNER_TOOL_CACHE"
+          echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
+      # No cache: a worker keeps nothing between jobs, and the runners use
+      # none of GitHub's cache storage.
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: tools/go.mod
-          cache-dependency-path: "**/go.sum"
+          cache: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
