@@ -137,6 +137,12 @@ func tunneled(fleet *service.Fleet, sessions *service.Sessions, log *slog.Logger
 		}
 		deployment := r.PathValue("deployment")
 		server, _, err := sessions.Bind(deployment, session, r.Header.Get("Livepeer-Session-Token"))
+		if errors.Is(err, service.ErrEnded) {
+			log.Warn("a request for a session the relay ended when it restarted", "event", "session_ended_request",
+				"deployment_id", deployment, "session_id", session)
+			fail(w, http.StatusGone, err.Error())
+			return
+		}
 		if errors.Is(err, service.ErrNoServer) || errors.Is(err, service.ErrFull) {
 			log.Warn("no server for a session", "event", "session_unplaced", "deployment_id", deployment, "session_id", session, "error", err)
 			fail(w, http.StatusServiceUnavailable, err.Error())

@@ -172,9 +172,11 @@ type MeterCheckpoint struct {
 }
 
 // OpenSession is a session reserved and not yet released, at what it was
-// agreed at.
+// agreed at, with the token that stops it on the node: a credential, kept
+// only in the relay's state directory.
 type OpenSession struct {
 	Session    string     `json:"session"`
+	Token      string     `json:"token"`
 	Server     string     `json:"server"`
 	Owner      string     `json:"owner"`
 	Deployment Deployment `json:"deployment"`

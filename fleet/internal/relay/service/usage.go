@@ -111,15 +111,31 @@ type KeptCheckpoint interface {
 
 // BookCheckpoint books what a relay that stopped held at its last checkpoint:
 // the records go to the outbox, on disk, and only then is the checkpoint
-// forgotten. It answers how many records it booked.
-func BookCheckpoint(m *Meter, kept KeptCheckpoint, outbox UsageOutbox) (int, error) {
+// forgotten. It answers how many records it booked, and the sessions that
+// were open then, which the relay has lost (EndLost).
+func BookCheckpoint(m *Meter, kept KeptCheckpoint, outbox UsageOutbox) (int, []types.OpenSession, error) {
 	c, found, err := kept.Load()
 	if err != nil || !found {
-		return 0, err
+		return 0, nil, err
 	}
 	records := m.Recover(c)
 	if err := outbox.Append(records); err != nil {
-		return 0, err
+		return 0, nil, err
 	}
-	return len(records), kept.Clear()
+	return len(records), c.Open, kept.Clear()
+}
+
+// EndLost ends the sessions a relay held when it stopped, which BookCheckpoint
+// booked up to its last checkpoint. The relay no longer knows which server
+// held each, and the node goes on holding them, so the customer goes on
+// paying: stop releases each persistent one on the node, as for a session
+// whose server left. A single-shot session was one request, which ended
+// with the relay. Sessions refuses each until the node has let it go.
+func EndLost(sessions *Sessions, lost []types.OpenSession, stop func(deployment, session, token string)) {
+	for _, o := range lost {
+		sessions.Lose(o.Deployment.ID, o.Session)
+		if o.Deployment.Mode == types.Persistent {
+			stop(o.Deployment.ID, o.Session, o.Token)
+		}
+	}
 }

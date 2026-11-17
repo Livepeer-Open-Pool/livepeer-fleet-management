@@ -120,7 +120,7 @@ flowchart LR
 | Component | Lives in | Owns |
 | --- | --- | --- |
 | Registrar | Relay | The node's view of this relay: one app registration per deployment, with capacity summed over the in-rotation instances connected here, at the operator's price. Keeps stable app ids, so discovery URLs survive restarts. |
-| Session router | Relay | Binds each session to one instance and frees the slot when it ends. In memory, and lost with the relay: a session still open on the node is bound again by its next request. |
+| Session router | Relay | Binds each session to one instance and frees the slot when it ends. In memory, and lost with the relay: one that starts again releases on the node the sessions it held, and refuses them. |
 | Runner endpoint | Relay | The `runner_url` the node dials. Finds the session's server, strips payment headers, forwards over the tunnel. |
 | Tunnel endpoint | Relay | Accepts servers' outbound connections (QUIC, with TCP 443 as fallback) and checks each server's credential. |
 | Usage outbox | Relay | Usage records written locally in batches and delivered to fleet control at least once. |

@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
 )
 
@@ -91,4 +92,46 @@ func TestABurstOfStopsCallsTheNodeAFewAtATime(t *testing.T) {
 		}
 		time.Sleep(time.Millisecond)
 	}
+}
+
+// goneNode has let every session go already.
+type goneNode struct{ service.Node }
+
+func (goneNode) StopSession(context.Context, string, string, string) error {
+	return &nodetypes.Refusal{Status: 404, Message: "session not found"}
+}
+
+// A session the node no longer holds needs no stop: a relay that stopped
+// cleanly unregistered, which ended its sessions, and a customer may stop one
+// first. That is not a failure to alert on.
+func TestStoppingASessionTheNodeHasLetGoIsNotAFailure(t *testing.T) {
+	var out bytes.Buffer
+	var mu sync.Mutex
+	log := slog.New(slog.NewJSONHandler(lockedWriter{&mu, &out}, nil))
+	service.Stopper(goneNode{}, "relay-1", log)("live", "s1", "tok")
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		mu.Lock()
+		logged := out.String()
+		mu.Unlock()
+		if strings.Contains(logged, `"event":"session_gone"`) {
+			return
+		}
+		if strings.Contains(logged, `"event":"session_stop_failed"`) || time.Now().After(deadline) {
+			t.Fatalf("want session_gone, got:\n%s", logged)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
+// lockedWriter writes under a lock, so a test reads what a goroutine logs.
+type lockedWriter struct {
+	mu  *sync.Mutex
+	out *bytes.Buffer
+}
+
+func (w lockedWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.out.Write(p)
 }

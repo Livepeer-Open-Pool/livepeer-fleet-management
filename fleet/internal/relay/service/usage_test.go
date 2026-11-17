@@ -121,11 +121,11 @@ func TestARelayStartingBooksTheCheckpointItKeptThenForgetsIt(t *testing.T) {
 
 	box := &outbox{}
 	after := &service.Meter{Fleet: service.NewFleet(nil, nil), RelayID: "relay-1"}
-	booked, err := service.BookCheckpoint(after, k, box)
+	booked, _, err := service.BookCheckpoint(after, k, box)
 	if err != nil || booked != 1 || len(box.records) != 1 || box.records[0].DurationMs != 10*60*1000 || !k.cleared {
 		t.Fatalf("booked %d, %v: %+v, cleared %v", booked, err, box.records, k.cleared)
 	}
-	if booked, err := service.BookCheckpoint(after, k, box); booked != 0 || err != nil || len(box.records) != 1 {
+	if booked, _, err := service.BookCheckpoint(after, k, box); booked != 0 || err != nil || len(box.records) != 1 {
 		t.Fatalf("a checkpoint is booked once: %d, %v", booked, err)
 	}
 }

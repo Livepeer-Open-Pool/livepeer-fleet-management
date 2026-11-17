@@ -77,3 +77,26 @@ func received(t *testing.T, got chan seen) seen {
 		return seen{}
 	}
 }
+
+// A session the relay ended when it started again gets no server: the
+// customer is told it is gone, and nothing of it is served or metered.
+func TestARequestForASessionTheRelayEndedIsGone(t *testing.T) {
+	runner, tunnels, _, sessions := relayWithSessions(t)
+	_, got, err := agent(t, tunnels, credential)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions.Lose("gpu", "s1")
+	req, _ := http.NewRequest(http.MethodGet, runner+"/d/gpu/x", nil)
+	req.Header.Set("Livepeer-Session-Id", "s1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertError(t, resp, http.StatusGone)
+	select {
+	case s := <-got:
+		t.Fatalf("the request reached a server: %+v", s)
+	case <-time.After(100 * time.Millisecond):
+	}
+}
