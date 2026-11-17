@@ -20,7 +20,7 @@ name: ${LFM_PROJECT:?run dev/up.sh, which sets the project}
 services:
   # The orchestrator, unchanged, off-chain, taking only dynamic registrations.
   node:
-    image: ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27
+    image: ghcr.io/livepeer/node:v1.0.7
     command: ["orchestrator", "--config="]
     environment:
       LIVEPEER_ORCHESTRATOR_LISTEN: unsafe@0.0.0.0:8935
@@ -110,7 +110,7 @@ services:
   # redemption reader reads it. This stack's node is off-chain and settles no
   # tickets, so the reader finds none; the pool's ledger books usage anyway.
   payments-db:
-    image: ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27
+    image: ghcr.io/livepeer/node:v1.0.7
     # The node wants the file to exist, owner-only, before it migrates it.
     user: "0:0"
     entrypoint: ["/bin/sh", "-c"]
@@ -475,7 +475,7 @@ configs:
         "tls_cert_file": "/etc/fleet/relay-tls.crt",
         "tls_key_file": "/run/secrets/relay_tls_key",
         "public_url": "http://relay:7000",
-        "node_url": "http://node:8935",
+        "node_url": "https://node-public:8443",
         "node_ca_file": "/etc/fleet/node-ca.pem",
         "node_tls_address": "node-public:8443",
         "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",

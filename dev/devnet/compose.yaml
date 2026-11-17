@@ -37,7 +37,7 @@ services:
   # deposit, within its price limits. Without Kafka settings it keeps no
   # accounting events, which a clearinghouse would read.
   signer:
-    image: ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27
+    image: ghcr.io/livepeer/node:v1.0.7
     user: "0:0"
     entrypoint: ["/bin/sh", "-c"]
     command: [". /shared/signer.env && exec /usr/local/bin/livepeer signer --config="]
@@ -46,6 +46,10 @@ services:
       LIVEPEER_SIGNER_METRICS_LISTEN: unsafe@0.0.0.0:8938
       LIVEPEER_SIGNER_MAX_HOURLY_PRICE: "10"
       LIVEPEER_SIGNER_MAX_FIXED_PRICE: "1"
+      # Room for the node's tickets, each worth its face value, 0.001 ETH,
+      # since every one wins: the signer's own limits are far lower.
+      LIVEPEER_SIGNER_MAX_TICKET_EV: "1000000000000000"
+      LIVEPEER_SIGNER_MAX_BATCH_EV: "100000000000000000"
       LIVEPEER_SIGNER_ORCHESTRATORS: https://node-public:8443
       LIVEPEER_SIGNER_DISCOVERY_GRANTS: 10.0.0.0/8,172.16.0.0/12,192.168.0.0/16
       # It discovers the node at its public address, whose certificate the
@@ -71,7 +75,10 @@ services:
     entrypoint: ["/bin/sh", "-c"]
     command: [". /shared/orchestrator.env && exec /usr/local/bin/livepeer orchestrator --config="]
     environment:
-      LIVEPEER_ORCHESTRATOR_TICKET_FACE_VALUE: "400000000000"
+      # 0.001 ETH a ticket. The node redeems a ticket only if its face value
+      # is more than the redemption's gas costs, about 0.0003 ETH at anvil's
+      # 1 gwei tip.
+      LIVEPEER_ORCHESTRATOR_TICKET_FACE_VALUE: "1000000000000000"
       # Every ticket wins: 2^256 - 2, the largest the node accepts.
       LIVEPEER_ORCHESTRATOR_TICKET_WIN_PROB: "115792089237316195423570985008687907853269984665640564039457584007913129639934"
     volumes:
@@ -105,7 +112,7 @@ configs:
         "tls_cert_file": "/etc/fleet/relay-tls.crt",
         "tls_key_file": "/run/secrets/relay_tls_key",
         "public_url": "http://relay:7000",
-        "node_url": "http://node:8935",
+        "node_url": "https://node-public:8443",
         "node_ca_file": "/etc/fleet/node-ca.pem",
         "node_tls_address": "node-public:8443",
         "node_metrics_url": "http://node:8936/metrics",

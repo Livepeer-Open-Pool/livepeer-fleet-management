@@ -27,8 +27,8 @@ type Config struct {
 	TLSKeyFile     string           `json:"tls_key_file"`  // its private key, a secret
 	TLS            *tls.Certificate `json:"-"`             // read from the two files
 	PublicURL      string           `json:"public_url"`    // where the node reaches this relay
-	NodeURL        string           `json:"node_url"`
-	NodeCAFile     string           `json:"node_ca_file"` // certificates to trust the node's public address by; the system's when empty
+	NodeURL        string           `json:"node_url"`      // the node's address for runners, its RunnerServiceURL: the node answers 404 under a name it does not go by
+	NodeCAFile     string           `json:"node_ca_file"`  // certificates to trust the node's public address by; the system's when empty
 	NodeCAs        *x509.CertPool   `json:"-"`
 	NodeTLSAddress string           `json:"node_tls_address"` // the node's TLS proxy, host:port: the one place servers' fallback connections go
 	// NodeMetricsURL is the node's metrics, for a node that charges: the relay

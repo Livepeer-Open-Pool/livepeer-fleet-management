@@ -58,8 +58,9 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	log := logging.New(os.Stdout, "fleet-relay").With("relay_id", cfg.RelayID)
-	// The node's answers name its public address (RunnerServiceURL) for the
-	// o2r channel, so the client trusts that address's certificate too.
+	// The relay reaches the node at its public address (RunnerServiceURL),
+	// which the node's answers also name for the o2r channel, so the client
+	// trusts that address's certificate.
 	node, err := nodestore.New(cfg.NodeURL, nodestore.HTTPClient(cfg.NodeCAs))
 	if err != nil {
 		return err

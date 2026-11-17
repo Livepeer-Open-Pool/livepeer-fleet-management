@@ -129,7 +129,7 @@ image makes one:
 ```sh
 (umask 077; openssl rand -base64 24 | tr -d '\n' > secrets/payout-password)
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD/secrets:/secrets" \
-  ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27 \
+  ghcr.io/livepeer/node:v1.0.7 \
   chain account create --config= \
   --keystore-file /secrets/payout-keystore.json --keystore-password-file /secrets/payout-password
 chmod 644 secrets/*

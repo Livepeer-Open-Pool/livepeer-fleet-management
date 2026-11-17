@@ -19,15 +19,15 @@ says is what runs.
 
 | Where | What | Image |
 | --- | --- | --- |
-| The orchestrator's host | `livepeer/node`, unchanged | `ghcr.io/livepeer/node`, at the commit this repository pins |
+| The orchestrator's host | `livepeer/node`, unchanged | `ghcr.io/livepeer/node`, at the release this repository pins |
 | | Fleet control: servers, credentials, deployments, prices, usage | `ghcr.io/livepeer-open-pool/fleet-control` |
 | | The relay: the node's runner, and the end of every server's tunnel | `ghcr.io/livepeer-open-pool/fleet-relay` |
 | | The fleet console, the operator's pages | `ghcr.io/livepeer-open-pool/fleet-console` |
 | | Caddy: TLS, with certificates from Let's Encrypt | `caddy` |
 | Each GPU server | The fleet agent, and the apps it runs for the deployments fleet control gives it | `ghcr.io/livepeer-open-pool/fleet-agent` |
 
-The node is pinned to a snapshot of `livepeer/node`'s main branch: no release
-has multi-app registration yet. `NODE_IMAGE` in `.env` overrides it.
+The node is pinned to `livepeer/node` v1.0.7, the release the contract tests
+run against. `NODE_IMAGE` in `.env` overrides it.
 
 ## What faces the internet
 
@@ -116,8 +116,11 @@ docker compose ps
 docker compose logs relay | grep '"event":"registered"'
 ```
 
-Caddy gets its certificates within a minute of starting. The relay has
-registered with the node once its log says `registered`.
+Caddy gets its certificates within a minute of starting. The relay reaches
+the node at `NODE_HOST`, through Caddy, the one name the node serves runners
+under; until Caddy has that certificate the relay's log says
+`heartbeat_failed`. The relay has registered with the node once its log says
+`registered`.
 
 ## 5. Add a deployment and a server
 
@@ -204,6 +207,14 @@ done
 
 `node.env.example` names those paths. The node keeps its payments database
 there too, `payments.sqlite`: the tickets it has won and not yet redeemed.
+
+Set the ticket's face value above what a redemption costs in gas. The node
+redeems a winning ticket only if its face value is more than the
+transaction's gas limit times its fee cap, twice the base fee plus the tip.
+A ticket worth less waits, and is tried again, until gas is cheaper or the
+ticket expires; the node's log then repeats `event=redemption_transition`
+with `outcome=retryable` and names no error
+([RELIABILITY](../docs/RELIABILITY.md#redemptions-one-payer-at-a-time)).
 
 With the node's payments set in `node.env`, set in `.env`:
 

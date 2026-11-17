@@ -82,6 +82,15 @@ A runner stop gives in-flight HTTP, SSE, and WebSocket requests up to one second
 to finish; all other releases cancel them immediately. This applies to both
 persistent and single-shot sessions.
 
+When a runner heartbeat omits an app, the orchestrator removes it from discovery
+and stops new sessions while existing sessions drain. The first omission sets the
+deadline; repeated omissions do not extend it. A newer snapshot listing the app
+cancels the drain. `DrainTimeout` / `--drain-timeout` sets the limit for all apps
+on the orchestrator (default and maximum: 12 hours; zero ends sessions immediately).
+Set it in TOML or with `LIVEPEER_ORCHESTRATOR_DRAIN_TIMEOUT`. Unregistering a runner
+or letting its heartbeat expire ends its sessions. An orchestrator restart ends
+all sessions. See the [heartbeat contract](http-api.md#live-runner-http) for removal confirmation.
+
 Enabling an app's proxy creates an automatic proxy belonging to that app; use its
 returned proxy ID and URL. Without a URL template, generated URLs use
 `ServiceURL/run/{proxy}`. The earlier
@@ -93,6 +102,16 @@ create a session proxy through its callback route with a `target_url`.
 DNS, TLS, and forwarding to this listener for those URLs. Hostname routing uses
 the actual Host header. Single-shot domain proxies require an app registration ID
 that is a lowercase DNS label of at most 63 characters.
+
+Client API requests use the Host from `APIOriginURL`, which defaults to
+`ServiceURL`. If a reverse proxy rewrites Host, set `APIOriginURL` to an
+HTTP(S) URL with the Host it sends, without a path.
+
+To remove headers from app requests, set `ExcludedHeaders`, for example:
+`["CF-Access-*"]`. Matching is case-insensitive. To remove selected cookies while
+preserving other cookies, set `ExcludedCookies`, for example
+`["CF_Authorization"]`. Cookie names match exactly and are case-sensitive.
+Excluding the entire `Cookie` header still removes all cookies.
 
 ## Enable payments
 
@@ -138,7 +157,7 @@ Paid `/readyz` returns 503 until payment dependencies and the redemption worker
 are ready. See [metrics and operational events](metrics.md) for requirements,
 app/runner measurements, queue monitoring, and scrape/query examples.
 
-The registry accepts up to 256 runners, 128 retained apps per runner, 512 apps
+The registry accepts up to 256 runners, 512 retained apps per runner, 1,024 apps
 globally (including draining apps), and 10,000 sessions, with 25 generated
 proxies per session. Control requests have 64 admission slots and a five-second
 body deadline. Streaming requests have 256 separate slots.
@@ -147,3 +166,17 @@ The session channel quota is 1,024 entries, with 256 reserved for runner control
 Trickle retains five segments per channel, each capped at 10 MB (10,000,000 bytes).
 There is no global byte cap; size memory for active channels and segments. See
 the [protocol reference](../trickle/README.md) for streaming behavior.
+
+## Use a remote redeemer
+
+Set `RedeemerURL`, `OrchestratorAddress`, and any private `RedeemerGrants` to
+forward durable winning tickets without unlocking an orchestrator wallet. Keep
+the payment database and chain/pricing settings; remove local wallet and
+transaction settings. Local redemption remains the default. See the
+[standalone redeemer guide](redeemer.md) for setup, capacity, and recovery.
+
+Remote ticket submission may authenticate with `RedeemerHeadersFile`, an owner-only
+regular file using comma-separated `Header: value` entries, for example
+`Authorization: Bearer <submission credential>`. `RedeemerHeaders` is also accepted
+through secret configuration conventions. These headers are used only for the
+configured no-redirect redemption destination and are omitted from printed config.

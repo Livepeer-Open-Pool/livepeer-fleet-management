@@ -139,9 +139,8 @@ compiles the protocol, which takes minutes, so `make check` leaves it out.
   gives the round the block hash tickets are checked against, zero until
   set. Then `livepeer chain round initialize` starts the round.
 - Anvil finalizes a block two blocks deep (`--slots-in-an-epoch 1`), not
-  64. The node redeems one ticket per payer at a time, and waits for each
-  redemption to finalize before it counts it settled and redeems the next,
-  so 64 blocks would cost over a minute a ticket.
+  64. The node counts a redemption settled only once it is final, so 64
+  blocks would cost over a minute before the pool could book a ticket.
 - The chain id is 31337, and anvil's test accounts are funded; the first
   deployed the contracts and owns them.
 

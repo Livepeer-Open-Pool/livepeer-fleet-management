@@ -289,11 +289,11 @@ from one machine that also ran the node, the agents and the apps; run
 | Stage | Shape | Move on when |
 | --- | --- | --- |
 | 1 | One node. Fleet control and one relay on the node's host, each its own process, fleet control on SQLite. | The relay sustains 2,900 single-shot requests a second, 80% of the 3,600 it carried in `make load`; or its p99 at the requests it carries exceeds 10 ms; or the media tunnelled through it nears its network's bandwidth; or relay upgrades must not drop sessions. [RELIABILITY](../RELIABILITY.md#what-one-relay-carries) says where these come from. |
-| 2 | One node, N relays, one fleet control. | The node nears 10,000 concurrent sessions or 512 registrations, or one region outgrows one node. |
+| 2 | One node, N relays, one fleet control. | The node nears 10,000 concurrent sessions or 1,024 registrations, or one region outgrows one node. |
 | 3 | Several nodes per region, and more regions. Each node has its own relays and redemption reader; fleet control and the pool stay one per region, fleet control on PostgreSQL once it must survive a host failure. | — |
 
-The node's limits per instance, read at `d5af6f1`: 256 runners, 128 apps per
-runner, 512 apps, 10,000 concurrent sessions, capacity at most 10,000 per app.
+The node's limits per instance, read at v1.0.7: 256 runners, 512 apps per
+runner, 1,024 apps, 10,000 concurrent sessions, capacity at most 10,000 per app.
 Grouping by deployment and GPU model keeps registrations far below them. With
 media going directly to the node, a relay carries requests and responses only,
 so its limits are connections and request rate, not video bandwidth.

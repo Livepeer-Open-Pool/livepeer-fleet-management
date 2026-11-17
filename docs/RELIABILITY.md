@@ -34,7 +34,7 @@ behind this is in [the Fleet Manager design](design-docs/fleet-manager.md).
 | Docker refuses a desired state (an image that will not pull, a full disk) | The server keeps running what it ran; its new apps do not start, so their instances fail their tests and stay out of rotation | The agent applies the state again every 30 s, logging why Docker refused it; a restarted agent applies the state it kept. Relays test an instance not in rotation every 30 s, so it enters rotation soon after its app starts |
 | A server does not come back from a rollout (its new app fails its test, or never starts) | That instance stays out of rotation; the deployment keeps the instances not yet moved | After 15 minutes the rollout moves on to the next instance; the stuck one stays out until its test passes. Holding an instance keeps a rollout off it |
 | A relay crashes while metering | The sessions it was serving end without usage records, and up to a minute of single-shot requests it had counted but not closed is lost | Records already closed wait in its outbox file and are delivered after the restart; fleet control keeps a record delivered twice once |
-| The node is unreachable | Relays cannot register or heartbeat | A relay retries every 2 s and serves sessions already open. |
+| The node is unreachable | Relays cannot register or heartbeat | A relay retries every 2 s (`heartbeat_failed`) and serves sessions already open. A relay reaches the node at its public address, so the proxy in front of the node being down, or lacking its certificate, is the node being unreachable. A node that refuses with 404 `route not found` is being called by a name other than its `RunnerServiceURL`'s: correct the relay's `node_url`. |
 | Usage parts from what the node charged: the relay lost usage the node charged for, or metered work the node charged nothing for | Members are paid for too little or too much of the pot | A relay whose config names the node's metrics (`node_metrics_url`, for a node that charges) reconciles every minute, per priced deployment, what it metered with what the node charged its app ([below](#usage-against-what-the-node-charged)), and warns (`usage_drift`). |
 
 ## Observability
@@ -84,7 +84,7 @@ either warning; in the local stack, `event:usage_drift` in VictoriaLogs.
 
 ## Limits
 
-The node's limits apply per node: 256 runners, 128 apps per runner, 512 apps,
+The node's limits apply per node: 256 runners, 512 apps per runner, 1,024 apps,
 10,000 concurrent sessions. The [scaling stages](design-docs/fleet-manager.md#scaling)
 say when to add relays and nodes, from what one relay carries, below.
 
@@ -126,23 +126,34 @@ From these:
 ### Redemptions, one payer at a time
 
 The pinned node redeems a payer's winning tickets one at a time: it submits
-the next only once the last redemption is final by the chain's `finalized`
-block (`d5af6f1`, `orchestrator/redeemer_db.go`). On Arbitrum One a block is
-final when the Ethereum block carrying its batch is: the time to post the
-batch, plus about 13 minutes of Ethereum finality
+the next once the last one's transaction is mined (v1.0.7,
+`redemption/worker.go`). It counts a ticket settled later, when the chain's
+`finalized` block shows the redemption. On Arbitrum One a block is final
+when the Ethereum block carrying its batch is: the time to post the batch,
+plus about 13 minutes of Ethereum finality
 ([Arbitrum's docs](https://docs.arbitrum.io/how-arbitrum-works/reference/finality-and-reorgs)).
-So a backlog of winning tickets from one signer drains at about one every
-quarter of an hour or slower. A ticket can be redeemed until two rounds
-after the round it was made in (a round is 5,760 Ethereum blocks, about 19
-hours), so a signer whose tickets win faster than that for a day and more
-leaves some to expire. Tickets from different signers redeem side by side.
+So a backlog of winning tickets from one signer drains as fast as the chain
+mines its transactions, and each ticket reaches the pool's ledger, which
+books settled tickets, a quarter of an hour or more after it is redeemed.
+A ticket can be redeemed until two rounds after the round it was made in (a
+round is 5,760 Ethereum blocks, about 19 hours). Tickets from different
+signers redeem side by side.
+
+The node redeems a ticket only if its face value is more than the
+redemption's gas costs: the gas limit times the fee cap, twice the base fee
+plus the tip (v1.0.7, `eth/payment.go`). A ticket worth less is tried again
+until gas is cheaper or the ticket expires, and the node's log repeats
+`event=redemption_transition` with `outcome=retryable`, naming no error. So
+an operator sets `TicketFaceValue` well above that cost. The devnet's is
+0.001 ETH for this reason: at 0.0000004 ETH, the value in the node's example
+config, the pinned node redeemed nothing there.
 
 The backlog shows in `livepeer_redemption_queue_tickets{state="eligible"}`
 and the age of its oldest ticket. The node's reference suggests alerting at
-an eligible ticket ten minutes old; on Arbitrum One a second ticket from one
-signer waits longer than that behind the first, so set the threshold above
-the backlog the operator accepts, at about 15 minutes a ticket. The devnet
-finalizes two blocks deep for the same reason (`dev/README.md`, the devnet).
+an eligible ticket ten minutes old. A ticket waits there only until the one
+before it from the same signer is mined, so that threshold fits Arbitrum
+One. The devnet finalizes two blocks deep, so that a ticket settles there in
+seconds (`dev/README.md`, the devnet).
 
 QUIC wants larger UDP buffers than Linux gives by default; quic-go says so on
 standard error at start. Raise `net.core.rmem_max` and `net.core.wmem_max` on

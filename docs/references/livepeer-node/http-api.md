@@ -1,22 +1,22 @@
 # HTTP API
 
 Routes are unversioned. Orchestrator routes support a deployment base path;
-signer and discovery routes are served at the listener root. A proxy exposing
-either under a base path must strip that prefix before forwarding requests.
-See [orchestrator setup](orchestrator.md), [signer setup](signer.md), and
-[discovery setup](discovery.md) for configuration.
+signer, discovery, and redeemer routes are served at the listener root. A proxy
+exposing these services under a base path must strip it before forwarding requests.
+See [orchestrator setup](orchestrator.md), [signer setup](signer.md),
+[discovery setup](discovery.md), and [redeemer setup](redeemer.md) for configuration.
 
 ## Live Runner HTTP
 
 | Method and route | Purpose | Auth / envelope |
 | --- | --- | --- |
-| `POST /runners/heartbeat` | Register or reconcile dynamic runner | `Authorization` bootstrap credential on first call, runner-scoped heartbeat credential thereafter; JSON `runner_id`, `version`, and `apps` snapshot; response includes interval, TTL, optional new credential, app reconciliation and `o2r`. |
+| `POST /runners/heartbeat` | Register or reconcile dynamic runner | `Authorization` bootstrap credential on first call, runner-scoped heartbeat credential thereafter; JSON `runner_id`, `version`, `seq`, and `apps` snapshot; response includes interval, TTL, optional new credential, app reconciliation and `o2r`. |
 | `POST /runners/{runner_id}/unregister` | Remove dynamic runner | Scoped heartbeat credential. |
 | `GET /discovery` | Find available runners | JSON discovery entries with app, URL, mode, capacity and price. |
 | `POST /apps/{app_id}/session` | Reserve persistent session | JSON `session_id`, `app_url`, `control_url`; paid mode may first return a payment challenge. |
 | `POST /apps/{app_id}/session/{session_id}/stop` | Stop client session | Session authorization and callback reconciliation. |
 | `POST /apps/{app_id}/session/{session_id}/payment` | Submit a ticket payment | On-chain only. |
-| `POST /refresh-payment` | Refresh ticket parameters for the same payer and manifest | On-chain only; JSON `sender` and `manifest_id`. |
+| `POST /refresh-payment` | Refresh ticket parameters for the same payer and manifest | On-chain only; JSON request with a payer address and `manifest_id`. |
 | `* /apps/{app_id}/session/{session_id}/app/{app_path...}` | Persistent proxy | Preserve HTTP method, streaming, SSE and WebSocket semantics and Livepeer session headers. |
 | `* /apps/{app_id}/app/{app_path...}` | Single-shot proxy | Transient capacity-limited reservation; identical session/control headers and cancellation ownership. |
 | `POST /runner/{app_id}/session/{session_id}/channels` | Create generic trickle channels | Scoped session callback token; JSON `channels`. |
@@ -34,12 +34,23 @@ has `id`, `app`, `version`, and `runner_url`, plus `mode`, `proxy`, `capacity`,
 `version` is the runner SDK version; `apps[].version` is the application version.
 Capacity defaults to one; price units and currencies are trimmed and lowercased.
 
+Runners send a strictly increasing uint64 `seq` after registration with
+each heartbeat. Successful responses echo the `seq`. Rejected `seq` values do
+not update runner state on the orchestrator. A fresh registration or loss of
+orchestrator state starts a new sequence. A reconnecting runner can resume from
+the `seq` returned in a 409 response.
+
 App IDs are unique per node; names may repeat. Omit `id` to generate one, then
-retain the returned ID in later snapshots. Omitted apps finish existing work
-before removal. O2R events use `app_id`.
+retain the returned ID in later snapshots. O2R events use `app_id`.
+Successful full `apps` snapshot responses list all runner registrations,
+including draining apps, and Node's session IDs, including pending payment
+reservations. Absence from a fresh, complete response confirms removal;
+`"apps":[]` means no registrations remain.
 See [public URLs](orchestrator.md#public-urls-and-tls) for `RunnerServiceURL`, and
 [sessions and proxies](orchestrator.md#sessions-and-proxies) for pricing, release
 behavior, and proxy routes.
+
+Dynamic runners are marked as ready in the heartbeat after registration.
 
 ## Discovery HTTP
 
@@ -65,6 +76,8 @@ with no `address`:
 
 Runner records represent ready apps and carry mode, capacity, prices, and optional
 metadata/GPU fields.
+Known fields must use the documented casing and types. Discovery skips malformed
+records, including duplicate keys and invalid Unicode.
 Discovery preserves complete runner records. `nodes` lists successfully queried,
 non-evicted sources, and `queried_at` records each source's last successful query
 time. Empty node and runner lists are omitted. With neither to advertise, discovery
@@ -227,9 +240,71 @@ example `"X-List: a,b",Authorization: Bearer credential`.
 | 480 | Refresh payment parameters or orchestrator authentication. |
 | 481 | The price exceeds a ceiling or the initial session price. |
 | 482 | No tickets are needed; skip this payment cycle. |
-| 500 | Payment generation or signing failed, including payer funds/chain failures detected after precheck. |
+| 500 | Payment generation or signing failed. |
 | 502 | Restore the authorization webhook or correct its response. |
 | 503 | Retry after payment dependencies, discovery sources, or accounting storage recover. |
+
+## Redeemer HTTP
+
+`POST /tickets` submits one winning ticket to a standalone redeemer. Send a JSON
+object with `chain_id` (a decimal string), `controller` (an Ethereum address),
+and `ticket`. The chain and Controller must match the redeemer's configuration.
+The `ticket` object contains:
+
+| Fields | Encoding |
+| --- | --- |
+| `payer_address`, `recipient` | Ethereum addresses: `0x` plus 40 hex digits |
+| `face_value`, `win_prob`, `recipient_rand`, `params_expiration_block` | Unsigned uint256 decimal strings |
+| `ticket_nonce` | Unsigned 32-bit JSON integer |
+| `creation_round` | Nonnegative int64 decimal string |
+| `recipient_rand_hash`, `creation_round_block_hash` | `0x` plus 64 hex digits |
+| `sig` | `0x` plus 130 hex digits; low-S Ethereum message signature with recovery byte 27 or 28 |
+
+The redeemer accepts only valid winning tickets. After storing a ticket it
+returns `202` with `{"ticket_hash":"0x..."}`. Resubmitting the same ticket returns
+the same response, including when the redeemer's queue is full. JSON field
+order, address case, and another valid winning signature do not change identity.
+This response confirms storage, not onchain redemption.
+
+Invalid input or a mismatched chain/Controller returns `400`; a different
+`params_expiration_block` for an already stored ticket returns `409`. A full
+redeemer queue, too many concurrent submissions, or a storage failure returns
+`503`. Requests are limited to 16 KiB.
+
+`params_expiration_block` is the L1 expiration block of the orchestrator's payment
+parameters. This field is not covered by the payer's signature; submitters must
+preserve the value issued by the orchestrator. Protect ticket submissions with
+TLS and endpoint authentication in your deployment; see [redeemer setup](redeemer.md).
+
+### Redeemer authorization webhook
+
+When [configured](redeemer.md#authorization-webhook), the redeemer checks each submitted ticket.
+It sends the webhook a JSON POST, for example:
+
+```json
+{
+  "headers": {"Authorization": ["Bearer caller-credential"]},
+  "ticket": {"sig": "0x...", "recipient_rand_hash": "0x..."}
+}
+```
+
+The example shows selected [ticket fields](#redeemer-http). The webhook receives
+all those fields except `recipient_rand`.
+
+The webhook must return HTTP 200 with a JSON decision, for example:
+
+```json
+{"status": 200}
+```
+
+| Decision `status` | Result | Client response |
+| --- | --- | --- |
+| 200 | Approve the ticket. | 202 Accepted if validation and storage succeed. |
+| 409 | Deny the ticket. | 403 Forbidden |
+| Other 400–599 | Deny the ticket. | Same status |
+
+A redirect, timeout, non-200 response, or invalid decision returns 502. The
+timeout is five seconds.
 
 ## Accounting events
 
