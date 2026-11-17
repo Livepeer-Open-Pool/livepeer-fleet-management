@@ -41,7 +41,8 @@ Who can reach what, and which secret lives where.
   once, when it is issued. A member takes theirs through the pool, which passes
   it on from fleet control and keeps and logs nothing of it.
 - The node's public address serves HTTPS from the operator's reverse proxy; the
-  relay trusts it by `node_ca_file` or the system's roots. Apps reach it with
+  relay trusts it by `node_ca_file` or the system's roots, and registers there,
+  so the bootstrap credential travels under TLS. Apps reach it with
   the session token the node gave them, so a server reaches only its own
   sessions' callbacks and channels.
 - A relay that takes QUIC tunnels reads its TLS certificate and key from files

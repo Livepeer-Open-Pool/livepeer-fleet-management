@@ -3,7 +3,7 @@
 # which funds accounts and passes rounds on anvil (dev/devnet/setup.sh).
 # Build from the repository root.
 ARG FOUNDRY=ghcr.io/foundry-rs/foundry@sha256:3a70bfa9bd2c732a767bb60d12c8770b40e8f9b6cca28efc4b12b1be81c7f28e
-ARG NODE=ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27
+ARG NODE=ghcr.io/livepeer/node:v1.0.7
 
 FROM ${FOUNDRY} AS foundry
 

@@ -221,7 +221,7 @@ request.
 
 | Dependency | Pinned at | Why |
 | --- | --- | --- |
-| `livepeer/node` | `main` commit `d5af6f1`, image `ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27` | The orchestrator. Pinned past v1.0.6 for multi-app registration (`lfm-10z` moves it to a release) |
+| `livepeer/node` | v1.0.7, image `ghcr.io/livepeer/node:v1.0.7` | The orchestrator. The first release with multi-app registration |
 | Live runner standard | v0.2.0 (`6eb406e09bc4`) | The envelope relays pass through |
 | Gyral | 0.3.10 | The web framework |
 | `gorilla/websocket`, `hashicorp/yamux` | v1.5.3, v0.1.2 | The TCP 443 tunnel, as the go-livepeer pool ran it |

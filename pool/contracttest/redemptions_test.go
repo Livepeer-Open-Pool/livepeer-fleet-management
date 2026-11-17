@@ -44,7 +44,7 @@ func nodeImage(t *testing.T) string {
 	if err != nil {
 		t.Fatal(err)
 	}
-	image := regexp.MustCompile(`image: (ghcr\.io/livepeer/node:sha-[0-9a-f]{40})`).FindSubmatch(compose)
+	image := regexp.MustCompile(`image: (ghcr\.io/livepeer/node:(?:v\d+\.\d+\.\d+|sha-[0-9a-f]{40}))`).FindSubmatch(compose)
 	if image == nil {
 		t.Fatal("dev/compose.yaml names no pinned node image")
 	}

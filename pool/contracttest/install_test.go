@@ -344,10 +344,15 @@ func installPool(t *testing.T) *installedPool {
 
 	in.must(10*time.Minute, "up", "--detach", "--build", "--wait", "--wait-timeout", "120", "caddy", "registry", "node")
 	// Caddy's authority, which every container trusts as they would Let's
-	// Encrypt, exists once Caddy has started.
+	// Encrypt, exists once Caddy has started. Caddy keeps the certificate
+	// readable by its owner alone; the relay, which runs as another user,
+	// reaches the node through Caddy and must read it too.
 	waitUntil(t, "Caddy's authority", time.Minute, func() bool {
-		_, err := in.compose(time.Minute, "cp", "caddy:/data/caddy/pki/authorities/local/root.crt", filepath.Join(in.dir, "caddy-root.crt"))
-		return err == nil
+		authority := filepath.Join(in.dir, "caddy-root.crt")
+		if _, err := in.compose(time.Minute, "cp", "caddy:/data/caddy/pki/authorities/local/root.crt", authority); err != nil {
+			return false
+		}
+		return os.Chmod(authority, 0o644) == nil
 	})
 	in.client = trustingClient(t, filepath.Join(in.dir, "caddy-root.crt"))
 

@@ -16,7 +16,7 @@ import (
 )
 
 // nodeImage is the livepeer/node image the stack pins (dev/compose.yaml).
-const nodeImage = "ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27"
+const nodeImage = "ghcr.io/livepeer/node:v1.0.7"
 
 func docker(t *testing.T, args ...string) string {
 	t.Helper()

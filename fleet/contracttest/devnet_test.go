@@ -18,7 +18,7 @@ import (
 
 // faceValue is each ticket's face value, in wei, as dev/devnet/compose.yaml
 // sets the node's. Every ticket wins on the devnet.
-const faceValue = 400_000_000_000
+const faceValue = 1_000_000_000_000_000
 
 // TestAPaidNodeOnTheDevnet runs the stack on the devnet (dev/devnet): the
 // setup job registers the node's account as an orchestrator and makes it

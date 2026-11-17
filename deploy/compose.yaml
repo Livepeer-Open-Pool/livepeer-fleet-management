@@ -19,7 +19,7 @@ services:
   # volume, whichever network it is on: the payments database, with the
   # tickets it has won and not yet redeemed, and its keystore.
   node:
-    image: ${NODE_IMAGE:-ghcr.io/livepeer/node:sha-d5af6f14f102a3857eb4cdd29d5bdd7f76a31f27}
+    image: ${NODE_IMAGE:-ghcr.io/livepeer/node:v1.0.7}
     command: ["orchestrator", "--config="]
     env_file: [node.env]
     environment:
@@ -106,8 +106,9 @@ services:
       - ${HTTP_PORT:-80}:${HTTP_PORT:-80}/tcp
     networks:
       default:
-        # The relay follows the node's events at its public address; on this
-        # network that leads to Caddy too.
+        # The relay registers with the node, and follows its events, at the
+        # node's public address: the node serves runners under that name
+        # alone. On this network the name leads to Caddy too.
         aliases: ["${NODE_HOST}"]
     restart: unless-stopped
 
@@ -170,7 +171,7 @@ configs:
         "quic_listen": ":${QUIC_PORT:-443}",
         "tls_cert_file": "/etc/fleet/relay-quic.crt",
         "tls_key_file": "/run/secrets/relay_quic_key",
-        "node_url": "http://node:8935",
+        "node_url": "https://${NODE_HOST}:${HTTPS_PORT:-443}",
         "node_tls_address": "caddy:${HTTPS_PORT:-443}",
         "node_metrics_url": "${NODE_METRICS_URL:-}",
         "node_bootstrap_secret_file": "/run/secrets/node_bootstrap",

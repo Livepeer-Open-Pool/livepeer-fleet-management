@@ -3,6 +3,7 @@
 Listen = "127.0.0.1:8935"
 MetricsListen = "127.0.0.1:8936"
 ServiceURL = "http://127.0.0.1:8935"
+# APIOriginURL = "http://orchestrator.internal:8935" # Client API Host sent by the reverse proxy; defaults to ServiceURL.
 # RunnerServiceURL = "http://127.0.0.1:8935" # Runner-facing callbacks and trickle; defaults to ServiceURL.
 BootstrapSecretFile = "/run/secrets/livepeer-runner-bootstrap"
 RunnerConfig = "/etc/livepeer/runners.toml"
@@ -10,10 +11,14 @@ RunnerConfig = "/etc/livepeer/runners.toml"
 # operation; omit BootstrapSecretFile for static-only operation.
 HeartbeatInterval = "5s"
 HeartbeatTTL = "30s"
+DrainTimeout = "12h"
 RunnerGrants = []
 SessionProxyGrants = []
 HealthGrants = []
 # ProxyURLTemplate = "https://{proxy}.apps.example" # Default: ServiceURL/run/{proxy}.
+# ExcludedHeaders = ["CF-Access-*", "Cookie"] # Remove matching headers and all cookies from app requests.
+# To retain other cookies, omit "Cookie" from ExcludedHeaders.
+# ExcludedCookies = ["CF_Authorization"] # Remove only the named cookies from app requests.
 
 # Paid operation requires an on-chain network, account password, RPC, face
 # value, winning probability, and one conversion source.
@@ -41,3 +46,10 @@ HealthGrants = []
 # default 2e13 wei cap. Fund sufficient deposit and recipient-claimable reserve.
 # TicketFaceValue = "400000000000"
 # TicketWinProb = "57896044618658097711785492504343953926634992332820282019728792003956564819967"
+
+# Remote redemption: set a public recipient address and omit local wallet/tx settings.
+# OrchestratorAddress = "0xYOUR_REGISTERED_ORCHESTRATOR"
+# RedeemerURL = "http://127.0.0.1:8941"
+# RedeemerGrants = ["127.0.0.1:8941"]
+# MaxPendingTickets = 100000
+# MaxTicketsPerRecipient = 10000
