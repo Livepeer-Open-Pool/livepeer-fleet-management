@@ -11,14 +11,14 @@ upgrade.
 
 | Level | Covers | Runs |
 | --- | --- | --- |
-| Unit | Session binding and tie-breaks, capacity grouping, usage values and per-minute sums, calendar windows, the payout rule, deduplication by id, parsing at every boundary | Every PR |
-| Contract with the node | A relay against the pinned node image, off-chain: registration with several apps, o2r events, the headers on proxied requests, the runner stop callback, capacity changes, restart with stable app ids | Every PR, and before moving the pin |
-| Contract with its database | The redemption reader against a database created by the pinned node's own migrations, with tickets in every redemption phase; refusal on an unknown migration | Every PR, and before moving the pin |
-| Contract between our parts | Generated Go and Zod types against example documents in `contracts/` | Every PR |
-| Faults | Every usage record delivered twice; a relay killed mid-session; a server dropped; the node restarted; `reserved` arriving after the first request | Every PR |
+| Unit | Session binding and tie-breaks, capacity grouping, usage values and per-minute sums, calendar windows, the payout rule, deduplication by id, parsing at every boundary | Every push |
+| Contract with the node | A relay against the pinned node image, off-chain: registration with several apps, o2r events, the headers on proxied requests, the runner stop callback, capacity changes, restart with stable app ids | Every push, and before moving the pin |
+| Contract with its database | The redemption reader against a database created by the pinned node's own migrations, with tickets in every redemption phase; refusal on an unknown migration | Every push, and before moving the pin |
+| Contract between our parts | Generated Go and Zod types against example documents in `contracts/` | Every push |
+| Faults | Every usage record delivered twice; a relay killed mid-session; a server dropped; the node restarted; `reserved` arriving after the first request | Every push |
 | End to end | A devnet, a paid node, the agent's real image, a customer paying through a signer, a window closing and the member's address receiving exactly the payout | Nightly |
 | Load | Requests per second and concurrent streams through one relay; QUIC against TCP 443 under packet loss; media through a relay against direct | On demand; sets the scaling triggers |
-| Web | Gyral components without a DOM; pages in a browser; the public site's prerendered HTML through the HTML validator | Every PR |
+| Web | Gyral components without a DOM; pages in a browser; the public site's prerendered pages, checked for their titles, headings, canonical addresses, sitemap and 404 page | Every push |
 
 The contract tests with the node live in `fleet/contracttest` and run with
 `make contract`, with the agent's Docker driver against the real Docker

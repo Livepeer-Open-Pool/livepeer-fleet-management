@@ -28,7 +28,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 )
 
-// The relay in dev/relay.json registers deployment "echo" as this app.
+// The relay in dev/compose.yaml registers deployment "echo" as this app.
 const appID = "relay-1-echo"
 
 // TestARelayWithThePinnedNode boots the pinned node, a relay, a fleet agent

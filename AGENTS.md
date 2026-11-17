@@ -46,8 +46,8 @@ This file is a map. Read it, then open only what your task needs.
 | `contracts/` | The shapes Go and web share; change them as `docs/design-docs/contracts.md` says |
 | `fleet/` | Go module: fleet control, the relay, the fleet agent and the `fleet` CLI |
 | `pool/` | Go module: the pool service and its ledger, the redemption reader, and the pool CLI |
-| `web/` | pnpm workspace: `@lfm/contracts`, the shared packages, the fleet console, and the admin, member and public sites |
-| `tools/` | Custom lints, structure tests, docs checks (`ARCHITECTURE.md#enforcement`) |
+| `web/` | pnpm workspace: `@lfm/contracts`, the shared packages, the fleet console, the admin, member and public sites, and the member journey's browser test |
+| `tools/` | Custom lints, structure and release tests, docs checks, the contract generator (`ARCHITECTURE.md#enforcement`), and the local stack's tools |
 | `dev/` | `make up`: the whole system for this worktree, with logs, metrics and traces |
 | `deploy/` | The operator's install: Compose files for the orchestrator's host, the Fleet Manager and, over it, a region of Open Pool and the pool's sites, and their guides |
 
@@ -61,7 +61,7 @@ This file is a map. Read it, then open only what your task needs.
    where data enters; the web parses every answer with Zod. Unparsed data never
    travels inward.
 4. **Keep the layers.** Within a domain, code depends forward only:
-   types → config → store → service → runtime → UI. Logging, auth, telemetry and
+   types → config → store → service → runtime → UI. Logging, sessions, mail and
    clocks enter through providers. See `ARCHITECTURE.md`.
 5. **Never change `livepeer/node`.** Use its HTTP API, its runner callbacks, and
    (redemption reader only) a read-only view of its payments database.

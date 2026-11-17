@@ -3,8 +3,8 @@
 # Every port listens on 127.0.0.1 only. See dev/README.md.
 #
 # Logs, metrics and traces are the "observability" profile, which the dev
-# scripts turn on. The contract test starts only the node, the relay, the agent
-# and the app, so the services that use them depend on Vector only when it runs.
+# scripts turn on. The contract tests start the stack without them, so the
+# services that use them depend on Vector only when it runs.
 #
 # Four networks stand for where each part runs: "default" is the node's
 # private network, which the relay shares; "wan" is the internet between a
@@ -333,8 +333,8 @@ services:
       retries: 15
 
   # Server gpu-1's agent again, as on a network that drops UDP: its QUIC
-  # address leads nowhere, so it falls back to a WebSocket on TCP. Only the
-  # contract test starts it, in place of "agent".
+  # address leads nowhere, so it falls back to a WebSocket on TCP. The
+  # contract test and make load start it, in place of "agent".
   agent-tcp:
     profiles: [fallback]
     build:

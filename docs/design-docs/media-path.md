@@ -28,14 +28,18 @@ connection carries flows 2 and 3.
 | A · through the tunnel | `RunnerServiceURL` names a host that resolves to the node at the relay and to the agent's tunnel listener on the server | Members never reach the node; one connection per server | Every video byte crosses a relay. The distance is the same as B, since relays sit beside the node; the cost is relay capacity, and on a TCP tunnel one lost packet stalls every stream on it. |
 | B · direct to the node | `RunnerServiceURL` is the node's public HTTPS address; only requests use the tunnel | The node's trickle server carries what it was built for; relays carry control traffic only and scale far further; servers still open no ports | Members learn the node's public address, which public discovery already shows. Callbacks need the session's token, so a member reaches only its own sessions. |
 | **C · B, with A per server** | B by default; the agent sends the node's hostname through the tunnel for a server that cannot reach it directly, passing TLS through untouched | B's scale wherever it works; A where a network blocks the direct path or the operator wants the node hidden | Two paths to test |
-| D · overlay, no relay | Servers join a WireGuard-style overlay and register with their overlay addresses; relays only register and meter | Highest throughput | The node's 512-registration limit applies and servers are listed one by one; the operator's network gains a route into members' machines unless every rule is right; servers need UDP and a TUN device or a userspace network stack |
+| D · overlay, no relay | Servers join a WireGuard-style overlay and register with their overlay addresses; relays only register and meter | Highest throughput | The node's 1,024-registration limit applies and servers are listed one by one; the operator's network gains a route into members' machines unless every rule is right; servers need UDP and a TUN device or a userspace network stack |
 
 ## Decision
 
-**C.** `RunnerServiceURL` is the node's public HTTPS address. The agent decides
-per server whether that hostname resolves to the network or to its local
-tunnel listener; in the second case the relay forwards raw TCP to the node's TLS
-proxy and nowhere else, so TLS stays end to end between app and node.
+**C.** `RunnerServiceURL` is the node's public HTTPS address. On a server that
+cannot reach it, that hostname resolves, on the app's network, to the agent's
+fallback listener (`node_fallback_listen`); the agent carries every connection
+it accepts there through the tunnel, and the relay forwards raw TCP to the
+node's TLS proxy and nowhere else, so TLS stays end to end between app and
+node. Whoever starts the app points the name at the agent: the local stack
+does it with a network alias. Apps the agent runs from desired state have no
+way to yet, so the fallback serves operator-run apps only (`lfm-ltz`).
 
 D stays in reserve for an operator who wants maximum throughput and accepts the
 network exposure.
@@ -68,5 +72,5 @@ key so it survives restarts, or else from the idle timeout, 15 s on QUIC
 - A relay's limits are connections and request rate, not video bandwidth.
 - The node's public listener serves runner callbacks and trickle, which it does
   by default (`RunnerServiceURL` defaults to `ServiceURL`).
-- Fallback A must never become an open proxy: the agent forwards only the node's
-  hostname, and the relay forwards only to the node's TLS proxy.
+- Fallback A must never become an open proxy: the agent listens only on the
+  server's own network, and the relay forwards only to the node's TLS proxy.

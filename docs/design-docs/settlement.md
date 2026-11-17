@@ -29,7 +29,8 @@ operator's own usage counting in the weights, and the window clock change.
 
 ## The pot: what the node redeemed
 
-Every paid `livepeer/node` orchestrator redeems its own winning tickets: it
+A paid `livepeer/node` orchestrator that redeems locally, its default and
+the only way the pool supports (`lfm-dqi`), redeems its own winning tickets: it
 stores each winner in `payments.sqlite` (`winning_tickets`), waits for the
 ticket's parameters to expire, sends a redemption transaction from its keystore
 account, and counts the ticket settled only on a finalized receipt. A winning
@@ -52,7 +53,8 @@ pool required, or sets a commission that covers what it shares.
 
 - opens the database **read-only**, as the node's user (the node requires
   owner-only files), and keeps each read short so the node's WAL can checkpoint;
-- reads `face_value` and `redeemed_at` from `winning_tickets` where `redeemed_at`
+- reads each ticket's signature, face value, payer, recipient, redemption
+  transaction and `redeemed_at` from `winning_tickets` where `redeemed_at`
   is set. The node sets that column only when the ticket's redemption reached a
   final `confirmed` or `used` state;
 - identifies each redemption by the ticket's signature, so reading it twice
@@ -143,8 +145,8 @@ included or excluded, never left pending:
 
 - A line starts excluded when its member is banned, or when no member answers
   to its owner.
-- Until approval, the operator includes or excludes any line, and approval
-  keeps those choices.
+- Until approval, the operator excludes any line, and includes any line that
+  has a member to pay; approval keeps those choices.
 - Approval excludes any other included line whose member is banned by then,
   and never includes a line that started excluded, even if the ban was lifted
   since. Approval fixes every line.

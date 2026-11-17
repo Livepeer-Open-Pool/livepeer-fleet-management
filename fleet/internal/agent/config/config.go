@@ -20,8 +20,9 @@ import (
 	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 )
 
-// Config is a fleet agent's settings. Until fleet control sends desired state
-// (roadmap step 4), the config names the apps the agent serves.
+// Config is a fleet agent's settings. The apps it serves come from the
+// desired state fleet control signs; the config can name apps too, for a
+// server whose operator starts them.
 type Config struct {
 	ServerID           string `json:"server_id"`            // for its logs; the relay knows the server by its credential
 	RelayURL           string `json:"relay_url"`            // the relay's tunnel endpoint, ws:// or wss://

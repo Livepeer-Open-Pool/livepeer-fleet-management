@@ -1,6 +1,8 @@
 // Package docscheck checks the repository's knowledge base: links resolve,
 // every design doc, spec and completed plan is indexed with a status, every
-// active plan names its epic, and AGENTS.md stays a short, accurate map.
+// active plan names its epic, AGENTS.md stays a short, accurate map, every
+// make command the docs give names a real target, and README.md lists every
+// target `make help` prints.
 package docscheck
 
 import (
@@ -38,6 +40,7 @@ func Check(root string) ([]Problem, error) {
 	}
 	c.checkActivePlans()
 	c.checkAgentsMap()
+	c.checkMakeTargets()
 	sort.Slice(c.problems, func(i, j int) bool {
 		a, b := c.problems[i], c.problems[j]
 		if a.File != b.File {

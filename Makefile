@@ -1,5 +1,5 @@
 # One entry point for people, agents and CI. `make check` runs exactly what CI
-# runs. Targets arrive with the work that needs them (see docs/PLANS.md).
+# runs. README.md lists every target; the docs check holds it to this file.
 
 .DEFAULT_GOAL := help
 .PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser journey load devnet cli-binaries docs up down prime ready
@@ -67,10 +67,10 @@ web-browser: web-deps ## Browser tests: the built sites against the fleet contro
 journey: web-deps ## The member journey through the member and admin sites, paid on a dev chain (needs Go, Chromium and Docker)
 	@pnpm -C web/journey --silent e2e
 
-# A cold build fetches and compiles the protocol, which takes minutes, so the
 load: ## Measure what the local stack carries: requests and sessions through a relay, QUIC against TCP under loss, media (needs make up)
 	@go run ./tools/cmd/load
 
+# A cold build fetches and compiles the protocol, which takes minutes, so
 # devnet is not part of check: .github/workflows/nightly.yml runs it each night.
 DEVNET_IMAGE ?= lfm-devnet:local
 devnet: ## Build the devnet image, Livepeer's contracts on anvil; read it with the pinned node, run the node paid on it, and the end-to-end run (needs Docker)
@@ -94,10 +94,10 @@ cli-binaries: ## Build the fleet and openpool CLIs for each system the release s
 			go build -trimpath -ldflags='-s -w' -o ../bin/release/$(cli)-$(subst /,-,$(system)) ./cmd/$(cli)) || exit 1;))
 	@cd bin/release && sha256sum $(addsuffix -*,$(CLIS)) > SHA256SUMS
 
-docs: ## Check links, indexes, statuses, plans and AGENTS.md
+docs: ## Check links, indexes, statuses, plans, AGENTS.md, and the make commands the docs give
 	@go run ./tools/cmd/docscheck .
 
-up: ## Start this worktree's local stack (node, fake app, relay, logs, metrics, traces)
+up: ## Start this worktree's local stack (node, fleet control, relay, agents, fake apps, pool, logs, metrics, traces)
 	@dev/up.sh
 
 down: ## Stop this worktree's local stack and delete its data

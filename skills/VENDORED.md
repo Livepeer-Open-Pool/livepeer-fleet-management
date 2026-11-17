@@ -23,8 +23,9 @@ source and change the commit below in the same pull request.
 
 What a copy holds: `SKILL.md`, `references/`, the Codex agent profile in
 `agents/` where the source has one, the license, and the examples for
-`modern-css` and `semantic-html`. Each source's README, changelog, evals and
-repository tooling are left out.
+`modern-css` and `semantic-html`. `semantic-html` has no `references/` and no
+license file: its `SKILL.md` names its license. Each source's README,
+changelog, evals and repository tooling are left out.
 
 ## Updating a skill
 
@@ -33,7 +34,7 @@ repository tooling are left out.
 rm -rf skills/<name> && mkdir skills/<name>
 cp -r <source>/SKILL.md <source>/references <source>/LICENSE skills/<name>/   # plus agents/ or examples/ when present
 
-# Gyral: from the web workspace once it exists, with the matching @gyral/core installed
+# Gyral: from web/, with the matching @gyral/core installed
 npx @gyral/mcp@<version> skill --dir ../skills/gyral
 ```
 

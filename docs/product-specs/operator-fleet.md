@@ -15,8 +15,9 @@ does not want to keep a static list of them in the node's configuration.
 1. **Install beside the node.** Dana follows the install guide: the node,
    fleet control, one relay, the console, and Caddy in front, on the
    orchestrator's host, from the release's images. The relay holds the node's
-   bootstrap secret; the node lets runners register from the host's own
-   network alone.
+   bootstrap secret, which is all that lets a runner register; the node's
+   runner grant lets it send requests to the relay's private address on the
+   host's own network.
    `TestAnOperatorInstallsFromTheExample`.
 2. **Sign in.** Dana opens the fleet console, or uses the CLI, with the API
    token. Console: 'signs in, adds a server and shows its credential once,

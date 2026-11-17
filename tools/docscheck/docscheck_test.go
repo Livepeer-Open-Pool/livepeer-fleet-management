@@ -28,6 +28,8 @@ func validTree() map[string]string {
 		"skills/x/SKILL.md":                  "[vendored, unchecked](nowhere.md)\n",
 		"docs/references/node/doc.md":        "[verbatim, unchecked](nowhere.md)\n",
 		"docs/references/index.md":           "# References\n\n[node](node/doc.md)\n",
+		"Makefile":                           "check: test ## Run everything\n\ttrue\ntest: ## Unit tests\n\ttrue\nbin/tool:\n\ttrue\n",
+		"README.md":                          "# Repo\n\nRun `make check`; `make test` is the quick one. People make each change small.\n```sh\nmake check   # all of it\n```\n",
 	}
 }
 
@@ -74,6 +76,15 @@ func TestEachBreakageIsReported(t *testing.T) {
 			"AGENTS.md:1: agents: AGENTS.md has 125 lines; keep it a map of at most 120"},
 		{"AGENTS.md names a missing path", func(f map[string]string) { f["AGENTS.md"] += "See `docs/PLAN.md`.\n" },
 			"AGENTS.md:6: agents: AGENTS.md names `docs/PLAN.md`, which does not exist"},
+		{"a doc names a make target that is gone", func(f map[string]string) { f["docs/PLANS.md"] += "Run `make lint` first.\n" },
+			"docs/PLANS.md:9: make: `make lint` names no target of the Makefile"},
+		{"a command block names a make target that is gone", func(f map[string]string) { f["docs/PLANS.md"] += "```sh\nmake lint # first\n```\n" },
+			"docs/PLANS.md:10: make: `make lint` names no target of the Makefile"},
+		{"README.md leaves out a make target", func(f map[string]string) {
+			f["Makefile"] += "lint: ## Lints\n\ttrue\n"
+		}, "README.md:1: make: README.md does not name `make lint`, which `make help` lists"},
+		{"no README.md beside the Makefile", func(f map[string]string) { delete(f, "README.md") },
+			"README.md:1: make: README.md is missing"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
