@@ -59,8 +59,9 @@ type Fleet struct {
 type connection struct {
 	server, hash string
 	link         Link
-	sessions     int
-	number       uint64 // which tunnel of the relay's this is
+	sessions     int            // every session bound to the server
+	instance     map[string]int // deployment → the sessions bound to its instance here
+	number       uint64         // which tunnel of the relay's this is
 }
 
 // binding is a session placed on a server.
@@ -241,7 +242,7 @@ func (f *Fleet) unbindLocked(c *connection) []*binding {
 			lost = append(lost, b)
 		}
 	}
-	c.sessions = 0
+	c.sessions, c.instance = 0, nil
 	return lost
 }
 
@@ -269,8 +270,8 @@ func (f *Fleet) capacityLocked(server, deployment string) int {
 }
 
 // Bind returns the server a session goes to. The first time, it chooses the
-// connected server in rotation for the deployment with the fewest sessions,
-// breaking ties with Pick; after that the session stays on that server while
+// connected server in rotation for the deployment whose instance of it holds
+// the fewest sessions, breaking ties with Pick; after that the session stays on that server while
 // it is connected, in rotation or not. A session no server can take is
 // dropped.
 func (f *Fleet) Bind(deployment, session, token string) (serverID string, link Link, err error) {
@@ -293,6 +294,10 @@ func (f *Fleet) Bind(deployment, session, token string) (serverID string, link L
 		return "", nil, err
 	}
 	c.sessions++
+	if c.instance == nil {
+		c.instance = map[string]int{}
+	}
+	c.instance[deployment]++
 	f.bound[session] = &binding{conn: c, deployment: deployment, session: session, token: token}
 	f.mu.Unlock()
 	return c.server, c.link, nil
@@ -306,11 +311,13 @@ func (f *Fleet) chooseLocked(deployment string) (*connection, error) {
 			continue
 		}
 		any = true
-		switch {
-		case c.sessions >= f.capacityLocked(c.server, deployment):
-		case len(fewest) == 0 || c.sessions < fewest[0].sessions:
+		// An instance's sessions, not its server's: capacity is advertised
+		// per instance, and the node sends as many as it was told.
+		switch held := c.instance[deployment]; {
+		case held >= f.capacityLocked(c.server, deployment):
+		case len(fewest) == 0 || held < fewest[0].instance[deployment]:
 			fewest = []*connection{c}
-		case c.sessions == fewest[0].sessions:
+		case held == fewest[0].instance[deployment]:
 			fewest = append(fewest, c)
 		}
 	}
@@ -434,6 +441,7 @@ func (f *Fleet) Release(session string) {
 	defer f.mu.Unlock()
 	if b := f.bound[session]; b != nil {
 		b.conn.sessions--
+		b.conn.instance[b.deployment]--
 		delete(f.bound, session)
 	}
 	delete(f.dropped, session)

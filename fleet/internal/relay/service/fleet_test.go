@@ -222,3 +222,59 @@ func TestAnInstanceTakesTheCapacityFleetControlCapsItAt(t *testing.T) {
 		t.Fatalf("s2 went to %s", server)
 	}
 }
+
+// A server that runs two deployments takes each instance's sessions, as the
+// relay told the node it would: capacity is advertised per instance, so the
+// sessions of one deployment take no place from the other.
+func TestAServerTakesEachOfItsDeploymentsSessions(t *testing.T) {
+	deployments := []types.Deployment{{ID: "chat", Capacity: 2}, {ID: "live", Capacity: 1}}
+	servers := []types.Server{{ID: "gpu-1", Deployments: []string{"chat", "live"}, InRotation: []string{"chat", "live"}}}
+	f := service.NewFleet(deployments, servers)
+	f.Connect("gpu-1", link("a"))
+	if chat, live := f.Capacity("chat"), f.Capacity("live"); chat != 2 || live != 1 {
+		t.Fatalf("advertised chat %d and live %d, want 2 and 1", chat, live)
+	}
+	for _, session := range []string{"c1", "c2"} {
+		if _, _, err := f.Bind("chat", session, "tok"); err != nil {
+			t.Fatalf("chat's session %s: %v", session, err)
+		}
+	}
+	if _, _, err := f.Bind("live", "l1", "tok"); err != nil {
+		t.Fatalf("live's one session, with chat full: %v", err)
+	}
+	if _, _, err := f.Bind("live", "l2", "tok"); !errors.Is(err, service.ErrFull) {
+		t.Fatalf("live's second session: want ErrFull, got %v", err)
+	}
+	// A place freed on one deployment is that deployment's.
+	f.Release("c1")
+	if _, _, err := f.Bind("live", "l3", "tok"); !errors.Is(err, service.ErrFull) {
+		t.Fatalf("live stays full when chat frees a place: want ErrFull, got %v", err)
+	}
+	if _, _, err := f.Bind("chat", "c3", "tok"); err != nil {
+		t.Fatalf("chat's freed place: %v", err)
+	}
+}
+
+// With two servers, a session goes to the one whose instance of its
+// deployment has fewest, whatever else each server runs.
+func TestASessionGoesToTheInstanceWithFewestOfItsDeploymentsSessions(t *testing.T) {
+	deployments := []types.Deployment{{ID: "chat", Capacity: 4}, {ID: "live", Capacity: 4}}
+	servers := []types.Server{
+		{ID: "gpu-1", Deployments: []string{"chat", "live"}, InRotation: []string{"chat", "live"}},
+		{ID: "gpu-2", Deployments: []string{"chat", "live"}, InRotation: []string{"chat", "live"}},
+	}
+	f := service.NewFleet(deployments, servers)
+	f.Pick = func(n int) int { return 0 } // ties go to the first candidate, gpu-1
+	f.Connect("gpu-1", link("a"))
+	f.Connect("gpu-2", link("b"))
+	for _, session := range []string{"l1", "l2"} { // gpu-1 and gpu-2 take one live session each
+		if _, _, err := f.Bind("live", session, "tok"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f.Release("l2") // gpu-2 has none now; gpu-1 has one of live
+	server, _, err := f.Bind("chat", "c1", "tok")
+	if err != nil || server != "gpu-1" {
+		t.Fatalf("chat's first session went to %s, %v: both instances of chat are empty, so the tie goes to gpu-1", server, err)
+	}
+}
