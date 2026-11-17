@@ -42,6 +42,7 @@ export const deployment = (id: string, gpus = '1') => ({
   price_usd: '0.001',
   price_unit: 'request',
   events_path: '',
+  envelope: '',
 });
 
 /** The calls a stack's tests make to its regions. */

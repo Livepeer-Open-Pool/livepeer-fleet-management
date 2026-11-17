@@ -4,6 +4,7 @@ package types
 
 import (
 	"encoding/json"
+	"fmt"
 	"time"
 
 	apptest "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/apptest/types"
@@ -32,6 +33,31 @@ type Deployment struct {
 	Mode                  string
 	PriceUSD, PriceUnit   string // the price is a decimal string, never a float
 	EventsPath            string // empty: the app gets no session events
+	// Envelope is the live runner standard's envelope: compact JSON that
+	// relays register with the node as the app's metadata, unchanged, so that
+	// gateways find the deployment. Empty for none.
+	Envelope string
+}
+
+// MaxEnvelope is the most bytes an envelope holds, the standard's limit:
+// the node and every gateway carry it in each heartbeat and discovery answer.
+const MaxEnvelope = 1024
+
+// CheckEnvelope reports why an envelope cannot be registered: it is not a
+// JSON object, or it is over MaxEnvelope bytes. Its keys are the standard's
+// business, and gateways': fleet control reads none of them.
+func CheckEnvelope(envelope string) error {
+	if envelope == "" {
+		return nil
+	}
+	if len(envelope) > MaxEnvelope {
+		return fmt.Errorf("the envelope is %d bytes; the live runner standard takes at most 1,024", len(envelope))
+	}
+	var object map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(envelope), &object); err != nil {
+		return fmt.Errorf("the envelope is not a JSON object: %v", err)
+	}
+	return nil
 }
 
 // EnvVar is one environment variable of a deployment's container.

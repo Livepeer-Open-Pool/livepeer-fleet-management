@@ -127,26 +127,27 @@ func (s *Store) PutDeployment(ctx context.Context, d types.Deployment) error {
 			return err
 		}
 		_, err = tx.Exec(`INSERT INTO deployments (id, capability, image, port, mode, capacity, price_usd, price_unit, events_path,
-			  command, env, gpus, shm_size, cache_path)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			  command, env, gpus, shm_size, cache_path, envelope)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			ON CONFLICT (id) DO UPDATE SET capability = excluded.capability, image = excluded.image, port = excluded.port,
 			  mode = excluded.mode, capacity = excluded.capacity, price_usd = excluded.price_usd,
 			  price_unit = excluded.price_unit, events_path = excluded.events_path, command = excluded.command,
-			  env = excluded.env, gpus = excluded.gpus, shm_size = excluded.shm_size, cache_path = excluded.cache_path`,
+			  env = excluded.env, gpus = excluded.gpus, shm_size = excluded.shm_size, cache_path = excluded.cache_path,
+			  envelope = excluded.envelope`,
 			d.ID, d.Capability, d.Image, d.Port, d.Mode, d.Capacity, d.PriceUSD, d.PriceUnit, d.EventsPath,
-			string(command), string(env), d.GPUs, d.ShmSize, d.CachePath)
+			string(command), string(env), d.GPUs, d.ShmSize, d.CachePath, d.Envelope)
 		return err
 	})
 }
 
 const deploymentColumns = `id, capability, image, port, mode, capacity, price_usd, price_unit, events_path,
-	command, env, gpus, shm_size, cache_path`
+	command, env, gpus, shm_size, cache_path, envelope`
 
 func scanDeployment(row interface{ Scan(...any) error }) (types.Deployment, error) {
 	var d types.Deployment
 	var command, env string
 	err := row.Scan(&d.ID, &d.Capability, &d.Image, &d.Port, &d.Mode, &d.Capacity, &d.PriceUSD, &d.PriceUnit, &d.EventsPath,
-		&command, &env, &d.GPUs, &d.ShmSize, &d.CachePath)
+		&command, &env, &d.GPUs, &d.ShmSize, &d.CachePath, &d.Envelope)
 	if err != nil {
 		return d, err
 	}

@@ -90,7 +90,49 @@ func (a api) callAs(bearer, method, path, body string, out any) (int, string) {
 func deployment(id, price string) string {
 	return `{"id":"` + id + `","capability":"chat","image":"` + image + `","command":["--model","Qwen/Qwen2.5-7B-Instruct"],` +
 		`"env":[{"name":"PROMPT","value":"cost: $5"}],"port":8000,"gpus":"none","shm_size":"8g","cache_path":"/cache",` +
-		`"mode":"single-shot","capacity":4,"price_usd":"` + price + `","price_unit":"request","events_path":""}`
+		`"mode":"single-shot","capacity":4,"price_usd":"` + price + `","price_unit":"request","events_path":"","envelope":""}`
+}
+
+// withEnvelope is a deployment with this envelope, a JSON string's contents.
+func withEnvelope(id, envelope string) string {
+	quoted, _ := json.Marshal(envelope)
+	return strings.Replace(deployment(id, "0.002"), `"envelope":""`, `"envelope":`+string(quoted), 1)
+}
+
+// A deployment's envelope is the live runner standard's: fleet control keeps
+// it and gives it to relays exactly as the operator wrote it, since the
+// standard counts its bytes as registered.
+func TestADeploymentsEnvelopeReachesRelaysAsItWasGiven(t *testing.T) {
+	a := controlAPI(t)
+	const envelope = `{"runner_contract":1,"deployment_revision":"sha256:` +
+		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" + `","endpoints":{"chat_completions":{"profile":"openai.chat.v1"}}}`
+	var got contracts.Deployment
+	if status, body := a.call("PUT", "/v1/deployments/chat", withEnvelope("chat", envelope), &got); status != 200 || got.Envelope != envelope {
+		t.Fatalf("put: %d %s", status, body)
+	}
+	a.call("GET", "/v1/deployments/chat", "", &got)
+	if got.Envelope != envelope {
+		t.Fatalf("read back %q", got.Envelope)
+	}
+	var cfg contracts.RelayConfig
+	a.callAs(relayToken, "GET", "/v1/relay/config", "", &cfg)
+	if len(cfg.Deployments) != 1 || cfg.Deployments[0].Envelope != envelope {
+		t.Fatalf("the relay got %+v", cfg.Deployments)
+	}
+}
+
+func TestAnEnvelopeTheNodeCouldNotCarryIsRefusedSayingWhy(t *testing.T) {
+	a := controlAPI(t)
+	if status, why := a.call("PUT", "/v1/deployments/chat", withEnvelope("chat", `{not json}`), nil); status != 400 || !strings.Contains(why, "envelope") {
+		t.Errorf("an envelope that is not JSON: %d %q", status, why)
+	}
+	long := `{"attributes":{"note":"` + strings.Repeat("x", 1024) + `"}}`
+	if status, why := a.call("PUT", "/v1/deployments/chat", withEnvelope("chat", long), nil); status != 400 || !strings.Contains(why, "1,024") {
+		t.Errorf("an envelope over 1,024 bytes: %d %q", status, why)
+	}
+	if status, _ := a.call("GET", "/v1/deployments/chat", "", nil); status != 404 {
+		t.Errorf("a refused deployment is not kept: %d", status)
+	}
 }
 
 func TestEveryCallButHealthNeedsTheOperatorsToken(t *testing.T) {

@@ -110,6 +110,13 @@ function editor(e: Editing): TemplateResult {
             Session events path
             <input name="events_path" placeholder="none" value=${f.events_path} data-intent=${i.Edited} />
           </label>
+          <label class="wide">
+            Envelope
+            <input name="envelope" placeholder="none" maxlength="1024" pattern="\\{.*\\}" spellcheck="false"
+              aria-describedby="envelope-hint" value=${f.envelope} data-intent=${i.Edited} />
+            <small id="envelope-hint">The live runner standard’s envelope, as compact JSON of at most 1,024 bytes.
+              Gateways find the deployment by it; the node shows it unchanged.</small>
+          </label>
         </fieldset>
         <fieldset ?disabled=${e.busy}>
           <legend>Container</legend>

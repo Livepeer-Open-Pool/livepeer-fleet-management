@@ -13,7 +13,8 @@ import (
 func toDeployment(d types.Deployment) contracts.Deployment {
 	out := contracts.Deployment{ID: d.ID, Capability: d.Capability, Image: d.Image, Command: append([]string{}, d.Command...),
 		Env: make([]contracts.EnvVar, 0, len(d.Env)), Port: int64(d.Port), GPUs: d.GPUs, ShmSize: d.ShmSize, CachePath: d.CachePath,
-		Mode: d.Mode, Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath}
+		Mode: d.Mode, Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath,
+		Envelope: d.Envelope}
 	for _, e := range d.Env {
 		out.Env = append(out.Env, contracts.EnvVar{Name: e.Name, Value: e.Value})
 	}
@@ -23,7 +24,7 @@ func toDeployment(d types.Deployment) contracts.Deployment {
 func fromDeployment(d contracts.Deployment) types.Deployment {
 	out := types.Deployment{ID: d.ID, Capability: d.Capability, Image: d.Image, Command: d.Command, Port: int(d.Port),
 		GPUs: d.GPUs, ShmSize: d.ShmSize, CachePath: d.CachePath, Mode: d.Mode, Capacity: int(d.Capacity),
-		PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath}
+		PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath, Envelope: d.Envelope}
 	for _, e := range d.Env {
 		out.Env = append(out.Env, types.EnvVar{Name: e.Name, Value: e.Value})
 	}
@@ -76,7 +77,7 @@ func toRelayConfig(view types.RelayView) contracts.RelayConfig {
 	}
 	for _, d := range view.Deployments {
 		out.Deployments = append(out.Deployments, contracts.RelayDeployment{ID: d.ID, Capability: d.Capability, Mode: d.Mode,
-			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath})
+			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath, Envelope: d.Envelope})
 	}
 	for _, s := range view.Servers {
 		d := s.DesiredState

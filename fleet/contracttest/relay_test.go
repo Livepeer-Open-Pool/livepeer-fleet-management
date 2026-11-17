@@ -50,6 +50,28 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	t.Run("the node shows gateways a deployment's envelope as the operator wrote it", func(t *testing.T) {
+		// As tools/devseed gives echo: the live runner standard counts the
+		// envelope's bytes as registered, so nothing on the way may change one.
+		const envelope = `{"runner_contract":1,"deployment_revision":"sha256:` +
+			"0000000000000000000000000000000000000000000000000000000000000000" + `","endpoints":{"echo":{"profile":"livepeer.echo.v1"}}}`
+		body, err := get(stack.node + "/discovery")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var listed any
+		if err := json.Unmarshal([]byte(body), &listed); err != nil {
+			t.Fatalf("the node's discovery: %v\n%s", err, body)
+		}
+		echo, live := metadataOf(listed, "/apps/relay-1-echo"), metadataOf(listed, "/apps/relay-1-live/")
+		if echo == nil || *echo != envelope {
+			t.Errorf("echo's metadata in discovery: %v, want %s\n%s", echo, envelope, body)
+		}
+		if live != nil && *live != "" {
+			t.Errorf("live has no envelope, so no metadata: %q", *live)
+		}
+	})
+
 	t.Run("each agent accepts the desired state fleet control signed for it", func(t *testing.T) {
 		for _, a := range []struct{ service, server string }{{"agent", "gpu-1"}, {"agent2", "gpu-2"}} {
 			var generation string
@@ -90,7 +112,7 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		changed := time.Now()
 		stack.operator(t, http.MethodPut, "/v1/deployments/applied", `{"id":"applied","capability":"echo","image":"`+stack.fakeappImage+
 			`","command":["-name","applied-2"],"env":[],"port":9000,"gpus":"none","shm_size":"","cache_path":"","mode":"single-shot",`+
-			`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":""}`, nil)
+			`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":"","envelope":""}`, nil)
 		waitFor(t, "gpu-3 to move to the new spec and serve again", 3*time.Minute, func() bool {
 			resp, err := http.Get(stack.node + "/apps/relay-1-applied/app/v1/echo")
 			if err != nil {
@@ -1019,6 +1041,30 @@ func (s *stack) run(timeout time.Duration, args ...string) (string, error) {
 }
 
 func hasEvent(logs, event string) bool { return hasRecord(logs, event, "") }
+
+// metadataOf is the metadata of the discovery entry whose url holds path:
+// nil when no entry does, empty when the entry has none.
+func metadataOf(listed any, path string) *string {
+	switch v := listed.(type) {
+	case []any:
+		for _, item := range v {
+			if found := metadataOf(item, path); found != nil {
+				return found
+			}
+		}
+	case map[string]any:
+		if url, _ := v["url"].(string); strings.Contains(url, path) {
+			metadata, _ := v["metadata"].(string)
+			return &metadata
+		}
+		for _, item := range v {
+			if found := metadataOf(item, path); found != nil {
+				return found
+			}
+		}
+	}
+	return nil
+}
 
 // hasField reports a JSON log record with this event and key set to value.
 func hasField(logs, event, key, value string) bool {

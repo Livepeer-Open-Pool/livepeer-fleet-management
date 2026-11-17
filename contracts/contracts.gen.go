@@ -657,9 +657,13 @@ type Deployment struct {
 
 	// Where on the app the relay sends session events; empty sends none.
 	EventsPath string `json:"events_path"`
+
+	// The live runner standard's envelope, as compact JSON of at most 1,024
+	// bytes: the node shows it to gateways unchanged. Empty for none.
+	Envelope string `json:"envelope"`
 }
 
-var deploymentKeys = []string{"id", "capability", "image", "command", "env", "port", "gpus", "shm_size", "cache_path", "mode", "capacity", "price_usd", "price_unit", "events_path"}
+var deploymentKeys = []string{"id", "capability", "image", "command", "env", "port", "gpus", "shm_size", "cache_path", "mode", "capacity", "price_usd", "price_unit", "events_path", "envelope"}
 
 var deploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -678,6 +682,8 @@ var deploymentCachePathPattern = regexp.MustCompile("^(/[A-Za-z0-9._-]+)*$")
 var deploymentPriceUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
 
 var deploymentEventsPathPattern = regexp.MustCompile("^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$")
+
+var deploymentEnvelopePattern = regexp.MustCompile("^(\\{[^\\n\\r]*\\})?$")
 
 // UnmarshalJSON decodes a Deployment strictly: every field must be present and valid.
 func (v *Deployment) UnmarshalJSON(data []byte) error {
@@ -708,6 +714,7 @@ func (v *Deployment) Validate() error {
 		checkPattern("Deployment.price_usd", v.PriceUSD, deploymentPriceUSDPattern),
 		checkEnum("Deployment.price_unit", v.PriceUnit, "hour", "request"),
 		checkPattern("Deployment.events_path", v.EventsPath, deploymentEventsPathPattern),
+		checkPattern("Deployment.envelope", v.Envelope, deploymentEnvelopePattern),
 	)
 }
 
@@ -2548,9 +2555,13 @@ type RelayDeployment struct {
 	PriceUnit string `json:"price_unit"`
 
 	EventsPath string `json:"events_path"`
+
+	// The deployment's envelope, registered as the app's metadata; empty for
+	// none.
+	Envelope string `json:"envelope"`
 }
 
-var relayDeploymentKeys = []string{"id", "capability", "mode", "capacity", "price_usd", "price_unit", "events_path"}
+var relayDeploymentKeys = []string{"id", "capability", "mode", "capacity", "price_usd", "price_unit", "events_path", "envelope"}
 
 var relayDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
 
@@ -2559,6 +2570,8 @@ var relayDeploymentCapabilityPattern = regexp.MustCompile("^[a-z][a-z0-9-]{0,62}
 var relayDeploymentPriceUSDPattern = regexp.MustCompile("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")
 
 var relayDeploymentEventsPathPattern = regexp.MustCompile("^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$")
+
+var relayDeploymentEnvelopePattern = regexp.MustCompile("^(\\{[^\\n\\r]*\\})?$")
 
 // UnmarshalJSON decodes a RelayDeployment strictly: every field must be present and valid.
 func (v *RelayDeployment) UnmarshalJSON(data []byte) error {
@@ -2582,6 +2595,7 @@ func (v *RelayDeployment) Validate() error {
 		checkPattern("RelayDeployment.price_usd", v.PriceUSD, relayDeploymentPriceUSDPattern),
 		checkEnum("RelayDeployment.price_unit", v.PriceUnit, "hour", "request"),
 		checkPattern("RelayDeployment.events_path", v.EventsPath, relayDeploymentEventsPathPattern),
+		checkPattern("RelayDeployment.envelope", v.Envelope, relayDeploymentEnvelopePattern),
 	)
 }
 

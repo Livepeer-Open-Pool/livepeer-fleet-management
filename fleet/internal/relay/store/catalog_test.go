@@ -24,8 +24,8 @@ var hash = strings.Repeat("d", 64)
 var relayConfig = strings.Replace(relayConfigTemplate, "DESIRED", stateJSON(signedState("gpu-1")), 1)
 
 const relayConfigTemplate = `{"revision":7,
- "deployments":[{"id":"chat","capability":"chat","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":""},
-                {"id":"embed","capability":"embed","mode":"single-shot","capacity":8,"price_usd":"0.001","price_unit":"request","events_path":""}],
+ "deployments":[{"id":"chat","capability":"chat","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":"","envelope":"{\"runner_contract\":1}"},
+                {"id":"embed","capability":"embed","mode":"single-shot","capacity":8,"price_usd":"0.001","price_unit":"request","events_path":"","envelope":""}],
  "tests":[{"deployment_id":"chat","test":` + modelsTest + `}],
  "servers":[{"id":"gpu-1","owner_id":"member-42","credential_sha256":"%s","deployments":["chat","embed"],"in_rotation":["chat"],"capacities":[{"deployment_id":"chat","capacity":2},{"deployment_id":"embed","capacity":4}],"desired_state":DESIRED}]}`
 
@@ -83,6 +83,9 @@ func TestTheCatalogComesFromFleetControlWithTheRelayToken(t *testing.T) {
 	chat, embed := cat.Deployments[0], cat.Deployments[1]
 	if !chat.Test.Defined() || chat.Test.Path != "/v1/models" || chat.Test.ExpectJSON[0].Path != "data[0].id" || embed.Test.Defined() {
 		t.Fatalf("chat has its test and embed none: %+v, %+v", chat.Test, embed.Test)
+	}
+	if chat.Metadata != `{"runner_contract":1}` || embed.Metadata != "" {
+		t.Fatalf("chat's envelope is the metadata the relay registers, and embed has none: %q, %q", chat.Metadata, embed.Metadata)
 	}
 	if _, err := c.Catalog(context.Background(), -1); err != nil || !strings.HasSuffix(got, "? Bearer relay-token") {
 		t.Fatalf("with no revision held, the relay asks without after: %q, %v", got, err)
@@ -145,7 +148,8 @@ func TestTheLastCatalogIsKeptForWhenFleetControlIsDown(t *testing.T) {
 	}
 	want := types.Catalog{Revision: 3,
 		Deployments: []types.Deployment{
-			{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 4, PriceUSD: "0.002", PriceUnit: types.PerRequest, Test: test},
+			{ID: "chat", Capability: "chat", Mode: types.SingleShot, Capacity: 4, PriceUSD: "0.002", PriceUnit: types.PerRequest, Test: test,
+				Metadata: `{"runner_contract":1}`},
 			{ID: "embed", Capability: "embed", Mode: types.SingleShot, Capacity: 8, PriceUSD: "0.001", PriceUnit: types.PerRequest}},
 		Servers: []types.Server{{ID: "gpu-1", OwnerID: "member-42", CredentialSHA256: hash, Deployments: []string{"chat"}, InRotation: []string{"chat"},
 			DesiredState: signedState("gpu-1")}}}

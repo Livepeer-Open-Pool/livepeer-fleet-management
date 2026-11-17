@@ -82,7 +82,7 @@ func parseCatalog(data []byte) (types.Catalog, error) {
 	cat := types.Catalog{Revision: cfg.Revision}
 	for _, d := range cfg.Deployments {
 		dep := types.Deployment{ID: d.ID, Capability: d.Capability, Mode: d.Mode, Capacity: int(d.Capacity),
-			PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath}
+			PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath, Metadata: d.Envelope}
 		if err := dep.Validate(); err != nil {
 			return types.Catalog{}, fmt.Errorf("fleet control's catalog: %w", err)
 		}
@@ -150,7 +150,7 @@ func (c *CatalogCache) Save(cat types.Catalog) error {
 		Tests: []contracts.RelayTest{}, Servers: []contracts.RelayServer{}}
 	for _, d := range cat.Deployments {
 		out.Deployments = append(out.Deployments, contracts.RelayDeployment{ID: d.ID, Capability: d.Capability, Mode: d.Mode,
-			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath})
+			Capacity: int64(d.Capacity), PriceUSD: d.PriceUSD, PriceUnit: d.PriceUnit, EventsPath: d.EventsPath, Envelope: d.Metadata})
 		if d.Test.Defined() {
 			out.Tests = append(out.Tests, contracts.RelayTest{DeploymentID: d.ID, Test: d.Test.Contract()})
 		}

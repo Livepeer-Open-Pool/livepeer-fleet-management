@@ -59,5 +59,6 @@ export const deployment = (id: string, more: Record<string, unknown> = {}) => ({
   price_usd: '0.001',
   price_unit: 'request',
   events_path: '',
+  envelope: '',
   ...more,
 });

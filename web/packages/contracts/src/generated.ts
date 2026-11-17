@@ -187,6 +187,8 @@ export const Deployment = z.object({
   price_unit: z.enum(["hour", "request"]),
   /** Where on the app the relay sends session events; empty sends none. */
   events_path: z.string().regex(new RegExp("^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$")),
+  /** The live runner standard's envelope, as compact JSON of at most 1,024 bytes: the node shows it to gateways unchanged. Empty for none. */
+  envelope: z.string().regex(new RegExp("^(\\{[^\\n\\r]*\\})?$")),
 });
 export type Deployment = z.infer<typeof Deployment>;
 
@@ -689,6 +691,8 @@ export const RelayDeployment = z.object({
   price_usd: z.string().regex(new RegExp("^(0|[1-9][0-9]*)(\\.[0-9]{1,18})?$")),
   price_unit: z.enum(["hour", "request"]),
   events_path: z.string().regex(new RegExp("^((/[A-Za-z0-9_-][A-Za-z0-9._-]*)+)?$")),
+  /** The deployment's envelope, registered as the app's metadata; empty for none. */
+  envelope: z.string().regex(new RegExp("^(\\{[^\\n\\r]*\\})?$")),
 });
 export type RelayDeployment = z.infer<typeof RelayDeployment>;
 

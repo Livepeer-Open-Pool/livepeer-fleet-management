@@ -28,7 +28,7 @@ func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T
 	}
 	stack.operator(t, http.MethodPut, "/v1/deployments/owned", `{"id":"owned","capability":"echo","image":"`+stack.fakeappImage+
 		`","command":["-name","owned"],"env":[],"port":9000,"gpus":"none","shm_size":"","cache_path":"","mode":"single-shot",`+
-		`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":""}`, nil)
+		`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":"","envelope":""}`, nil)
 	stack.operator(t, http.MethodPut, "/v1/deployments/owned/test", `{"method":"GET","path":"/healthz","headers":[],"body_kind":"none",`+
 		`"body":"","parts":[],"expect_status":200,"expect_content_type":"","expect_contains":[],"expect_json":[],"expect_min_bytes":0,`+
 		`"expect_stream":{"min_events":0,"last_contains":""},"timeout_ms":5000}`, nil)
