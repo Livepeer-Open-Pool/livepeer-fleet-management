@@ -5,7 +5,8 @@
 //	fleet-relay -config relay.json
 //
 // The config names the file holding the node's bootstrap secret
-// (node_bootstrap_secret_file); dev/relay.json is an example.
+// (node_bootstrap_secret_file); the relay config in dev/compose.yaml is an
+// example.
 package main
 
 import (

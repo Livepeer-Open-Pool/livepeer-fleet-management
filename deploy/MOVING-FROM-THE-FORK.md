@@ -40,8 +40,10 @@ the fork says so (`DESIGN.md` and `internal/` are the fork's, under `pool/`).
     stopped: the fork sits behind your Traefik on port 443, which this
     install's Caddy takes. Members then have nothing to serve between
     [step 4](#4-stop-the-fork) and [step 6](#6-members-join).
-- **Give the new pool its own payout wallet for now**, or none of its own
-  yet: two services sending from one wallet take each other's nonces, and the
+- **Give the new pool a payout wallet of its own for now**, made as
+  [the pool's guide](POOL.md#2-make-the-secrets) says; the install does not
+  start without one. Two services sending from one wallet take each other's
+  nonces, and the
   fork marks its payment failed when another transaction takes its place
   (`internal/payouts/send.go`, `settle`).
 - **Set `POOL_COUNTS_FROM`** to the day members start on the new pool.
@@ -143,8 +145,10 @@ sqlite3 -readonly openpool-data/<the database file> \
 
 The new pool's payout wallet can now be the fork's: put the fork's
 `payout_keystore` and `payout_password` in the new install's `secrets/` as
-`payout-keystore.json` and `payout-password`, and start the pool again
-(`docker compose up -d`).
+`payout-keystore.json` and `payout-password`, and make the pool's container
+again, since it opens the keystore once, when it starts:
+`docker compose up -d --force-recreate pool`. `./openpool wallet` then shows
+the fork's address.
 
 ## 6. Members join
 

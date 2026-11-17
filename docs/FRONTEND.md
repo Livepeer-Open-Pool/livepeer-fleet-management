@@ -74,8 +74,9 @@ changes that file too; the contract test
 policy above.
 
 Each page is an element of its own (`fleet-servers`, `fleet-deployments`,
-`fleet-usage`), in the package `@lfm/fleet-pages` (`web/packages/fleet-pages`),
-which the pool's admin site shows too. The shell, `fleet-console`, routes
+`fleet-usage`), and the deployments page also shows `fleet-test-files`, the
+files tests upload. All four are in the package `@lfm/fleet-pages`
+(`web/packages/fleet-pages`), which the pool's admin site shows too. The shell, `fleet-console`, routes
 between them by address and hands each the session: where the Control API is,
 and the token to call it with. The operator signs in with an API token, which the console keeps in
 the browser's local storage until they sign out, or until fleet control stops
@@ -95,7 +96,7 @@ and shows each region's answer under its name. Its pages:
 | `/` | Each region's health, and what waits for the operator there |
 | `/applications`, `/applications/<id>?region=<region>` | Applications, approved with the deployments each server runs or rejected with a reason |
 | `/server-requests`, `/server-requests/<id>?region=<region>` | Members' requests for another server, approved or declined the same way |
-| `/members`, `/members/<id>?region=<region>` | Members, and one member's servers, each changed or retired through the pool, and their ban and lifted ban |
+| `/members`, `/members/<id>?region=<region>` | Members, and one member's servers: what each runs and the sessions it takes, changed through the pool, or the server retired; and their ban and lifted ban |
 | `/payouts`, `/payouts/<monday>?region=<region>` | Each region's weeks and payout wallet; a week's payout, its lines included or left out, approved, and its failed payments put back in line |
 | `/terms`, `/settings`, `/audit` | Terms in force and publishing them; commission and approval; the audit log |
 | `/fleet/servers`, `/fleet/deployments`, `/fleet/usage`, each with `?region=` | The fleet console's pages, for one region's fleet control, through that region's pool |
@@ -155,8 +156,9 @@ same regions: it asks every region, as the admin site does, with the same
 | `/earnings` | Each week: what the member's servers served, their share once the week closes, and where its payment stands |
 
 A member signs in with their wallet: the interface a wallet extension
-injects at `window.ethereum` (EIP-1193), as a Gyral driver the tests
-substitute. The first region that answers gives a nonce; the wallet signs a
+injects at `window.ethereum` (EIP-1193), as a Gyral driver. Unit tests read
+the commands sent to it; the browser tests give the browser a
+`window.ethereum` that holds a test key. The first region that answers gives a nonce; the wallet signs a
 Sign-In with Ethereum message naming this site's host, which every region's
 pool must list in `sign_in.domains`; that region gives the session, which
 works in every region, since they share the session secret. The site never
@@ -169,6 +171,10 @@ for the admin site, and every pool lists the site's origin in
 Its browser tests give the browser a wallet that holds a test key, against
 two regions of their own, and follow the fork's member tests that still
 apply.
+
+`web/journey` (`@lfm/journey`, `make journey`) runs the member's journey
+through the built member and admin sites together, against two regions and a
+dev chain ([the spec](product-specs/member-journey.md)).
 
 ## The admin and member sites' image
 
@@ -194,7 +200,8 @@ time: `pnpm -C web/apps/marketing build` runs `vite build`, then
 (`/how-it-works/` is `how-it-works/index.html`), with `404.html`,
 `config.json`, `sitemap.xml` and `robots.txt` beside them. Every page reads without scripts. Its live parts
 are components that, once scripts run, read `/config.json` and ask every
-region's public API (`/v1/public/` and the terms); before then they say what
+region's pool: its public API (`/v1/public/`), its terms (`/v1/terms`) and,
+for the footer, `/healthz`. Before then they say what
 they will show. The build gives each component its own module, so a page
 loads only the live parts it has.
 
@@ -212,7 +219,8 @@ Every page's footer says whether each region is answering. For search
 engines, every page has its title, description and canonical address, the
 home page describes the pool as an Organization in JSON-LD, the sitemap lists
 every page, and the 404 page is `noindex`. The build reads its config from
-`SITE_CONFIG`, or `public/config.json`: `{ "regions": [...], "member_site":
+`SITE_CONFIG`, or from `POOL_REGIONS`, `MEMBER_SITE` and `SITE_ORIGIN`, or
+else `public/config.json`: `{ "regions": [...], "member_site":
 "https://members.example.com", "origin": "https://open-pool.com" }`, where
 `origin` is the site's own, which canonical addresses and the sitemap name. A host
 serves `dist/static` as files, `404.html` with status 404 for any other

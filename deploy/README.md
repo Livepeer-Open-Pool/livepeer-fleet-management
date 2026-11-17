@@ -11,7 +11,7 @@ first, then [a region of Open Pool](POOL.md) over it.
 
 This is the first [scaling stage](../docs/design-docs/fleet-manager.md#scaling):
 one node, and fleet control and one relay on its host. A contract test
-installs from these files on every pull request
+installs from these files on every push to a branch
 (`TestAnOperatorInstallsFromTheExample`, `make contract`), so what this guide
 says is what runs.
 

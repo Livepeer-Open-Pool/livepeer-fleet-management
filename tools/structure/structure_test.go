@@ -21,7 +21,9 @@ func validTree() map[string]string {
 		"fleet/internal/servers/service/rules/r.go": "package rules\n",
 		"fleet/internal/providers/clock/clock.go":   "package clock\n",
 		"fleet/cmd/fleet-relay/main.go":             "package main\n",
-		".github/workflows/ci.yml":                  "jobs:\n  check:\n    runs-on: ubuntu-24.04\n",
+		// A GitHub image named by version, and the operator's own runners.
+		".github/workflows/release.yml": "jobs:\n  images:\n    runs-on: ubuntu-24.04\n",
+		".github/workflows/ci.yml":      "jobs:\n  check:\n    runs-on: xode-linux-x64\n",
 	}
 }
 

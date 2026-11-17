@@ -16,13 +16,12 @@ agents, can run at once.
 | `agent` | Server `gpu-1`'s fleet agent (`fleet/cmd/fleet-agent`): dials the relay, over QUIC when it can, and passes its requests to the fake app. It listens on no port | — |
 | `agent2`, `fakeapp2` | Server `gpu-2`, serving deployment `live-far`. Its network, `server2`, has no route to the node: there `node-public` is the agent, which carries the app's TLS connection through its tunnel, and the relay passes it to the node's TLS proxy | — |
 | `agent3` | Server `gpu-3`'s agent, which names no app in its config: it runs the apps of the desired state fleet control signs for it, with this machine's Docker (it mounts the Docker socket and runs as root), as Compose project `<project>-gpu-3`, joins their networks and routes to them. It serves deployment `applied`, the fake app from `registry`: `curl <node>/apps/relay-1-applied/app/hello` | — |
-| `registry` | A registry `dev/up.sh` pushes the fake app to, so a desired state can pin its image by digest; this machine's Docker pulls it from here for `gpu-3` | the registry port |
-| `agent-tcp` | The same agent with a QUIC address that leads nowhere, so it falls back to TCP. Only the contract test starts it (profile `fallback`) | — |
+| `registry` | A registry `dev/up.sh` pushes the fake app to, so a desired state can pin its image by digest; this machine's Docker pulls it from here for `gpu-3` | the registry port, `LFM_REGISTRY_PORT` in `dev/.state/env` |
+| `agent-tcp` | The same agent with a QUIC address that leads nowhere, so it falls back to TCP. The contract test and `make load` start it (profile `fallback`) | — |
 | `fakeapp` | A stand-in app container on the server's own network, which also reaches the node's public address: `/healthz`; `POST /v1/live/start`, which starts a live session as a live runner does, creating a channel and publishing to it; `/v1/live/events`, where the relay tells it of its sessions (`GET ?session=` lists what it was told); and a JSON echo of every other request with its headers. `curl <node>/apps/relay-1-echo/app/hello` reaches it through node, relay and tunnel | the fake app port, for poking it by hand |
 | `victoriametrics` | Metrics, scraping each service in `victoria-metrics-scrape.yaml` every 5 s | the metrics port |
 | `victorialogs` + `vector` | Logs of every container in this project; JSON log fields become queryable fields | the logs port |
 | `jaeger` | Traces: OTLP over HTTP in, query API out | the traces port; OTLP on its own |
-
 | `pool` | The pool service (`pool/cmd/pool`), region `local`: its ledger reads fleet control's usage log, from the day this worktree's stack was set up, and its API serves the operator and the sites. It mails nothing, so the admin site's sign-in code goes nowhere; `openpool` works with the pool's API token | the pool port |
 | `reader` | The redemption reader (`pool/cmd/pool-redemption-reader`), delivering what the node settled to the pool. The node is off-chain and settles nothing, so it delivers nothing | — |
 | `payments-db` | Runs once: the pinned node creates its payments database, with its own migrations, in the `payments` volume the reader reads | — |
@@ -36,9 +35,9 @@ cannot reach the fake app except through the agent's tunnel. A second server's
 network, `server2`, reaches neither the node nor the internet.
 
 Logs, metrics and traces are the Compose profile `observability`, which the dev
-scripts always turn on. The contract tests (`make contract`) start the node,
-the relay, the agents, the fake apps and the registry, as a project of their
-own on free ports, and remove it afterwards, with what `gpu-3`'s agent ran.
+scripts always turn on. The contract tests (`make contract`) start the node
+and its TLS proxy, fleet control, the relay, the agents, the fake apps and
+the registry, as a project of their own on free ports, and remove it afterwards, with what `gpu-3`'s agent ran.
 
 ## Commands
 
@@ -50,11 +49,11 @@ dev/q node /discovery        # GET any path on the node
 dev/q metrics 'up'           # MetricsQL, e.g. 'livepeer_runners' or 'rate(livepeer_http_requests_total[1m])'
 dev/q logs 'container_name:~"node" _time:10m'   # LogsQL; JSON fields too: 'event:request'
 dev/q logs 'event:session_released'            # the sessions the relay saw end
-dev/q traces fleet-relay     # the last hour of a service's traces
+dev/q traces fleet-relay     # the last hour of a service's traces; none of ours sends any yet
 make down                    # stop and delete the data
 ```
 
-Answers are JSON, for agents to parse.
+Answers are JSON, for agents to parse; `urls` and `status` answer in text.
 
 The fleet CLI drives the stack's fleet control as an operator would:
 
@@ -64,10 +63,12 @@ FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT FLEET_TOKEN=$LFM_API_TOKEN go r
 ```
 
 So does the fleet console, at <http://127.0.0.1:5173>; sign in with
-`$LFM_API_TOKEN`. The stack's fleet control allows that origin.
+`$LFM_API_TOKEN`. The stack's fleet control allows that origin. The admin
+site, below, takes port 5173 too: run one of the two at a time, since the
+second would move to 5174, the member site's.
 
 ```bash
-FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT pnpm -C web/apps/fleet-console dev
+FLEET_API_URL=http://127.0.0.1:$LFM_CONTROL_PORT pnpm -C web/apps/fleet-console dev --host 127.0.0.1
 ```
 
 `openpool` drives the stack's pool as the operator would:
@@ -83,8 +84,8 @@ site call it from `127.0.0.1:5173`, the member site from `127.0.0.1:5174`
 
 ```bash
 regions='[{"id":"local","name":"Local","api":"http://127.0.0.1:'$LFM_POOL_PORT'"}]'
-POOL_REGIONS=$regions pnpm -C web/apps/admin dev
-POOL_REGIONS=$regions pnpm -C web/apps/member dev --port 5174
+POOL_REGIONS=$regions pnpm -C web/apps/admin dev --host 127.0.0.1
+POOL_REGIONS=$regions pnpm -C web/apps/member dev --host 127.0.0.1 --port 5174
 SITE_CONFIG='{"regions":'$regions',"member_site":"http://127.0.0.1:5174","origin":"http://127.0.0.1:4173"}' pnpm -C web/apps/marketing dev
 ```
 
@@ -100,7 +101,7 @@ Their browser tests start two such regions of their own:
 
 `tools/cmd/devenv` writes `dev/.state/env` the first time: the project name
 (`lfm-` and 8 hex digits from the worktree's path), a block of 20 ports
-between 20000 and 24000 with the first 11 free, a fresh bootstrap secret,
+between 20000 and 24000 with the first 12 free, a fresh bootstrap secret,
 fleet control's API token and relay token, the pool's API token, reader token
 and session secret, and the day the pool counts from: the day it is written. Later runs reuse the file, because the stack itself
 holds those ports; delete it to choose again. A file written before a service
@@ -258,6 +259,8 @@ measurement runs, 10 s by default:
 
 - Docker with Compose 2.23 or later. Rootless Docker works: the scripts take
   the socket from `DOCKER_HOST`.
+- Go 1.27.1 or later, git and curl, which `make up` and `dev/q` use. The
+  sites' `dev` commands need Node 24, pnpm 10.33.2 and `make web-deps` first.
 - Vector reads container logs from the Docker socket, so it sees only
   containers started after it; the other services wait for it.
 - VictoriaMetrics answers with data scraped a second ago (`-search.latencyOffset=1s`),

@@ -14,8 +14,9 @@ services:
   # The orchestrator, unchanged. node.env holds its own settings: the chain,
   # its account and its payments (docs at github.com/livepeer/node). The
   # settings below are the Fleet Manager's: relays register its apps with the
-  # bootstrap secret, from runner addresses on this host's own network, and
-  # servers' apps call back to its public address. Its data directory is its
+  # bootstrap secret, which is all that lets a runner register; the runner
+  # grant lets the node send requests to a relay's private address on this
+  # host's own network; and servers' apps call back to its public address. Its data directory is its
   # volume, whichever network it is on: the payments database, with the
   # tickets it has won and not yet redeemed, and its keystore.
   node:
@@ -113,7 +114,8 @@ services:
     restart: unless-stopped
 
 networks:
-  # This host's own network. The node lets runners register from it alone.
+  # This host's own network: the one private range the node may send
+  # requests to runners in.
   default:
     ipam:
       config:

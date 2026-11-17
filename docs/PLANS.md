@@ -18,7 +18,8 @@ Beads and execution plans divide the work between them:
 
 ## An execution plan
 
-Name it after the work (`exec-plans/active/<slug>.md`) and keep these sections:
+Name it after the work (`exec-plans/active/<slug>.md`), write ``Epic: `<bead-id>` ``
+under its title, which `make docs` checks, and keep these sections:
 
 1. **Purpose**: what is true when this is done, in a few sentences.
 2. **Context**: what a newcomer needs to know first, with links.

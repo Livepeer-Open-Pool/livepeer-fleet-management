@@ -57,7 +57,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 
 | Path | What it is | Status |
 | --- | --- | --- |
-| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, their tests and the files tests upload, servers, credentials, each instance's rotation and its cap on sessions, rollouts of new specs, retiring servers, instances leaving a server, and the usage log through the Control API, on SQLite; relays follow it, test the instances connected to them, fetching the files a test uploads, count only instances in rotation and report the servers connected to them; agents do not use it yet |
+| `fleet/cmd/fleet-control` | Fleet control: Control API, database, test scheduler, usage log | started: deployments, their tests and the files tests upload, servers, credentials, each instance's rotation and its cap on sessions, rollouts of new specs, retiring servers, instances leaving a server, and the usage log through the Control API, on SQLite; relays follow it, test the instances connected to them, fetching the files a test uploads, count only instances in rotation and report the servers connected to them; agents never call it: relays carry them the desired state it signs |
 | `fleet/internal/control` | Fleet control's domain: its values, config, SQLite store and migrations, service, and the Control API's handlers | exists |
 | `fleet/internal/desired` | A server's desired state: its Docker Compose file, generated, checked against the agent's allowlist, and signed. Fleet control and the agent both import it | exists: fleet control signs it, relays carry it, agents verify, keep and run it |
 | `fleet/internal/apptest` | A deployment's test: the request, the checks on its answer, and its contract shape. Fleet control and relays both import it | exists |
@@ -71,6 +71,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/internal/agent` | The agent's domain: its apps, config, the tunnel loop with backoff, and routing the relay's requests to apps | exists |
 | `fleet/cmd/fleet` | The operator's CLI | exists: everything the console does: deployments, their tests and the files tests upload, servers, holds, caps, retirement, credentials with the agent's command, the signing key, and usage, as a table, JSON or the console's CSV |
 | `fleet/internal/cli` | The CLI's commands and its Control API client | exists |
+| `fleet/internal/money` | Money as the Fleet Manager counts it: US dollars as exact rationals, written as decimal strings | exists |
 | `pool/cmd/pool` | The pool service and its API | started: keeps the ledger of usage, read from fleet control's usage log, and of redemptions, which the reader delivers to its API (`contracts/openapi/pool-api.yaml`); closes each week into its batch, and answers the operator its windows and batches; signs members in with their wallet and the operator with a mailed code; keeps the terms of service; takes applications signed with them, and on approval registers the member's servers with fleet control; shows members their servers as fleet control sees them, issues each server's credential through it, takes members' requests for more servers, changes what a member's server runs, and caps its instances, for the operator, and retires a member's server for the operator or the member; keeps the settings the operator changes, and the audit log of every operator action; forwards the operator's fleet calls from the admin site to fleet control; tells anyone the region's terms of payout, its deployments and prices, and its leaderboard; makes each closed week's payout, which the operator approves, and sends approved payouts from the payout wallet, each payment once |
 | `pool/internal/ledger` | The ledger's domain: payout windows, the usage and redemptions booked in them, closing each window into its batch by the settlement rule, reading fleet control's usage log, and the pool's API | exists |
 | `pool/internal/signin` | Signing in: Sign-In with Ethereum for members and applicants, a code mailed to the operator, and the pool's API for both | exists |
@@ -102,6 +103,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `web/apps/marketing` | Open Pool's public site, prerendered | started: what the pool is and how it works; each region's terms of payout, deployments and prices, leaderboard and terms, live; connecting a server; joining through the member site |
 | `tools/archlint`, `tools/cmd/archlint` | The layers, logging and filesize analyzers | exists |
 | `tools/docscheck`, `tools/cmd/docscheck` | The knowledge-base checks | exists |
+| `tools/contractgen`, `tools/cmd/contractgen` | `make generate`: the Go types and Zod schemas, from `contracts/schemas` | exists |
 | `tools/structure` | Module and layout checks, run as tests | exists |
 | `tools/release` | Checks that a version tag publishes every image the operator's install names, run as a test | exists |
 | `dev/` | Boots the whole system per worktree, with logs, metrics and traces | exists |
@@ -146,7 +148,7 @@ depends only forward:
 
 ```text
 types → config → store → service → runtime
-            providers ──┘   (logging, auth, telemetry, clock)
+            providers ──┘   (logging, the tunnel, sessions, mail, the audit log, the clock)
 ```
 
 - **types**: values and their parsing. No I/O.
@@ -178,11 +180,11 @@ how to fix it.
 | Check | Enforces | Code |
 | --- | --- | --- |
 | `layers` | The import rules above | `tools/archlint/layers.go` |
-| `logging` | Internal code logs through the `*slog.Logger` it is given: no `fmt.Print*`, `print`, the `log` package, or slog's global logger outside providers | `tools/archlint/logging.go` |
+| `logging` | Internal code logs through the `*slog.Logger` it is given: no `fmt.Print*`, `print` or the `log` package anywhere in an internal tree, and slog's global logger only in providers | `tools/archlint/logging.go` |
 | `filesize` | At most 500 lines in a code file and 800 in a test file; generated files are exempt | `tools/archlint/filesize.go` |
 | Structure tests | Module paths match their folders; `fleet` and `pool` never require each other; internal trees hold only domains, layers and providers; no workflow runs on a label such as `ubuntu-latest`, which GitHub moves to a newer image | `tools/structure` |
 | The release | Every image of ours a Compose file in `deploy/` names, the agent's in fleet control's config included, is one `.github/workflows/release.yml` publishes, from a Dockerfile that is there; every CLI a guide in `deploy/` fetches from the release is one `make cli-binaries` builds, the fleet and openpool CLIs for each system the release ships, with their SHA-256 sums | `tools/release`, `Makefile` |
-| Docs checks | Links and anchors resolve; design docs, specs and completed plans are indexed, with statuses that match; active plans name their epic; `AGENTS.md` stays under 120 lines and names only real paths | `tools/docscheck` |
+| Docs checks | Links and anchors resolve; design docs, specs, and active and completed plans are indexed, with statuses that match; active plans name their epic; `AGENTS.md` stays at 120 lines or fewer and names only real paths; every make command a doc gives names a real target, and `README.md` lists every target `make help` prints | `tools/docscheck` |
 | Generated contracts | The Go types and Zod schemas match `contracts/schemas` | `tools/contractgen` |
 | Contract with the node | A relay registers with the pinned node image; the node lists its app once an agent connects, and proxies a request through relay and tunnel to an app only the agent can reach; each agent accepts the desired state fleet control signed for it, and one runs its apps with Docker, which serve requests through the node; a new spec reaches that server through a rollout; payment headers stop at the relay; the relay logs the session; a live session's app publishes media to the node over its public address, directly or, from a server with no route to the node, through its tunnel; an app is told when its session is reserved and released; a session through the node becomes a usage record in fleet control's log, worth its time at its price; a relay that fell behind on the node's events reads those the node still holds, the newest among them; an agent leaving removes the app, and the node releases its persistent sessions; a killed relay re-attaches; an instance enters rotation once its test passes, and one whose test fails never does; an instance held out of rotation takes its capacity off the node, and one capped takes only as many sessions as its cap; a credential replaced in fleet control disconnects its server at once; an instance taken off its server finishes its session and then goes; a retired server finishes its session and is then refused | `fleet/contracttest` |
 | Contract with the node's database | The pinned node creates its payments database with its own migrations; the redemption reader accepts exactly those, by checksum, reads the tickets settled in it and delivers them to the pool's API, which books each once, in its window, and none from before the pool counts; of tickets whose redemption is in each phase the node's redeemer writes, or settled by a replacement transaction, only the settled ones arrive, each once, with the transaction that settled them; the week closes into the batch the settlement rule gives | `pool/contracttest` (`make contract`) |
@@ -190,7 +192,7 @@ how to fix it.
 | Contract with fleet control's usage log | Usage a relay delivers twice to a fleet control built from the checkout is read by the pool's ledger a page at a time, with the pool restarted between pages, and booked once, each record in the window it ended in and none from before the pool counts | `pool/contracttest` (`make contract`) |
 | Contract with Docker | The agent's Compose driver brings a file up, leaves running apps alone when applied again, removes the apps and networks a file drops, and joins and leaves its apps' networks | `fleet/internal/agent/store` (`make contract`) |
 | Contract round trips | Go and Zod both accept every valid example unchanged and refuse every invalid one; the OpenAPI document is valid | `contracts/contracts_test.go`, `web/packages/contracts/test`, `tools/contractgen` |
-| Web | `tsc` and the tests of every web package | `web/` |
+| Web | `tsc`, the tests and the build of every web package (`make web-check`) | `web/` |
 | The console in a browser | The built console, served with its Content-Security-Policy, reaches a real fleet control on another origin: it signs in, manages servers and deployments, uploads a file a test sends, and shows usage a relay delivered. A script error, or a request the browser blocks for CORS or the policy, fails the test | `web/apps/fleet-console/e2e` (`make web-browser`) |
 | The operator's install | `deploy/compose.yaml`, with this checkout's images under the release's names, starts the node, fleet control, a relay, the console and Caddy; the fleet CLI adds a deployment and two servers, and each server runs the command its credential came with: one reaches the relay over QUIC, trusting the certificate the command carries, the other over the WebSocket through Caddy; a request through the node's public address reaches their app; the console names that fleet control | `fleet/contracttest` (`make contract`) |
 | The pool's install | `deploy/compose.yaml` with `pool.yaml` and `sites.yaml` over it, chosen by `COMPOSE_FILE` as the guide says, with this checkout's images under the release's names: a wallet signs in and applies through the pool's public address; the operator signs in from the admin site's origin with a mailed code, and approves with `openpool`; the member's server runs the command its credential came with and serves a request through the node; the pool books that usage and a redemption the reader read from the node's database in the node's volume; the payout wallet answers on its chain; each site is served at its name, listing the region | `pool/contracttest` (`make contract`) |
@@ -209,12 +211,16 @@ request.
 
 ## Cross-cutting concerns
 
-- **Observability.** Structured logs (`log/slog`, fixed field names), Prometheus
-  metrics, OpenTelemetry traces. Every worktree can boot its own local stack to
-  query them. See [`docs/RELIABILITY.md`](docs/RELIABILITY.md).
-- **Configuration.** Files and environment, parsed and validated at start;
-  secrets only from files. See [`docs/SECURITY.md`](docs/SECURITY.md).
-- **Time.** Domain code takes a clock from providers. Durations use monotonic
+- **Observability.** Structured logs (`log/slog`, fixed field names). Our
+  services send no metrics or traces yet; the node sends metrics. Every
+  worktree can boot its own local stack to query them. See
+  [`docs/RELIABILITY.md`](docs/RELIABILITY.md).
+- **Configuration.** Files and environment, parsed and validated at start.
+  Services read secrets only from files; the agent's credential comes in the
+  environment its start command sets, and the CLIs take a token from a file
+  or the environment. See [`docs/SECURITY.md`](docs/SECURITY.md).
+- **Time.** Domain code never reads the clock itself: the pool takes one from
+  `providers/clock`, and fleet services take a `Now` function. Durations use monotonic
   time; ordering never relies on wall clocks across machines.
 - **Errors.** Typed at the boundary, translated once at the runtime layer, never
   leaking a dependency's error text to a client.
@@ -228,6 +234,10 @@ request.
 | Gyral | 0.3.10 | The web framework |
 | `gorilla/websocket`, `hashicorp/yamux` | v1.5.3, v0.1.2 | The TCP 443 tunnel, as the go-livepeer pool ran it |
 | `quic-go/quic-go` | v0.64.1 | The QUIC tunnel |
-| `modernc.org/sqlite` | v1.61.0 | Fleet control's database, in pure Go |
+| `modernc.org/sqlite` | v1.61.0 | Fleet control's and the pool's databases, and the reader's view of the node's, in pure Go |
+| `ethereum/go-ethereum` | v1.17.10 | The pool's payout wallet, and wallet sign-in |
+| Go; Node.js and pnpm | 1.27.1; 24 and 10.33.2 | The toolchains (`go.work`, `web/package.json`) |
+| Playwright; Zod | 1.58.2; 4.6.7 | The browser tests; parsing in the web |
+| Caddy | 2.11.7 | TLS in front of the install (`deploy/compose.yaml`) |
 
 Copies of their documents are in [`docs/references/`](docs/references/index.md).

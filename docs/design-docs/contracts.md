@@ -2,8 +2,9 @@
 
 Status: accepted (2026-11-06).
 
-The Fleet Manager, Open Pool and the web sites exchange a few shapes: usage
-records, redemptions, pages of the usage log, errors. Each is defined once, as a
+The Fleet Manager, Open Pool and the web sites exchange every body of the
+Control API and the pool's API: deployments, servers, usage records,
+redemptions, applications, payouts, errors. Each is defined once, as a
 JSON Schema in `contracts/schemas/`, and both sides use code generated from it,
 so a Go relay and a TypeScript page accept and refuse the same documents.
 

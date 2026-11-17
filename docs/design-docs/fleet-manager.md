@@ -17,7 +17,7 @@ orchestrator, for pool and non-pool operators alike. Companions:
 | Media | Option C: the app dials the node directly for callbacks and live-video media; a server whose network blocks that sends the same calls through its tunnel. See [media path](media-path.md). |
 | Scale | Relays are shards from day one, and fleet control is a separate part. Start with one of each per node; add relays and nodes as the fleet grows. Each server serves one node. |
 | Settlement | The pot from each node's `payments.sqlite`; weights from metered usage in USD; 7-day calendar windows. See [settlement](settlement.md). |
-| Tests of servers | Sent by fleet control, through a relay, straight to one server. Paid test sessions through the node, for live-video apps, are a later addition. |
+| Tests of servers | Sent by each relay, on its own schedule, straight to every instance connected to it. Fleet control holds each deployment's test and decides rotation from the results. Paid test sessions through the node, for live-video apps, are a later addition. |
 | What servers run | Containers the catalog describes. Relays forward `reserved` and `released` to apps that need them. |
 | Language | Go for fleet control, relays, the agent, the CLI and the pool. Web in TypeScript with Gyral and Zod. |
 | Operator tools | The Control API, a CLI and the fleet console, all in the first build. The pool's admin site reuses the console's fleet pages. |
@@ -30,15 +30,15 @@ boundary is where bugs start.
 | Term | Means |
 | --- | --- |
 | GPU server | One box, owned by a member or by the operator. |
-| Fleet agent | The process on a server: opens the tunnel, applies the desired state with Docker Compose, reports. |
-| Deployment | A capability served by a pinned container and model revision, with its envelope, mode, test and price. |
+| Fleet agent | The process on a server: opens the tunnel and applies the desired state with Docker Compose. It reports nothing itself: fleet control learns of a server from the relay it is connected to, and from its tests. |
+| Deployment | A capability served by a pinned container and model revision, with its mode, test and price. Its envelope is not carried yet (`lfm-008`). |
 | Instance | One deployment running on one server. The go-livepeer pool called this a runner. |
 | Rotation | Whether an instance takes new sessions. Fleet control decides it from test results by its rules, and enforces it; an operator, or the pool's bans, hold an instance where they choose. |
 | Relay | A Fleet Manager shard: holds servers' tunnels, registers their deployments with the node, routes sessions, meters usage. To the node, a relay is a runner. |
 | Fleet control | The Fleet Manager's durable state and API, one per region. |
 | Usage record | What one session, or one instance's single-shot requests in one minute, was worth at the agreed price. |
 | Runner | The node's word for whoever registers apps. Here, always a relay. |
-| App (node) | One registration on the node. Here, one deployment and GPU model on one relay. |
+| App (node) | One registration on the node. Here, one deployment on one relay. |
 | Capability | What an app does, from the live runner standard's list (`chat`, `video-transcode`, …). The node's `App` field. |
 | Envelope | The live runner standard's registration metadata: contract version, model, wire profiles, `deployment_revision`. |
 | Member, applicant, trust policy, pot, window | Pool words; see [settlement](settlement.md) and the [member journey](../product-specs/member-journey.md). |
@@ -50,7 +50,7 @@ boundary is where bugs start.
 | Fleet Manager | Servers, credentials, deployments, prices, which instance runs where, rotation, sessions in flight, usage | Supporting, and a product of its own | Adapts to the node and translates at the relays. Offers the pool a Control API and a usage feed. |
 | Pool | Applicants, members, terms, trust policy, ledger, payouts, public pages | Core | A client of the Fleet Manager. Reads the node's database through a guarded, read-only reader. |
 | `livepeer/node` | Registration, sessions, payments, ticket redemption | External | Upstream; nothing in it changes. |
-| Live runner standard | Capabilities, the envelope, wire profiles | Shared language | Relays pass each deployment's envelope through unchanged, so customer gateways find it. |
+| Live runner standard | Capabilities, the envelope, wire profiles | Shared language | Relays are to pass each deployment's envelope through unchanged, so customer gateways find it. Not built yet (`lfm-008`): a registration carries the capability, mode, capacity and price. |
 | Customer side | Gateways, signers, the clearinghouse | External | No integration beyond the node's public API. |
 
 ## Components
@@ -69,11 +69,12 @@ flowchart LR
     ep["Runner endpoint"]
     tun["Tunnel endpoint"]
     out["Usage outbox"]
+    tester["Tester"]
   end
   subgraph sgCtl["Fleet control, one per region"]
     api["Control API"]
     fleet["Servers, credentials, deployments, prices, rotation"]
-    tests["Test scheduler"]
+    tests["Tests and their results"]
     log["Usage log"]
   end
   subgraph sgSrv["GPU server"]
@@ -102,7 +103,9 @@ flowchart LR
   out -->|"usage records"| log
   fleet -->|"config"| reg
   fleet -->|"credentials, desired state"| tun
-  tests -->|"run a test"| tun
+  tests -->|"each deployment's test"| tester
+  tester -->|"run a test"| tun
+  tester -->|"results"| tests
   api --> fleet
   api --> tests
   console --> api
@@ -116,15 +119,15 @@ flowchart LR
 
 | Component | Lives in | Owns |
 | --- | --- | --- |
-| Registrar | Relay | The node's view of this relay: one app registration per deployment and GPU model, with capacity summed over the in-rotation instances connected here, at the operator's price. Keeps stable app ids, so discovery URLs survive restarts. |
-| Session router | Relay | Binds each session to one instance and frees the slot when it ends. In memory; rebuilt from the node's session list after a restart. |
+| Registrar | Relay | The node's view of this relay: one app registration per deployment, with capacity summed over the in-rotation instances connected here, at the operator's price. Keeps stable app ids, so discovery URLs survive restarts. |
+| Session router | Relay | Binds each session to one instance and frees the slot when it ends. In memory, and lost with the relay: a session still open on the node is bound again by its next request. |
 | Runner endpoint | Relay | The `runner_url` the node dials. Finds the session's server, strips payment headers, forwards over the tunnel. |
 | Tunnel endpoint | Relay | Accepts servers' outbound connections (QUIC, with TCP 443 as fallback) and checks each server's credential. |
 | Usage outbox | Relay | Usage records written locally in batches and delivered to fleet control at least once. |
 | Control API | Fleet control | Servers, credentials, deployments, prices, assignments, rotation and tests. |
-| Tester | Relay | Sends each deployment's test straight to the app on every instance connected here, when its server connects and every 10 minutes, and reports the results to fleet control, which decides rotation. |
+| Tester | Relay | Sends each deployment's test straight to the app on every instance connected here, when its server connects and every 10 minutes, or every 30 seconds while it is out of rotation, and reports the results to fleet control, which decides rotation. |
 | Usage log | Fleet control | Every usage record, append-only and numbered, read by the pool with a cursor. |
-| Fleet agent | GPU server | Opens the tunnel, applies the signed desired state, reports. Under fallback A, routes the node's hostname through the tunnel. Started by the one command each credential comes with: the published image, run with the Docker socket, the credential, the relays' addresses, the relays' QUIC certificate where no public authority signed it, and fleet control's public key in its environment. |
+| Fleet agent | GPU server | Opens the tunnel and applies the signed desired state. Where its config names a fallback listener, carries every connection it accepts there through the tunnel to the node ([media path](media-path.md)). Started by the one command each credential comes with: the published image, run with the Docker socket, the credential, the relays' addresses, the relays' QUIC certificate where no public authority signed it, and fleet control's public key in its environment. |
 | Fleet console and CLI | Operator tools | The operator's view of servers, deployments, prices, rotation, tests and usage, through the Control API. |
 | Trust policy | Fleet control and pool | Probation, promotion and suspension are fleet control's rules, the same for every server. The pool adds what concerns a member rather than an instance: a ban holds every instance of the member's servers out of rotation and replaces their credentials, and lifting it releases those holds. |
 | Redemption reader | Pool, on the node's host | Reads settled tickets without writing; refuses unknown schema versions; gives the ledger the pot. |
@@ -145,8 +148,8 @@ rebuilt from it.
 | Bans | Pool database | Fleet control's holds and credentials. |
 | Batches and payments | Pool database | The transfers on chain. |
 
-A usage record's id is the relay's id with the session id, or the instance with
-the minute for single-shot traffic. A redemption's id is the ticket's signature.
+A usage record's id is the relay's id with the session id, or the relay, the
+instance, the minute and the price for single-shot traffic. A redemption's id is the ticket's signature.
 The pool reads the usage log by number, so no broker is needed until more than
 one service consumes usage.
 
@@ -158,7 +161,9 @@ service.
 
 - **Binding.** A session is bound when the node reports it `reserved`, or when
   the first request carrying its id arrives, whichever comes first. The router
-  picks the in-rotation instance with the fewest sessions, ties at random.
+  picks the connected server in rotation for the deployment that holds the
+  fewest sessions, ties at random. It counts a server's sessions across every
+  deployment it runs, and holds that count to the instance's cap (`lfm-zuq`).
 - **Lost events.** The node publishes `reserved` and `released` as trickle
   segments on the o2r channel, which holds only its four newest. A relay
   more than four events behind has lost the older ones, so under a burst
@@ -182,8 +187,9 @@ service.
   and stall its heartbeat.
 - **Metering.** Usage accumulates in memory and reaches the relay's outbox once a
   second. Single-shot requests are summed per instance per minute.
-- **Grouping.** One registration covers every instance of a deployment with the
-  same GPU model on a relay, since signers filter discovery by GPU name.
+- **Grouping.** One registration covers every instance of a deployment on a
+  relay. Grouping by GPU model, for signers that filter discovery by GPU name,
+  is not built (`lfm-epy`).
 
 ## Sequences
 
@@ -197,12 +203,10 @@ sequenceDiagram
   participant C as Fleet control
   participant N as livepeer/node
   G->>R: open tunnel with the server's credential (outbound)
-  R->>C: check the credential, fetch the server's desired state
-  C-->>R: server, owner, assigned deployments
+  R->>R: check the credential against the catalog fleet control gave it
   R-->>G: signed desired state
   G->>G: docker compose up
-  G->>R: report: containers running, GPUs found
-  R->>C: report
+  R->>C: status: this server is connected
   R->>G: the deployment's test, over the tunnel, straight to the app
   G-->>R: answer
   R->>C: test result
@@ -226,8 +230,8 @@ relay holding the retiring server reports, knowing of the retirement, that
 no session is left on it, or once no relay has reported it for 20 seconds,
 fleet control removes it, and its relay closes its tunnel.
 
-A deployment's container spec (image, command, environment, GPUs, shared
-memory, cache path) is its version, and each instance keeps the spec its
+A deployment's container spec (image, command, environment, port, GPUs,
+shared memory, cache path) is its version, and each instance keeps the spec its
 server was last given. When the spec changes, a rollout moves the instances
 a quarter at a time, at least one, idle ones first: each is held out of
 rotation, given the new spec once its relay reports no session left on it,
@@ -294,6 +298,6 @@ from one machine that also ran the node, the agents and the apps; run
 
 The node's limits per instance, read at v1.0.7: 256 runners, 512 apps per
 runner, 1,024 apps, 10,000 concurrent sessions, capacity at most 10,000 per app.
-Grouping by deployment and GPU model keeps registrations far below them. With
+One registration a deployment keeps registrations far below them. With
 media going directly to the node, a relay carries requests and responses only,
 so its limits are connections and request rate, not video bandwidth.

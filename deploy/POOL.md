@@ -9,7 +9,7 @@ pool's three sites, to that install.
 A region that runs the go-livepeer pool today moves over as
 [its runbook](MOVING-FROM-THE-FORK.md) says.
 
-A contract test installs from these files on every pull request
+A contract test installs from these files on every push to a branch
 (`TestAPoolOperatorInstallsFromTheExample`, `make contract`): a wallet applies
 through the pool's public address, the operator approves it, and the member's
 server serves a request through the node.
@@ -50,6 +50,9 @@ calls need their wallet's session.
   ([its step 7](README.md#7-a-node-that-charges)). The pool pays members from
   what the node redeems; beside a node that charges nothing there is nothing
   to pay, and the reader finds no payments database to read.
+- A node that redeems its own tickets, its default: leave `RedeemerURL`
+  unset. The reader reads what the node itself redeemed; a node that forwards
+  its tickets to a standalone redeemer is not supported yet.
 - An orchestrator that keeps its fees: a fee share of 0% to delegators on
   chain. The pool counts everything the node redeems as the pot and pays
   members from it; what delegators take would come out of your commission
@@ -101,7 +104,10 @@ POOL_REGIONS='[{"id":"us-east","name":"US East","api":"https://us-east.pool.exam
 
 `.env.example` lists these, with the defaults you can change: the commission
 a new pool starts with (15%), the chain payouts are made on (Arbitrum One),
-and the mail API.
+the mail API, and the port the pool's API takes on 127.0.0.1 (`POOL_PORT`).
+If `HTTPS_PORT` is not 443, set `PUBLIC_PORT_SUFFIX` to it, as `:8443`: the
+sites' addresses then carry the port, and without it wallet sign-in and the
+browsers' calls are refused.
 
 ## 2. Make the secrets
 
@@ -182,9 +188,12 @@ ones are this region's own, and optional.
 
 Then open the admin site, `https://admin.example.com`, and sign in with
 `OPERATOR_EMAIL`. The pool mails you a six-digit code, good once for ten
-minutes. Everything `openpool` does, the admin site does too, across every
-region, with the fleet console's pages for each region's servers and
-deployments.
+minutes. What `openpool` does for applications, requests, members, payouts,
+terms, settings and the audit log, the admin site does too, across every
+region, with the fleet console's pages for each region's servers, deployments
+and usage. The open week, and what a closed week pays line by line before
+you approve it, are the CLI's: `./openpool windows` and
+`./openpool batch <monday>`.
 
 Add the deployments members' servers will run as
 [the Fleet Manager's guide](README.md#5-add-a-deployment-and-a-server) says,
@@ -208,7 +217,11 @@ with the fleet CLI or on the admin site's fleet pages.
 
 A member's servers are their own in fleet control too: change what they run,
 cap them or retire them through the pool (`./openpool help`), which keeps its
-own record of them.
+own record of them. The pool is also where you decide a member's request for
+another server (`./openpool requests`, `approve-request`), ban a member
+(`./openpool ban <id> <reason>`), and change the commission
+(`./openpool set-commission 0.2`): `COMMISSION` in `.env` only sets what a new
+pool starts with.
 
 ## 6. Paying members
 
@@ -222,7 +235,10 @@ and the rest is split by the value of what each member's servers served.
    <owner>`), then approve it (`./openpool approve-payout <monday>`).
 3. The payout wallet pays each line once, in a transaction of its own. If the
    wallet cannot cover a payment, the payout says how much to add, and
-   sending resumes once it is there.
+   sending resumes once it is there. If a payment fails, the payout says why;
+   put it back in line with `./openpool retry <monday>`.
+
+To pay without approving each week, `./openpool set-approval off`.
 
 [Settlement](../docs/design-docs/settlement.md) has the rule in full, and
 [RELIABILITY](../docs/RELIABILITY.md) what each failure looks like and how
@@ -243,6 +259,11 @@ and **the same `secrets/session_secret` file**. Then add the region to
 `POOL_REGIONS` on the host that serves the sites, and run
 `docker compose up -d` there. Each region keeps its own members, ledger and
 payout wallet; the sites show them side by side.
+
+Publish the terms in the new region too, from the same file: with `openpool`
+pointed at its pool, or from the admin site's terms page, which sends the
+whole pool's terms to every region. A region without them takes no
+applications.
 
 ## Keeping it running
 
