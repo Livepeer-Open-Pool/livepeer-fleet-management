@@ -141,14 +141,16 @@ func (m *Meter) endLocked(session string, s metered, at time.Time) {
 }
 
 // Checkpoint is what the meter holds at at, for a relay to keep: what it
-// books if the relay stops before it is taken.
+// books if the relay stops before it is taken, and each open session's
+// token, to end it on the node then.
 func (m *Meter) Checkpoint(at time.Time) types.MeterCheckpoint {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	c := types.MeterCheckpoint{At: at, Open: []types.OpenSession{}, Done: append([]types.UsageRecord{}, m.done...),
 		Requests: []types.RequestCount{}}
 	for session, s := range m.open {
-		c.Open = append(c.Open, types.OpenSession{Session: session, Server: s.server, Owner: s.owner, Deployment: s.deployment, Start: s.start})
+		c.Open = append(c.Open, types.OpenSession{Session: session, Token: m.Fleet.TokenOf(session), Server: s.server, Owner: s.owner,
+			Deployment: s.deployment, Start: s.start})
 	}
 	sort.Slice(c.Open, func(i, j int) bool { return c.Open[i].Session < c.Open[j].Session })
 	for b, n := range m.buckets {

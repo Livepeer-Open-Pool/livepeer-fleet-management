@@ -1,6 +1,7 @@
 package service
 
 import (
+	"errors"
 	"log/slog"
 	"strings"
 	"sync"
@@ -33,6 +34,17 @@ type Sessions struct {
 	mu     sync.Mutex
 	open   map[string]opened    // session id → its app, and when it was reserved
 	ended  map[string]time.Time // sessions ended lately, by when, so late events change nothing
+	lost   map[string]lostAt    // sessions a stopped relay held, until the node lets them go
+}
+
+// ErrEnded refuses a request for a session the relay ended when it started
+// again: it held the session when it stopped, and has booked it.
+var ErrEnded = errors.New("the session ended when its relay restarted")
+
+// lostAt is a lost session's app, and when the relay started refusing it.
+type lostAt struct {
+	app string
+	at  time.Time
 }
 
 // endedFor is how long an ended session is remembered: far longer than an
@@ -42,7 +54,8 @@ const endedFor = 10 * time.Minute
 // NewSessions returns an empty session table for the relay relayID, binding
 // and freeing sessions in fleet.
 func NewSessions(fleet *Fleet, relayID string, log *slog.Logger) *Sessions {
-	return &Sessions{fleet: fleet, prefix: relayID + "-", log: log, open: map[string]opened{}, ended: map[string]time.Time{}}
+	return &Sessions{fleet: fleet, prefix: relayID + "-", log: log, open: map[string]opened{}, ended: map[string]time.Time{},
+		lost: map[string]lostAt{}}
 }
 
 func (s *Sessions) now() time.Time {
@@ -60,6 +73,9 @@ func (s *Sessions) now() time.Time {
 func (s *Sessions) Observe(e nodetypes.SessionEvent) {
 	deployment, ours := strings.CutPrefix(e.AppID, s.prefix)
 	s.mu.Lock()
+	if e.Kind == nodetypes.Released {
+		delete(s.lost, e.Session) // the node has let it go: no request for it can come
+	}
 	if _, ended := s.ended[e.Session]; ended {
 		s.mu.Unlock()
 		return
@@ -112,6 +128,12 @@ func (s *Sessions) opened(deployment, server string, e nodetypes.SessionEvent) {
 // reserved has not come, late or lost, the session opens here as a reserved
 // would open it, so its usage is metered either way.
 func (s *Sessions) Bind(deployment, session, token string) (string, Link, error) {
+	s.mu.Lock()
+	_, lost := s.lost[session]
+	s.mu.Unlock()
+	if lost {
+		return "", nil, ErrEnded
+	}
 	server, link, err := s.fleet.Bind(deployment, session, token)
 	if err != nil {
 		return server, link, err
@@ -131,6 +153,16 @@ func (s *Sessions) Bind(deployment, session, token string) (string, Link, error)
 	return server, link, nil
 }
 
+// Lose refuses a deployment's session from now on: one a relay held when it
+// stopped, and booked when it started again. Bound afresh it would be
+// metered a second time under the record id already booked. It is refused
+// until the node releases it, or a heartbeat's answer no longer lists it.
+func (s *Sessions) Lose(deployment, session string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.lost[session] = lostAt{app: s.prefix + deployment, at: s.now()}
+}
+
 // Answered ends a single-shot session once the relay has answered its one
 // request, as the node's released would: that may come late, or not at all,
 // and then changes nothing.
@@ -139,7 +171,8 @@ func (s *Sessions) Answered(deployment, session string) {
 }
 
 // Reconcile ends, as released now, the open sessions of each app in listed
-// that the node no longer lists: their release was lost. listed is a
+// that the node no longer lists: their release was lost. It forgets the lost
+// sessions the node no longer lists, too (Lose). listed is a
 // heartbeat answer's live sessions per app, for a heartbeat sent at sent;
 // sessions first seen after sent are kept, as the node may not have listed
 // them yet, and apps the answer leaves out are not touched. It answers how
@@ -162,6 +195,11 @@ func (s *Sessions) Reconcile(listed map[string][]string, sent time.Time) int {
 	for session, at := range s.ended {
 		if now.Sub(at) > endedFor {
 			delete(s.ended, session)
+		}
+	}
+	for session, l := range s.lost {
+		if !live[session] && l.at.Before(sent) {
+			delete(s.lost, session)
 		}
 	}
 	s.mu.Unlock()

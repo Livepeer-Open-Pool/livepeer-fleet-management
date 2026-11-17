@@ -417,6 +417,17 @@ func (f *Fleet) ServerOf(session string) (string, bool) {
 	return "", false
 }
 
+// TokenOf is the token the node gave a bound session, with which a runner
+// stops it; empty when it never arrived.
+func (f *Fleet) TokenOf(session string) string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if b := f.bound[session]; b != nil {
+		return b.token
+	}
+	return ""
+}
+
 // Release frees a session's place on its server, once the node has ended it.
 func (f *Fleet) Release(session string) {
 	f.mu.Lock()

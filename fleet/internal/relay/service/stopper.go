@@ -2,8 +2,12 @@ package service
 
 import (
 	"context"
+	"errors"
 	"log/slog"
+	"net/http"
 	"time"
+
+	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
 )
 
 // stopTimeout bounds one call to the node's stop callback, and stopsAtOnce
@@ -32,7 +36,13 @@ func Stopper(node Node, relayID string, log *slog.Logger) func(deployment, sessi
 			defer func() { <-turns }()
 			ctx, cancel := context.WithTimeout(context.Background(), stopTimeout)
 			defer cancel()
-			if err := node.StopSession(ctx, appID, session, token); err != nil {
+			err := node.StopSession(ctx, appID, session, token)
+			var refusal *nodetypes.Refusal
+			if errors.As(err, &refusal) && refusal.Status == http.StatusNotFound {
+				log.Info("the node had already let the session go", "event", "session_gone", "app_id", appID, "session_id", session)
+				return
+			}
+			if err != nil {
 				log.Warn("the node did not stop a dropped session", "event", "session_stop_failed",
 					"app_id", appID, "session_id", session, "error", err)
 				return

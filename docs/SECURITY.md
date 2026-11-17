@@ -62,6 +62,9 @@ Who can reach what, and which secret lives where.
   created the first time with mode 0600. Agents are installed with its public
   half (`GET /v1/signing-key`), so losing the file means installing every
   agent again.
+- A relay keeps, in its state directory, the token of each session it has
+  open, in its meter's checkpoint, readable by its owner alone: with it a
+  relay that starts again releases the session on the node.
 - A relay keeps the runner credential the node issued it in its state
   directory, in a file only the relay's user can read (mode 0600), so a restart
   re-attaches to its registration. Unregistering deletes it.

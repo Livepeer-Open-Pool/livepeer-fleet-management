@@ -80,21 +80,24 @@ func run(ctx context.Context, path string) error {
 		fleet.Update(cat)
 		log.Info("serving the kept catalog until fleet control answers", "event", "catalog_kept", "revision", cat.Revision)
 	}
-	fleet.OnDrop = service.Stopper(node, cfg.RelayID, log)
+	stop := service.Stopper(node, cfg.RelayID, log)
+	fleet.OnDrop = stop
 	sessions := service.NewSessions(fleet, cfg.RelayID, log)
 	sessions.OnEvent = runtime.SessionEvents(fleet, log)
 	// Usage: metered from the node's session events and the requests that come
 	// before them, kept in the outbox in the
 	// state directory, and delivered to fleet control at least once.
 	// What a relay that stopped had open is booked from its meter's last
-	// checkpoint, ended then, before anything new is metered.
+	// checkpoint, ended then, before anything new is metered; and each of
+	// those sessions, which the node still holds, is released on the node.
 	meter := &service.Meter{Fleet: fleet, RelayID: cfg.RelayID}
 	sessions.Meter = meter
 	outbox, checkpoints := relaystore.NewOutbox(cfg.StateDir), relaystore.NewMeterCheckpoints(cfg.StateDir)
-	if booked, err := service.BookCheckpoint(meter, checkpoints, outbox); err != nil {
+	if booked, lost, err := service.BookCheckpoint(meter, checkpoints, outbox); err != nil {
 		log.Error("could not book the usage the relay held when it stopped", "event", "usage_unrecovered", "error", err)
-	} else if booked > 0 {
-		log.Info("booked the usage the relay held when it stopped", "event", "usage_recovered", "records", booked)
+	} else if booked > 0 || len(lost) > 0 {
+		log.Info("booked the usage the relay held when it stopped", "event", "usage_recovered", "records", booked, "sessions_ended", len(lost))
+		service.EndLost(sessions, lost, stop)
 	}
 	handler := runtime.Handler(fleet, sessions, log)
 

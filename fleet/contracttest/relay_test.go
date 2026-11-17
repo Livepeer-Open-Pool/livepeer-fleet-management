@@ -320,7 +320,7 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
-	t.Run("a relay killed mid-session comes back, books the session it lost, and serves", func(t *testing.T) {
+	t.Run("a relay killed mid-session comes back, books the session it lost, ends it on the node, and serves", func(t *testing.T) {
 		lost, _ := reserve(t, stack, "relay-1-live")
 		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {
 			return hasRecord(stack.logs("relay", time.Time{}), "session_reserved", lost)
@@ -351,9 +351,12 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 			body, err := get(stack.node + "/discovery")
 			return err == nil && strings.Contains(body, "/apps/relay-1-live/session")
 		})
-		// The node holds the lost session until it is stopped; once it is, live
-		// takes its two sessions again.
-		stop(t, stack, "relay-1-live", lost)
+		// The node went on holding the lost session, which the relay can no
+		// longer place; the relay releases it there, so the customer stops
+		// paying, and live takes its two sessions again.
+		waitFor(t, "the restarted relay to stop the lost session on the node", 30*time.Second, func() bool {
+			return hasRecord(stack.logs("relay", restarted), "session_stopped", lost)
+		})
 		tryReserve := func(app string) (string, bool) {
 			resp, err := http.Post(stack.node+"/apps/"+app+"/session", "application/json", nil)
 			if err != nil {
