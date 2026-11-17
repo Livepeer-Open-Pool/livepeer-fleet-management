@@ -167,6 +167,7 @@ configs:
     content: |
       {
         "relay_id": "relay-1",
+        "version": "fleet-relay/${FLEET_VERSION}",
         "listen": ":7000",
         "public_url": "http://relay:7000",
         "tunnel_listen": ":7443",

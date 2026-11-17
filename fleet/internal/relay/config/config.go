@@ -37,11 +37,11 @@ type Config struct {
 	NodeMetricsURL   string `json:"node_metrics_url"`
 	SecretFile       string `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
 	StateDir         string `json:"state_dir"`                  // what the relay keeps across restarts
-	Version          string `json:"version"`
-	ControlURL       string `json:"control_url"`        // fleet control, which says what the relay serves
-	ControlTokenFile string `json:"control_token_file"` // holds the relays' token for fleet control
-	ControlToken     string `json:"-"`                  // read from ControlTokenFile
-	BootstrapSecret  string `json:"-"`                  // read from SecretFile; never in the config itself
+	Version          string `json:"version"`                    // what the relay tells the node it is; the install names its release
+	ControlURL       string `json:"control_url"`                // fleet control, which says what the relay serves
+	ControlTokenFile string `json:"control_token_file"`         // holds the relays' token for fleet control
+	ControlToken     string `json:"-"`                          // read from ControlTokenFile
+	BootstrapSecret  string `json:"-"`                          // read from SecretFile; never in the config itself
 }
 
 var relayID = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
