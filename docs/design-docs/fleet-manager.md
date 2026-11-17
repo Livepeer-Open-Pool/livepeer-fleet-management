@@ -161,9 +161,10 @@ service.
 
 - **Binding.** A session is bound when the node reports it `reserved`, or when
   the first request carrying its id arrives, whichever comes first. The router
-  picks the connected server in rotation for the deployment that holds the
-  fewest sessions, ties at random. It counts a server's sessions across every
-  deployment it runs, and holds that count to the instance's cap (`lfm-zuq`).
+  picks the in-rotation instance with the fewest sessions, ties at random,
+  and gives none more than its cap. An instance's sessions are its own: a
+  server that runs two deployments takes each one's, as the relay told the
+  node it would.
 - **Lost events.** The node publishes `reserved` and `released` as trickle
   segments on the o2r channel, which holds only its four newest. A relay
   more than four events behind has lost the older ones, so under a burst
