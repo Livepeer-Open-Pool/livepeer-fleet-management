@@ -1,5 +1,5 @@
 import { API_TOKEN } from './stack.ts';
-import { deployment, expect, operator, signIn, test } from './console.ts';
+import { deployment, expect, operator, reportTests, signIn, test } from './console.ts';
 
 test('signs in, adds a server and shows its credential once, holds an instance, and signs out', async ({ page, request }) => {
   await operator(request, 'PUT', '/v1/deployments/servers-chat', deployment('servers-chat'));
@@ -79,4 +79,36 @@ test('caps the sessions an instance takes, and gives it its deployment’s again
   await row().getByRole('button', { name: 'Cap', exact: true }).click();
   await expect(row()).not.toContainText('takes 2');
   await expect(cap()).toHaveValue('');
+});
+
+test('shows what a relay’s tests of a server found, newest first, and says when there are none', async ({ page, request }) => {
+  await operator(request, 'PUT', '/v1/deployments/tests-chat', deployment('tests-chat'));
+  for (const id of ['tests-gpu-1', 'tests-gpu-2']) {
+    await operator(request, 'POST', '/v1/servers', { id, owner_id: 'operator', deployments: ['tests-chat'] });
+  }
+  const now = Date.now();
+  const at = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+  const result = (n: string, secondsAgo: number, ok: boolean, detail: string) => ({
+    id: n.repeat(32), server_id: 'tests-gpu-1', deployment_id: 'tests-chat', at: at(secondsAgo), ok, latency_ms: ok ? 41 : 5000, detail,
+  });
+  await reportTests(request, [result('a', 60, true, ''), result('b', 30, false, 'status 503, want 200')]);
+  await signIn(page);
+
+  await page.getByRole('row', { name: /tests-gpu-1/ }).getByRole('button', { name: 'Tests' }).click();
+  const tests = page.getByRole('region', { name: 'Tests of tests-gpu-1' });
+  await expect(tests.locator('tbody tr')).toHaveText([
+    /tests-chat\s*failed\s*5000 ms\s*status 503, want 200$/,
+    /tests-chat\s*passed\s*41 ms$/,
+  ]);
+  await expect(tests.locator('time').first()).toHaveAttribute('datetime', at(30));
+
+  // A test reported since shows when the page is refreshed.
+  await reportTests(request, [result('c', 0, true, '')]);
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(tests.locator('tbody tr')).toHaveCount(3);
+
+  await page.getByRole('row', { name: /tests-gpu-2/ }).getByRole('button', { name: 'Tests' }).click();
+  await expect(page.getByRole('region', { name: 'Tests of tests-gpu-2' })).toContainText('No relay has tested tests-gpu-2 in the last two weeks.');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect(page.getByRole('region', { name: /Tests of/ })).toHaveCount(0);
 });

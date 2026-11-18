@@ -140,10 +140,10 @@
   fleet-console form.action {
     display: inline;
   }
-  fleet-console .rotation-in {
+  fleet-console :is(.rotation-in, .passed) {
     color: var(--good);
   }
-  fleet-console :is(.rotation-out, .error, [role='alert']) {
+  fleet-console :is(.rotation-out, .failed, .error, [role='alert']) {
     color: var(--warn);
   }
   fleet-console :is(.muted, .rotation-probation) {

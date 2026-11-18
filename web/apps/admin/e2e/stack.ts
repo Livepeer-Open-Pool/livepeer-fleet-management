@@ -19,4 +19,4 @@ export const STACK: Stack = {
 export const HARNESS = STACK.harness;
 export const REGIONS = STACK.regions;
 export const poolURL = (id: string): string => poolOf(STACK, id);
-export const { apply, asOperator, requestServer, toFleet } = regionsClient(STACK);
+export const { apply, asOperator, reportTests, requestServer, toFleet } = regionsClient(STACK);

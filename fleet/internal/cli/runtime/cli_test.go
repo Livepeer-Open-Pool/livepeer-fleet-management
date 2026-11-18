@@ -146,6 +146,36 @@ func (term *terminal) report() {
 	}
 }
 
+// An instance that stays out of rotation says why: the operator reads what
+// each of a relay's tests of the server found, newest first.
+func TestTheOperatorReadsWhatAServersTestsFound(t *testing.T) {
+	term := newTerminal(t)
+	chat := term.file("chat.json", `{"id":"chat","capability":"chat","image":"`+image+`","command":[],"env":[],"port":8000,`+
+		`"gpus":"1","shm_size":"","cache_path":"","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":"","envelope":""}`)
+	term.ok("deployment", "put", chat)
+	term.ok("server", "add", "gpu-1", "--deployments", "chat")
+	expect(t, "server tests, before any", term.ok("server", "tests", "gpu-1"), "AT", "OUTCOME")
+
+	at := func(ago time.Duration) string { return time.Now().UTC().Add(-ago).Format(time.RFC3339) }
+	results := `{"results":[` +
+		`{"id":"` + strings.Repeat("a", 32) + `","server_id":"gpu-1","deployment_id":"chat","at":"` + at(time.Minute) + `","ok":true,"latency_ms":41,"detail":""},` +
+		`{"id":"` + strings.Repeat("b", 32) + `","server_id":"gpu-1","deployment_id":"chat","at":"` + at(time.Second) + `","ok":false,"latency_ms":5000,"detail":"status 503, want 200"}]}`
+	req, _ := http.NewRequest(http.MethodPost, term.control+"/v1/relay/test-results", strings.NewReader(results))
+	req.Header.Set("Authorization", "Bearer "+relayToken)
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("reporting test results: %v, %v", resp, err)
+	}
+
+	out := term.ok("server", "tests", "gpu-1")
+	expect(t, "server tests", out, "chat", "41 ms", "passed", "5000 ms", "failed: status 503, want 200")
+	if strings.Index(out, "failed") > strings.Index(out, "passed") {
+		t.Errorf("the newest result comes first:\n%s", out)
+	}
+	if _, errs, code := term.run("server", "tests", "no-such"); code == 0 || !strings.Contains(errs, "no server has this id") {
+		t.Errorf("tests of a server fleet control does not have: exit %d, %q", code, errs)
+	}
+}
+
 func TestUsageIsReadByServerOrDeploymentByDay(t *testing.T) {
 	term := newTerminal(t)
 	term.report()

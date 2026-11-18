@@ -1,9 +1,10 @@
 // The servers page: each server with its relay, sessions and instances; add a
 // server and see its credential once; change what it runs, cap the sessions
 // an instance takes, hold, release, retire and replace credentials, one row
-// never blocking another.
+// never blocking another; and a server's latest test results, one server's
+// at a time.
 import { define, type Command } from '@gyral/core';
-import { Instance, Server, ServerCredential, ServerList } from '@lfm/contracts';
+import { Instance, Server, ServerCredential, ServerList, TestResultList, type TestResult } from '@lfm/contracts';
 import { call, type Session } from './api.ts';
 import { emitPage, pageProps, type PageOut, type PageProps } from './page.ts';
 import { view } from './servers-view.ts';
@@ -25,6 +26,15 @@ export interface State {
   /** Each server's action in flight, and its last refusal: one row never blocks another. */
   readonly busy: Readonly<Record<string, boolean>>;
   readonly rowError: Readonly<Record<string, string>>;
+  /** The server whose tests are open: its latest results, undefined until loaded. */
+  readonly tests: Tests | undefined;
+}
+
+/** One server's latest test results, as the page shows them. */
+export interface Tests {
+  readonly server: string;
+  readonly results: readonly TestResult[] | undefined;
+  readonly error: string | undefined;
 }
 
 /** What a row's action asks of fleet control. */
@@ -47,7 +57,11 @@ export type Msg =
   | { readonly _tag: 'Dismiss' }
   | { readonly _tag: 'Act'; readonly action: Action }
   | { readonly _tag: 'Acted'; readonly server: string; readonly issued: ServerCredential | undefined }
-  | { readonly _tag: 'ActFailed'; readonly server: string; readonly reason: string; readonly status: number };
+  | { readonly _tag: 'ActFailed'; readonly server: string; readonly reason: string; readonly status: number }
+  | { readonly _tag: 'ShowTests'; readonly server: string }
+  | { readonly _tag: 'HideTests' }
+  | { readonly _tag: 'TestsListed'; readonly server: string; readonly results: readonly TestResult[] }
+  | { readonly _tag: 'TestsFailed'; readonly server: string; readonly reason: string; readonly status: number };
 
 const list = (session: Session): Command<Msg> =>
   call<ServerList, Msg>(session, 'GET', '/v1/servers', {
@@ -55,6 +69,15 @@ const list = (session: Session): Command<Msg> =>
     onSuccess: (l) => ({ _tag: 'Listed', servers: l.servers }),
     onFailure: (reason, status) => ({ _tag: 'ListFailed', reason, status }),
     key: 'servers',
+  });
+
+/** A server's latest test results: fleet control keeps a hundred, from the last two weeks. */
+const testsOf = (session: Session, server: string): Command<Msg> =>
+  call<TestResultList, Msg>(session, 'GET', `/v1/servers/${encodeURIComponent(server)}/test-results`, {
+    schema: TestResultList,
+    onSuccess: (l) => ({ _tag: 'TestsListed', server, results: l.results }),
+    onFailure: (reason, status) => ({ _tag: 'TestsFailed', server, reason, status }),
+    key: 'tests',
   });
 
 /** A row's action, as the Control API request it is. */
@@ -138,7 +161,10 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
   shadow: false,
   props: pageProps,
   init: (props) => [
-    { servers: undefined, listError: undefined, add: { ...emptyAdd, busy: false, error: undefined }, issued: undefined, busy: {}, rowError: {} },
+    {
+      servers: undefined, listError: undefined, add: { ...emptyAdd, busy: false, error: undefined }, issued: undefined, busy: {},
+      rowError: {}, tests: undefined,
+    },
     [list(props.session)],
   ],
   intent: {
@@ -154,9 +180,14 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
       const action = parseAction(formData);
       return action === undefined ? undefined : { _tag: 'Act', action };
     },
+    ShowTests: ({ target }) => {
+      const server = target.getAttribute('value') ?? '';
+      return server === '' ? undefined : { _tag: 'ShowTests', server };
+    },
+    HideTests: true,
   },
   update: {
-    Refresh: (s, _m, { props }) => [s, [list(props.session)]],
+    Refresh: (s, _m, { props }) => [s, [list(props.session), ...(s.tests === undefined ? [] : [testsOf(props.session, s.tests.server)])]],
     Listed: (s, m) => ({ ...s, servers: m.servers, listError: undefined }),
     ListFailed: (s, m) => [{ ...s, listError: m.reason }, unauthorized(m.status)],
     AddEdited: (s, m) => ({ ...s, add: { ...s.add, [m.field]: m.value, error: undefined } }),
@@ -199,6 +230,12 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
       const { [m.server]: _, ...busy } = s.busy;
       return [{ ...s, busy, rowError: { ...s.rowError, [m.server]: m.reason } }, unauthorized(m.status)];
     },
+    ShowTests: (s, m, { props }) => [{ ...s, tests: { server: m.server, results: undefined, error: undefined } }, [testsOf(props.session, m.server)]],
+    HideTests: (s) => ({ ...s, tests: undefined }),
+    // An answer about a server whose tests are no longer open is dropped.
+    TestsListed: (s, m) => (s.tests?.server === m.server ? { ...s, tests: { server: m.server, results: m.results, error: undefined } } : s),
+    TestsFailed: (s, m) =>
+      s.tests?.server === m.server ? [{ ...s, tests: { ...s.tests, error: m.reason } }, unauthorized(m.status)] : s,
   },
   view,
 });

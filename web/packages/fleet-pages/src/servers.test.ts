@@ -1,6 +1,6 @@
 import { http } from '@gyral/http';
 import { initial, inputsFor, outputsIn, step } from '@gyral/testing';
-import type { Server } from '@lfm/contracts';
+import type { Server, TestResult } from '@lfm/contracts';
 import { describe, expect, it } from 'vitest';
 import { FleetServers, parseAction, type State } from './servers.ts';
 
@@ -95,6 +95,48 @@ describe('servers', () => {
       expect.objectContaining({ url: `${api}/v1/servers/gpu-1/deployments`, method: 'PUT', body: { deployments: ['image', 'live'] } }),
     ]);
     expect(asked.state.busy).toEqual({ 'gpu-1': true });
+  });
+});
+
+describe("a server's tests", () => {
+  const result = (id: string, ok: boolean): TestResult => ({
+    id: id.repeat(32), server_id: 'gpu-1', deployment_id: 'chat', at: '2026-11-18T10:00:00Z', ok, latency_ms: 42,
+    detail: ok ? '' : 'status 503, want 200',
+  });
+
+  it('asks for the latest results of the server whose tests are opened', () => {
+    const opened = step(spec, listed(), { _tag: 'ShowTests', server: 'gpu-1' }, props);
+    expect(requests(opened.commands)).toEqual([
+      expect.objectContaining({ url: `${api}/v1/servers/gpu-1/test-results`, method: 'GET', headers: { Authorization: 'Bearer tok' } }),
+    ]);
+    expect(opened.state.tests).toEqual({ server: 'gpu-1', results: undefined, error: undefined });
+    const shown = step(spec, opened.state, { _tag: 'TestsListed', server: 'gpu-1', results: [result('a', false), result('b', true)] }, props);
+    expect(shown.state.tests?.results?.map((r) => r.ok)).toEqual([false, true]);
+  });
+
+  it('shows one server’s at a time, and drops an answer about another', () => {
+    let s = step(spec, listed(), { _tag: 'ShowTests', server: 'gpu-1' }, props).state;
+    s = step(spec, s, { _tag: 'ShowTests', server: 'gpu-2' }, props).state;
+    expect(step(spec, s, { _tag: 'TestsListed', server: 'gpu-1', results: [result('a', true)] }, props).state).toEqual(s);
+    expect(step(spec, s, { _tag: 'TestsFailed', server: 'gpu-1', reason: 'no', status: 500 }, props).state).toEqual(s);
+    expect(step(spec, s, { _tag: 'HideTests' }, props).state.tests).toBeUndefined();
+  });
+
+  it('says why fleet control gave none, and tells the shell of a token it no longer knows', () => {
+    const s = step(spec, listed(), { _tag: 'ShowTests', server: 'gpu-1' }, props).state;
+    const failed = step(spec, s, { _tag: 'TestsFailed', server: 'gpu-1', reason: 'no server has this id', status: 404 }, props);
+    expect(failed.state.tests).toEqual({ server: 'gpu-1', results: undefined, error: 'no server has this id' });
+    expect(outputsIn(failed.commands, FleetServers)).toEqual([]);
+    const signedOut = step(spec, s, { _tag: 'TestsFailed', server: 'gpu-1', reason: 'Fleet control does not know this token.', status: 401 }, props);
+    expect(outputsIn(signedOut.commands, FleetServers)).toEqual([{ _tag: 'Unauthorized' }]);
+  });
+
+  it('are asked for again when the page is refreshed', () => {
+    const s = step(spec, listed(), { _tag: 'ShowTests', server: 'gpu-1' }, props).state;
+    expect(requests(step(spec, s, { _tag: 'Refresh' }, props).commands).map((r) => r.url)).toEqual([
+      `${api}/v1/servers`, `${api}/v1/servers/gpu-1/test-results`,
+    ]);
+    expect(requests(step(spec, listed(), { _tag: 'Refresh' }, props).commands).map((r) => r.url)).toEqual([`${api}/v1/servers`]);
   });
 });
 

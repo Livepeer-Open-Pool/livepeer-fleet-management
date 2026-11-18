@@ -104,5 +104,9 @@ export function regionsClient(stack: Stack) {
     /** Usage records, delivered to a region's fleet control as a relay delivers them. */
     deliverUsage: (region: string, records: readonly unknown[]): Promise<unknown> =>
       api(controlURL(stack, region), 'POST', '/v1/relay/usage', RELAY_TOKEN, { records }),
+
+    /** Test results, reported to a region's fleet control as a relay reports them. */
+    reportTests: (region: string, results: readonly unknown[]): Promise<unknown> =>
+      api(controlURL(stack, region), 'POST', '/v1/relay/test-results', RELAY_TOKEN, { results }),
   };
 }

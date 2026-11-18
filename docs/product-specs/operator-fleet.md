@@ -42,8 +42,13 @@ does not want to keep a static list of them in the node's configuration.
    relay tests the instance; a pass takes it off probation and into rotation,
    by fleet control's rule (three failures in a row take it out, three passes
    bring it back), and the node's discovery shows more capacity for the
-   deployment. Contract test: 'an agent runs the apps its desired state names,
-   and they serve'; `TestPassingItsTestTakesAnInstanceOffProbation`.
+   deployment. An instance that stays out says why: Dana reads what each test
+   of the server found, newest first, with `fleet server tests`, or Tests on
+   the server's row in the console. Contract test: 'an agent runs the apps
+   its desired state names, and they serve';
+   `TestPassingItsTestTakesAnInstanceOffProbation`,
+   `TestTheOperatorReadsWhatAServersTestsFound`; console: 'shows what a relay’s
+   tests of a server found, newest first, and says when there are none'.
 6. **Customers use it.** Dana sees usage per server and per deployment, by
    hour and by day, and exports it for her own accounting, from the console or
    `fleet usage --csv`. `TestTheOperatorReadsUsageByServerOrDeploymentByHourOrDay`,
