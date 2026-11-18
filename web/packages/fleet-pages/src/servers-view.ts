@@ -1,12 +1,12 @@
 // The servers page's view: a pure function of its state, naming intents.
 import { each, html, intentsOf, nothing, type TemplateResult } from '@gyral/core';
-import type { Instance, Server } from '@lfm/contracts';
-import type { FleetServers, State } from './servers.ts';
+import type { Instance, Server, TestResult } from '@lfm/contracts';
+import type { FleetServers, State, Tests } from './servers.ts';
 
 const i = intentsOf<typeof FleetServers>();
 
 export function view(s: State): TemplateResult {
-  return html`${issued(s)}${servers(s)}${addServer(s)}`;
+  return html`${issued(s)}${servers(s)}${s.tests === undefined ? nothing : tests(s.tests)}${addServer(s)}`;
 }
 
 function issued(s: State): TemplateResult | typeof nothing {
@@ -80,6 +80,7 @@ function row(srv: Server, r: RowState): TemplateResult {
       <td><ul class="instances">${srv.instances.map((inst) => instance(srv.id, inst, r.busy))}</ul></td>
       <td class="actions">
         ${srv.retiring ? nothing : runs(srv, r.busy)}
+        <button type="button" value=${srv.id} data-intent=${i.ShowTests}>Tests</button>
         ${action(srv.id, '', 'credential', 'New credential', r.busy)}
         ${srv.retiring ? nothing : action(srv.id, '', 'retire', 'Retire', r.busy)}
       </td>
@@ -139,6 +140,51 @@ function action(server: string, deployment: string, what: string, label: string,
       <input type="hidden" name="deployment" value=${deployment} />
       <button type="submit" name="action" value=${what} ?disabled=${busy}>${label}</button>
     </form>
+  `;
+}
+
+/** A server's latest test results, newest first, as fleet control lists them. */
+function tests(t: Tests): TemplateResult {
+  return html`
+    <section class="tests" aria-labelledby="tests">
+      <h2 id="tests">Tests of ${t.server}</h2>
+      <button type="button" data-intent=${i.HideTests}>Close</button>
+      ${t.error === undefined ? nothing : html`<p role="alert">${t.error}</p>`}
+      ${
+        t.results === undefined
+          ? t.error === undefined
+            ? html`<p role="status">Loading tests…</p>`
+            : nothing
+          : t.results.length === 0
+            ? html`<p>No relay has tested ${t.server} in the last two weeks.</p>`
+            : html`<table>
+                <thead>
+                  <tr>
+                    <th scope="col">When (UTC)</th>
+                    <th scope="col">Deployment</th>
+                    <th scope="col">Outcome</th>
+                    <th scope="col">Answered in</th>
+                    <th scope="col">What was wrong</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${each(t.results, (r) => r.id, testRow)}
+                </tbody>
+              </table>`
+      }
+    </section>
+  `;
+}
+
+function testRow(r: TestResult): TemplateResult {
+  return html`
+    <tr>
+      <td><time datetime=${r.at}>${r.at.slice(0, 10)} ${r.at.slice(11, 19)}</time></td>
+      <td>${r.deployment_id}</td>
+      <td class=${r.ok ? 'passed' : 'failed'}>${r.ok ? 'passed' : 'failed'}</td>
+      <td>${r.latency_ms} ms</td>
+      <td>${r.detail}</td>
+    </tr>
   `;
 }
 

@@ -141,10 +141,10 @@
   pool-admin form.action {
     display: inline;
   }
-  pool-admin .rotation-in {
+  pool-admin :is(.rotation-in, .passed) {
     color: var(--good);
   }
-  pool-admin :is(.rotation-out, .error, [role='alert']) {
+  pool-admin :is(.rotation-out, .failed, .error, [role='alert']) {
     color: var(--warn);
   }
   pool-admin :is(.muted, .rotation-probation) {

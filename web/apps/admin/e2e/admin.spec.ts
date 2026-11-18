@@ -3,7 +3,7 @@
 // another server, and the operator then works with him; Alice's week, which
 // the harness seeded, is then paid. They run in order.
 import { card, codeAfter, dave, expect, mailbox, regionSection, seeded, signInAsOperator, test } from './admin.ts';
-import { OPERATOR_EMAIL, apply, asOperator, lastMonday, requestServer, toFleet } from './stack.ts';
+import { OPERATOR_EMAIL, apply, asOperator, lastMonday, reportTests, requestServer, toFleet } from './stack.ts';
 
 test.describe.configure({ mode: 'serial' });
 
@@ -261,9 +261,9 @@ test('records what was done, and by whom', async ({ page }) => {
   await expect(regionSection(page, 'EU West').getByRole('row', { name: /payout\.approve/ })).toContainText(OPERATOR_EMAIL);
 });
 
-test('shows each region’s fleet through its pool, uploads a file a test sends, and holds an instance out of rotation', async ({ page }) => {
+test('shows each region’s fleet through its pool, uploads a file a test sends, holds an instance out of rotation, and shows what a server’s tests found', async ({ page }) => {
   const alice = (await seeded()).regions['eu-west']!.alice;
-  type Servers = { servers: { id: string; instances: { hold: boolean; rotation: string }[] }[] };
+  type Servers = { servers: { id: string; instances: { deployment_id: string; hold: boolean; rotation: string }[] }[] };
   const held = async () => (await toFleet<Servers>('eu-west', 'GET', '/v1/servers')).servers.find((s) => s.id === `${alice}-1`)?.instances[0];
   await signInAsOperator(page);
   await page.getByRole('link', { name: 'Deployments', exact: true }).click();
@@ -287,4 +287,12 @@ test('shows each region’s fleet through its pool, uploads a file a test sends,
   await server.getByRole('button', { name: 'Release' }).click();
   await expect(server.getByRole('button', { name: 'Hold out' })).toBeVisible();
   expect((await held())?.hold).toBe(false);
+
+  // What a relay's test of the server found reaches the page through the pool.
+  await reportTests('eu-west', [{
+    id: 'e'.repeat(32), server_id: `${alice}-1`, deployment_id: (await held())!.deployment_id,
+    at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), ok: false, latency_ms: 5000, detail: 'no answer in 5s',
+  }]);
+  await server.getByRole('button', { name: 'Tests' }).click();
+  await expect(page.getByRole('region', { name: `Tests of ${alice}-1` }).locator('tbody tr')).toHaveText([/failed\s*5000 ms\s*no answer in 5s$/]);
 });

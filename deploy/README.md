@@ -197,7 +197,9 @@ deployment's app, and the relay tests it:
 
 An instance starts on probation, and enters rotation once its test passes:
 `chat:probation`, then `chat:in`. The node's discovery then offers the
-deployment, at the capacity of every instance in rotation.
+deployment, at the capacity of every instance in rotation. An instance that
+stays on probation is failing its test: `./fleet server tests gpu-1` shows
+what each test found, as does Tests on the server's row in the console.
 
 ## 6. Open the console
 

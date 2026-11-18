@@ -43,6 +43,15 @@ export async function deliverUsage(request: APIRequestContext, records: readonly
   expect(res.ok(), await res.text()).toBe(true);
 }
 
+/** Test results, reported as a relay reports them. */
+export async function reportTests(request: APIRequestContext, results: readonly unknown[]): Promise<void> {
+  const res = await request.post(`${CONTROL_URL}/v1/relay/test-results`, {
+    headers: { Authorization: `Bearer ${RELAY_TOKEN}` },
+    data: { results },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+}
+
 /** A deployment as the Control API takes it, pinned to a made-up digest. */
 export const deployment = (id: string, more: Record<string, unknown> = {}) => ({
   id,
