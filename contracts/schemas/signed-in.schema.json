@@ -1,0 +1,10 @@
+{
+  "title": "SignedIn",
+  "description": "Whose token a request carried.",
+  "type": "object",
+  "required": ["name", "owner"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "The operator's name; owner for the token in fleet control's config." },
+    "owner": { "type": "boolean", "description": "Whether they may add and remove operators." }
+  }
+}

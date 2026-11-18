@@ -1,21 +1,24 @@
 // The fleet console's shell: it finds fleet control, signs the operator in
-// with an API token kept in the browser, and hands the session to the page
-// its address names. Page-level content, so light DOM: the document's
+// with their API token, kept in the browser, says whose it is, and hands the
+// session to the page its address names. Page-level content, so light DOM: the document's
 // stylesheet styles it.
 import { child, command, define, html, nothing, type Command, type TemplateResult } from '@gyral/core';
 import { get } from '@gyral/http';
 import { makeLocalStorageDriver, type StorageOutput } from '@gyral/core/storage';
 import { listen, routes, setHead, type RouteLocation, type RouteMatch } from '@gyral/router';
-import { ServerList } from '@lfm/contracts';
+import { SignedIn } from '@lfm/contracts';
 import { z } from 'zod';
 import { call, FleetDeployments, FleetServers, FleetTestFiles, FleetUsage, type PageOut, type Session } from '@lfm/fleet-pages';
+import { FleetOperators } from './operators.ts';
 
 /** The console's pages, each at its own address. */
-export const pages = routes({ servers: '/', deployments: '/deployments', usage: '/usage' });
+export const pages = routes({ servers: '/', deployments: '/deployments', usage: '/usage', operators: '/operators' });
 
 type Route = RouteMatch<typeof pages.table> | undefined;
 
-const titles: Record<NonNullable<Route>['name'], string> = { servers: 'Servers', deployments: 'Deployments', usage: 'Usage' };
+const titles: Record<NonNullable<Route>['name'], string> = {
+  servers: 'Servers', deployments: 'Deployments', usage: 'Usage', operators: 'Operators',
+};
 
 const titleOf = (route: Route): string => (route === undefined ? 'No such page' : titles[route.name]);
 
@@ -32,6 +35,8 @@ export interface State {
   /** Fleet control and the token it accepted, once both are known; handed to the page. */
   readonly session: Session | undefined;
   readonly token: string | undefined;
+  /** Whose token it is, once fleet control has said. */
+  readonly me: SignedIn | undefined;
   readonly signIn: { readonly token: string; readonly busy: boolean; readonly error: string | undefined };
   /** The page the address names; undefined when it names none. */
   readonly route: Route;
@@ -43,18 +48,33 @@ export type Msg =
   | { readonly _tag: 'Kept'; readonly result: StorageOutput<z.infer<typeof Kept>> }
   | { readonly _tag: 'TokenEdited'; readonly value: string }
   | { readonly _tag: 'SignIn' }
-  | { readonly _tag: 'SignedIn'; readonly token: string }
+  | { readonly _tag: 'SignedIn'; readonly token: string; readonly me: SignedIn }
+  | { readonly _tag: 'Known'; readonly token: string; readonly me: SignedIn }
+  | { readonly _tag: 'KnownFailed'; readonly token: string; readonly status: number }
   | { readonly _tag: 'SignInFailed'; readonly reason: string }
   | { readonly _tag: 'SignOut' }
   | { readonly _tag: 'PageSaid'; readonly out: PageOut }
   | { readonly _tag: 'Routed'; readonly location: RouteLocation };
 
-/** The state with this token, and the session it makes once fleet control is known. */
+/** The state with this token, and the session it makes once fleet control is known. Whose a new token is, is not known yet. */
 const withToken = (s: State, token: string | undefined): State => ({
   ...s,
   token,
+  me: token === s.token ? s.me : undefined,
   session: s.api !== undefined && token !== undefined ? { api: s.api, token } : undefined,
 });
+
+/** Asks fleet control whose token a session carries. */
+const whose = (session: Session): Command<Msg> =>
+  call<SignedIn, Msg>(session, 'GET', '/v1/whoami', {
+    schema: SignedIn,
+    onSuccess: (me) => ({ _tag: 'Known', token: session.token, me }),
+    onFailure: (_reason, status) => ({ _tag: 'KnownFailed', token: session.token, status }),
+    key: 'whoami',
+  });
+
+/** A state reached with a token kept from before, or from another tab: the shell asks whose it is. */
+const kept = (s: State): State | [State, Command<Msg>[]] => (s.session !== undefined && s.me === undefined ? [s, [whose(s.session)]] : s);
 
 const forget: Command<Msg> = command(session, { _tag: 'Remove', key: 'session' }, { key: 'session-write' });
 
@@ -62,7 +82,7 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
   shadow: false,
   init: () => [
     {
-      api: undefined, configError: undefined, session: undefined, token: undefined,
+      api: undefined, configError: undefined, session: undefined, token: undefined, me: undefined,
       // The router names the page once the shell connects, before /config.json can load.
       signIn: { token: '', busy: false, error: undefined }, route: undefined,
     },
@@ -91,16 +111,17 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
     DeploymentsSaid: child(FleetDeployments, (out) => ({ _tag: 'PageSaid', out })),
     TestFilesSaid: child(FleetTestFiles, (out) => ({ _tag: 'PageSaid', out })),
     UsageSaid: child(FleetUsage, (out) => ({ _tag: 'PageSaid', out })),
+    OperatorsSaid: child(FleetOperators, (out) => ({ _tag: 'PageSaid', out })),
   },
   update: {
-    ConfigLoaded: (s, m) => withToken({ ...s, api: m.api, configError: undefined }, s.token),
+    ConfigLoaded: (s, m) => kept(withToken({ ...s, api: m.api, configError: undefined }, s.token)),
     ConfigFailed: (s, m) => ({ ...s, configError: m.reason }),
     Kept: (s, m) => {
       if (m.result._tag !== 'StorageChanged' && m.result._tag !== 'StorageValue') {
         return s;
       }
       const token = m.result.entry.found ? m.result.entry.value.token : undefined;
-      return token === s.token ? s : withToken(s, token);
+      return token === s.token ? s : kept(withToken(s, token));
     },
     TokenEdited: (s, m) => ({ ...s, signIn: { ...s.signIn, token: m.value, error: undefined } }),
     SignIn: (s) => {
@@ -108,13 +129,13 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
       if (s.api === undefined || token === '' || s.signIn.busy) {
         return s;
       }
-      // Fleet control accepts the token when it answers with the servers.
+      // Fleet control accepts the token when it says whose it is.
       return [
         { ...s, signIn: { ...s.signIn, busy: true, error: undefined } },
         [
-          call<ServerList, Msg>({ api: s.api, token }, 'GET', '/v1/servers', {
-            schema: ServerList,
-            onSuccess: () => ({ _tag: 'SignedIn', token }),
+          call<SignedIn, Msg>({ api: s.api, token }, 'GET', '/v1/whoami', {
+            schema: SignedIn,
+            onSuccess: (me) => ({ _tag: 'SignedIn', token, me }),
             onFailure: (reason) => ({ _tag: 'SignInFailed', reason }),
             key: 'sign-in',
           }),
@@ -122,10 +143,14 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
       ];
     },
     SignedIn: (s, m) => [
-      withToken({ ...s, signIn: { token: '', busy: false, error: undefined } }, m.token),
+      { ...withToken({ ...s, signIn: { token: '', busy: false, error: undefined } }, m.token), me: m.me },
       [command(session, { _tag: 'Write', key: 'session', value: { token: m.token } }, { key: 'session-write' })],
     ],
     SignInFailed: (s, m) => ({ ...s, signIn: { ...s.signIn, busy: false, error: m.reason } }),
+    // An answer about a token the shell no longer holds is dropped.
+    Known: (s, m) => (m.token === s.token ? { ...s, me: m.me } : s),
+    // Fleet control no longer knows a kept token; one it could not be asked about is kept.
+    KnownFailed: (s, m) => (m.token === s.token && m.status === 401 ? [withToken(s, undefined), [forget]] : s),
     SignOut: (s) => [withToken(s, undefined), [forget]],
     // A page found fleet control no longer knows the token.
     PageSaid: (s) => [withToken(s, undefined), [forget]],
@@ -137,7 +162,10 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
   view: (s, i) => html`
     <header>
       <h1>Fleet console</h1>
-      ${s.session === undefined ? nothing : html`${nav(s.route)}<button type="button" data-intent=${i.SignOut}>Sign out</button>`}
+      ${s.session === undefined
+        ? nothing
+        : html`${nav(s.route)}${s.me === undefined ? nothing : html`<span class="me">Signed in as ${s.me.name}</span>`}
+            <button type="button" data-intent=${i.SignOut}>Sign out</button>`}
     </header>
     <main>${s.session === undefined ? signedOut(s, i.SignIn, i.TokenEdited) : page(s.route, s.session, i)}</main>
   `,
@@ -147,7 +175,7 @@ function nav(route: Route): TemplateResult {
   const link = (name: NonNullable<Route>['name']) => html`
     <a href=${pages.href(name, {})} aria-current=${route?.name === name ? 'page' : nothing}>${titles[name]}</a>
   `;
-  return html`<nav aria-label="Pages">${link('servers')}${link('deployments')}${link('usage')}</nav>`;
+  return html`<nav aria-label="Pages">${link('servers')}${link('deployments')}${link('usage')}${link('operators')}</nav>`;
 }
 
 /** What each page says to the shell, by the intent that hears it. */
@@ -156,6 +184,7 @@ interface Said {
   readonly DeploymentsSaid: string;
   readonly TestFilesSaid: string;
   readonly UsageSaid: string;
+  readonly OperatorsSaid: string;
 }
 
 /** The page the address names, acting in the session. */
@@ -168,6 +197,8 @@ function page(route: Route, session: Session, i: Said): TemplateResult {
         <fleet-test-files .session=${session} data-intent=${i.TestFilesSaid}></fleet-test-files>`;
     case 'usage':
       return html`<fleet-usage .session=${session} data-intent=${i.UsageSaid}></fleet-usage>`;
+    case 'operators':
+      return html`<fleet-operators .session=${session} data-intent=${i.OperatorsSaid}></fleet-operators>`;
     case undefined:
       return html`<p>The console has no page at this address. <a href=${pages.href('servers', {})}>See the servers.</a></p>`;
   }
@@ -183,7 +214,7 @@ function signedOut(s: State, signIn: string, tokenEdited: string): TemplateResul
   return html`
     <section aria-labelledby="sign-in">
       <h2 id="sign-in">Sign in</h2>
-      <p>Use the operator's API token. The console keeps it in this browser until you sign out.</p>
+      <p>Use your API token: the owner’s, or the one made for you. The console keeps it in this browser until you sign out.</p>
       <form data-intent=${signIn}>
         <label>
           API token

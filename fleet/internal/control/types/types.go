@@ -168,6 +168,17 @@ func (in Instance) Moving() bool { return !in.UpgradingSince.IsZero() }
 // Leaving says the instance was taken off its server and goes once its sessions finish.
 func (in Instance) Leaving() bool { return in.LeavingRevision > 0 }
 
+// Owner is the name of whoever holds the API token in fleet control's
+// config: the one who adds and removes the other operators.
+const Owner = "owner"
+
+// OperatorAccount is someone who operates the fleet with a token of their
+// own.
+type OperatorAccount struct {
+	Name      string
+	CreatedAt time.Time
+}
+
 // Where a rollout has an instance of a deployment.
 const (
 	// RolloutWaiting: not given the deployment's spec yet; its turn has not come.

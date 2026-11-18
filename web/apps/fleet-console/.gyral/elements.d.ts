@@ -6,5 +6,6 @@ export {};
 declare global {
   interface HTMLElementTagNameMap {
     "fleet-console": InstanceType<typeof import("../src/console.js").FleetConsole>;
+    "fleet-operators": InstanceType<typeof import("../src/operators.js").FleetOperators>;
   }
 }

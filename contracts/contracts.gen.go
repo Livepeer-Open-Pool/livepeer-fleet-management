@@ -1876,6 +1876,34 @@ func (v *NewApplication) Validate() error {
 	)
 }
 
+// NewOperator is an operator to add.
+type NewOperator struct {
+	Name string `json:"name"`
+}
+
+var newOperatorKeys = []string{"name"}
+
+var newOperatorNamePattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a NewOperator strictly: every field must be present and valid.
+func (v *NewOperator) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "NewOperator", newOperatorKeys); err != nil {
+		return err
+	}
+	type plain NewOperator
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *NewOperator) Validate() error {
+	return firstError(
+		checkPattern("NewOperator.name", v.Name, newOperatorNamePattern),
+	)
+}
+
 // NewServer is a server to add, with the deployments assigned to it.
 type NewServer struct {
 	// Names the server.
@@ -1952,6 +1980,66 @@ func (v *NewTerms) Validate() error {
 	)
 }
 
+// OperatorAccount is someone who operates the fleet with a token of their
+// own. The owner, whose token is in fleet control's config, is not one:
+// nothing removes the owner.
+type OperatorAccount struct {
+	// Who they are, in fleet control's log and to the others; never owner.
+	Name string `json:"name"`
+
+	CreatedAt string `json:"created_at"`
+}
+
+var operatorAccountKeys = []string{"name", "created_at"}
+
+var operatorAccountNamePattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes an OperatorAccount strictly: every field must be present and valid.
+func (v *OperatorAccount) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "OperatorAccount", operatorAccountKeys); err != nil {
+		return err
+	}
+	type plain OperatorAccount
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *OperatorAccount) Validate() error {
+	return firstError(
+		checkPattern("OperatorAccount.name", v.Name, operatorAccountNamePattern),
+		checkDateTime("OperatorAccount.created_at", v.CreatedAt),
+	)
+}
+
+// OperatorAccountList is the named operators, by name.
+type OperatorAccountList struct {
+	Operators []OperatorAccount `json:"operators"`
+}
+
+var operatorAccountListKeys = []string{"operators"}
+
+// UnmarshalJSON decodes an OperatorAccountList strictly: every field must be present and valid.
+func (v *OperatorAccountList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "OperatorAccountList", operatorAccountListKeys); err != nil {
+		return err
+	}
+	type plain OperatorAccountList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *OperatorAccountList) Validate() error {
+	return firstError(
+		checkList("OperatorAccountList.operators", v.Operators),
+	)
+}
+
 // OperatorCodeRequest is asks for a sign-in code mailed to the operator. The
 // answer is the same whatever the address, so it never tells whose address is
 // the operator's.
@@ -2017,6 +2105,39 @@ func (v *OperatorSignIn) Validate() error {
 	return firstError(
 		checkPattern("OperatorSignIn.email", v.Email, operatorSignInEmailPattern),
 		checkPattern("OperatorSignIn.code", v.Code, operatorSignInCodePattern),
+	)
+}
+
+// OperatorToken is a new operator and their token. The token is shown this
+// once; fleet control keeps only its SHA-256.
+type OperatorToken struct {
+	Operator OperatorAccount `json:"operator"`
+
+	// What the operator signs in to the console and the CLI with.
+	Token string `json:"token"`
+}
+
+var operatorTokenKeys = []string{"operator", "token"}
+
+var operatorTokenTokenPattern = regexp.MustCompile("^[0-9a-f]{64}$")
+
+// UnmarshalJSON decodes an OperatorToken strictly: every field must be present and valid.
+func (v *OperatorToken) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "OperatorToken", operatorTokenKeys); err != nil {
+		return err
+	}
+	type plain OperatorToken
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *OperatorToken) Validate() error {
+	return firstError(
+		checkNested("OperatorToken.operator", &v.Operator),
+		checkPattern("OperatorToken.token", v.Token, operatorTokenTokenPattern),
 	)
 }
 
@@ -3278,6 +3399,38 @@ func (v *Settings) UnmarshalJSON(data []byte) error {
 func (v *Settings) Validate() error {
 	return firstError(
 		checkPattern("Settings.commission", v.Commission, settingsCommissionPattern),
+	)
+}
+
+// SignedIn is whose token a request carried.
+type SignedIn struct {
+	// The operator's name; owner for the token in fleet control's config.
+	Name string `json:"name"`
+
+	// Whether they may add and remove operators.
+	Owner bool `json:"owner"`
+}
+
+var signedInKeys = []string{"name", "owner"}
+
+var signedInNamePattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a SignedIn strictly: every field must be present and valid.
+func (v *SignedIn) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "SignedIn", signedInKeys); err != nil {
+		return err
+	}
+	type plain SignedIn
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *SignedIn) Validate() error {
+	return firstError(
+		checkPattern("SignedIn.name", v.Name, signedInNamePattern),
 	)
 }
 

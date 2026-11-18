@@ -1,0 +1,10 @@
+{
+  "title": "OperatorToken",
+  "description": "A new operator and their token. The token is shown this once; fleet control keeps only its SHA-256.",
+  "type": "object",
+  "required": ["operator", "token"],
+  "properties": {
+    "operator": { "$ref": "operator-account.schema.json" },
+    "token": { "type": "string", "pattern": "^[0-9a-f]{64}$", "description": "What the operator signs in to the console and the CLI with." }
+  }
+}

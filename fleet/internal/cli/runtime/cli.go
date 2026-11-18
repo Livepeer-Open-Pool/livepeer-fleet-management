@@ -20,8 +20,9 @@ import (
 // Usage is what the CLI says when it is used wrongly.
 const Usage = `usage: fleet [-api URL] [-token-file PATH] [--json] <command>
 
-The Control API's address comes from -api or FLEET_API_URL; the operator's
-token from FLEET_TOKEN or a file (-token-file, else ~/.config/fleet/token).
+The Control API's address comes from -api or FLEET_API_URL; your token, the
+owner's or one made for you, from FLEET_TOKEN or a file (-token-file, else
+~/.config/fleet/token).
 
   deployments                           list deployments
   deployment show <id>                  show one
@@ -50,6 +51,11 @@ token from FLEET_TOKEN or a file (-token-file, else ~/.config/fleet/token).
   signing-key                           the public key agents are installed with
   usage --group server|deployment --period hour|day --from <date> --to <date> [--csv]
                                         usage summed, from the usage log; --csv as the console exports it
+
+  whoami                                whose token this is
+  operators                             list the operators with tokens of their own
+  operator add <name>                   give someone a token of their own, shown once; the owner's to do
+  operator remove <name>                withdraw it at once
 `
 
 // Env is what the CLI writes to and calls.
@@ -114,6 +120,12 @@ func (c *command) dispatch(args []string) error {
 		return c.testFile(rest)
 	case "rollouts":
 		return c.rollouts(rest)
+	case "whoami":
+		return c.whoami(rest)
+	case "operators":
+		return c.operators(rest)
+	case "operator":
+		return c.operator(rest)
 	case "signing-key":
 		return c.signingKey(rest)
 	case "usage":
