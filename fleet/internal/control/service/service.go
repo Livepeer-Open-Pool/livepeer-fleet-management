@@ -145,6 +145,9 @@ func (c *Control) PutDeployment(ctx context.Context, d types.Deployment) error {
 	case d.Mode == types.Persistent && d.PriceUnit != types.PerHour:
 		return fmt.Errorf("%w: a persistent deployment is priced per hour", ErrInvalidDeployment)
 	}
+	if err := types.CheckEnvelope(d.Envelope); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidDeployment, err)
+	}
 	return c.notify(c.store.PutDeployment(ctx, d))
 }
 func (c *Control) Deployment(ctx context.Context, id string) (types.Deployment, error) {

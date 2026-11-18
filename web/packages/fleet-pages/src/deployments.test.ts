@@ -13,7 +13,7 @@ const chat: Deployment = {
   id: 'chat', capability: 'llm', image: `registry.example.com/chat@sha256:${'a'.repeat(64)}`,
   command: ['--model', 'small'], env: [{ name: 'LOG', value: 'debug' }, { name: 'EMPTY', value: '' }],
   port: 8000, gpus: 'all', shm_size: '8g', cache_path: '/models', mode: 'single-shot', capacity: 4,
-  price_usd: '0.002', price_unit: 'request', events_path: '',
+  price_usd: '0.002', price_unit: 'request', events_path: '', envelope: '',
 };
 
 const test: DeploymentTest = {
@@ -45,6 +45,13 @@ describe("a deployment's form", () => {
     expect(form.env).toBe('LOG=debug\nEMPTY=');
     expect(form.price_usd).toBe('0.002');
     expect(fromForm(form, fixed)).toEqual(chat);
+  });
+
+  it("keeps a deployment's envelope as it was written, and trims only around it", () => {
+    const envelope = '{"runner_contract":1,"endpoints":{"chat_completions":{"profile":"openai.chat.v1"}}}';
+    const { form, fixed } = toForm({ ...chat, envelope });
+    expect(form.envelope).toBe(envelope);
+    expect(fromForm({ ...form, envelope: `  ${envelope}\n` }, fixed).envelope).toBe(envelope);
   });
 
   it('prices by the request for single requests, and by the hour for sessions', () => {

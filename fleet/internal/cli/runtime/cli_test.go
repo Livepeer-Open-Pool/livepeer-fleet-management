@@ -107,7 +107,7 @@ func expect(t *testing.T, what, got string, want ...string) {
 func TestTheOperatorRunsAFleetFromATerminal(t *testing.T) {
 	term := newTerminal(t)
 	chat := term.file("chat.json", `{"id":"chat","capability":"chat","image":"`+image+`","command":[],"env":[],"port":8000,`+
-		`"gpus":"1","shm_size":"","cache_path":"","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":""}`)
+		`"gpus":"1","shm_size":"","cache_path":"","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":"","envelope":""}`)
 	expect(t, "deployment put", term.ok("deployment", "put", chat), "deployment chat kept")
 	expect(t, "deployments", term.ok("deployments"), "ID", "MODE", "PRICE", "chat", "single-shot", "0.002 USD a request")
 
@@ -197,7 +197,7 @@ func TestANewCredentialComesWithTheCommandThatStartsTheAgent(t *testing.T) {
 func TestTheOperatorCapsAnInstance(t *testing.T) {
 	term := newTerminal(t)
 	chat := term.file("chat.json", `{"id":"chat","capability":"chat","image":"`+image+`","command":[],"env":[],"port":8000,`+
-		`"gpus":"1","shm_size":"","cache_path":"","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":""}`)
+		`"gpus":"1","shm_size":"","cache_path":"","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":"","envelope":""}`)
 	term.ok("deployment", "put", chat)
 	term.ok("server", "add", "gpu-1", "--deployments", "chat")
 
@@ -274,7 +274,7 @@ func TestTheOperatorChangesDeploymentsAndServersFromATerminal(t *testing.T) {
 	for _, id := range []string{"chat", "embed", "spare"} {
 		term.ok("deployment", "put", term.file(id+".json", `{"id":"`+id+`","capability":"chat","image":"`+image+`","command":[],"env":[],`+
 			`"port":8000,"gpus":"1","shm_size":"","cache_path":"","mode":"single-shot","capacity":4,"price_usd":"0.002",`+
-			`"price_unit":"request","events_path":""}`))
+			`"price_unit":"request","events_path":"","envelope":""}`))
 	}
 	expect(t, "deployment show", term.ok("deployment", "show", "chat"), "chat", "single-shot", "0.002 USD a request", image)
 

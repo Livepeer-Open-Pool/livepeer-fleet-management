@@ -28,16 +28,21 @@ import (
 // containers.
 const image = "ghcr.io/livepeer-open-pool/fakeapp@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
+// echoEnvelope is echo's envelope, in the live runner standard's form, for the
+// node to show in discovery as the relay registered it. The others have none.
+const echoEnvelope = `{"runner_contract":1,"deployment_revision":"sha256:` +
+	"0000000000000000000000000000000000000000000000000000000000000000" + `","endpoints":{"echo":{"profile":"livepeer.echo.v1"}}}`
+
 // deployments are the stack's deployments, as the Control API takes them.
 var deployments = []map[string]any{
 	{"id": "echo", "capability": "echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "single-shot", "capacity": 4,
-		"price_usd": "0.001", "price_unit": "request", "events_path": ""},
+		"price_usd": "0.001", "price_unit": "request", "events_path": "", "envelope": echoEnvelope},
 	{"id": "live", "capability": "live-echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "persistent", "capacity": 2,
-		"price_usd": "0.60", "price_unit": "hour", "events_path": "/v1/live/events"},
+		"price_usd": "0.60", "price_unit": "hour", "events_path": "/v1/live/events", "envelope": ""},
 	{"id": "live-far", "capability": "live-echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "persistent", "capacity": 2,
-		"price_usd": "0.60", "price_unit": "hour", "events_path": ""},
+		"price_usd": "0.60", "price_unit": "hour", "events_path": "", "envelope": ""},
 	{"id": "broken", "capability": "echo", "image": image, "command": []string{}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "", "mode": "single-shot", "capacity": 1,
-		"price_usd": "0.001", "price_unit": "request", "events_path": ""},
+		"price_usd": "0.001", "price_unit": "request", "events_path": "", "envelope": ""},
 }
 
 // healthy is a test every fake app passes.
@@ -79,7 +84,7 @@ func fixture(fakeappImage string) ([]map[string]any, []server) {
 	if fakeappImage != "" {
 		all = append(all, map[string]any{"id": "applied", "capability": "echo", "image": fakeappImage,
 			"command": []string{"-name", "applied"}, "env": []any{}, "port": 9000, "gpus": "none", "shm_size": "", "cache_path": "",
-			"mode": "single-shot", "capacity": 2, "price_usd": "0.001", "price_unit": "request", "events_path": ""})
+			"mode": "single-shot", "capacity": 2, "price_usd": "0.001", "price_unit": "request", "events_path": "", "envelope": ""})
 		gpu3 = []string{"applied"}
 	}
 	return all, []server{

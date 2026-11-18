@@ -22,6 +22,7 @@ export interface DeploymentForm {
   readonly capacity: string;
   readonly price_usd: string;
   readonly events_path: string;
+  readonly envelope: string; // the live runner standard's, as compact JSON; empty for none
 }
 
 /** What a line cannot show (an empty argument, a value over several lines), kept as it was. */
@@ -61,6 +62,7 @@ export function toForm(d: Deployment): { form: DeploymentForm; fixed: Fixed } {
       capacity: String(d.capacity),
       price_usd: d.price_usd,
       events_path: d.events_path,
+      envelope: d.envelope,
     },
     fixed: { ...(commandFits ? {} : { command: d.command }), ...(envFits ? {} : { env: d.env }) },
   };
@@ -90,12 +92,13 @@ export function fromForm(f: DeploymentForm, fixed: Fixed): Deployment {
     price_usd: f.price_usd.trim(),
     price_unit: unitOf[f.mode],
     events_path: f.events_path.trim(),
+    envelope: f.envelope.trim(), // registered as written: the standard counts its bytes
   };
 }
 
 const emptyForm: DeploymentForm = {
   id: '', capability: '', image: '', command: '', env: '', port: '8000', gpus: 'all', shm_size: '', cache_path: '',
-  mode: 'single-shot', capacity: '1', price_usd: '0', events_path: '',
+  mode: 'single-shot', capacity: '1', price_usd: '0', events_path: '', envelope: '',
 };
 
 /** A test to start from when a deployment has none. */

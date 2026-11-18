@@ -147,10 +147,16 @@ working instance from a broken one. For example, `chat.json`:
 {"id": "chat", "capability": "chat", "image": "ghcr.io/example/vllm@sha256:<digest>",
  "command": ["--model", "Qwen/Qwen3-8B"], "env": [], "port": 8000, "gpus": "1",
  "shm_size": "8g", "cache_path": "/root/.cache/huggingface", "mode": "single-shot",
- "capacity": 4, "price_usd": "0.002", "price_unit": "request", "events_path": ""}
+ "capacity": 4, "price_usd": "0.002", "price_unit": "request", "events_path": "", "envelope": ""}
 ```
 
-and its test, `chat-test.json`:
+`envelope` is how customers' gateways find the deployment: the
+[live runner standard](../docs/references/live-runner-standard/SPEC.md)'s
+envelope, as compact JSON of at most 1,024 bytes inside a JSON string, naming
+the wire profiles the app speaks and its model. The node shows it in discovery
+exactly as you write it. Empty, the deployment is registered without one.
+
+Its test, `chat-test.json`:
 
 ```json
 {"method": "GET", "path": "/health", "headers": [], "body_kind": "none", "body": "",

@@ -31,7 +31,7 @@ boundary is where bugs start.
 | --- | --- |
 | GPU server | One box, owned by a member or by the operator. |
 | Fleet agent | The process on a server: opens the tunnel and applies the desired state with Docker Compose. It reports nothing itself: fleet control learns of a server from the relay it is connected to, and from its tests. |
-| Deployment | A capability served by a pinned container and model revision, with its mode, test and price. Its envelope is not carried yet (`lfm-008`). |
+| Deployment | A capability served by a pinned container and model revision, with its envelope, mode, test and price. |
 | Instance | One deployment running on one server. The go-livepeer pool called this a runner. |
 | Rotation | Whether an instance takes new sessions. Fleet control decides it from test results by its rules, and enforces it; an operator, or the pool's bans, hold an instance where they choose. |
 | Relay | A Fleet Manager shard: holds servers' tunnels, registers their deployments with the node, routes sessions, meters usage. To the node, a relay is a runner. |
@@ -50,7 +50,7 @@ boundary is where bugs start.
 | Fleet Manager | Servers, credentials, deployments, prices, which instance runs where, rotation, sessions in flight, usage | Supporting, and a product of its own | Adapts to the node and translates at the relays. Offers the pool a Control API and a usage feed. |
 | Pool | Applicants, members, terms, trust policy, ledger, payouts, public pages | Core | A client of the Fleet Manager. Reads the node's database through a guarded, read-only reader. |
 | `livepeer/node` | Registration, sessions, payments, ticket redemption | External | Upstream; nothing in it changes. |
-| Live runner standard | Capabilities, the envelope, wire profiles | Shared language | Relays are to pass each deployment's envelope through unchanged, so customer gateways find it. Not built yet (`lfm-008`): a registration carries the capability, mode, capacity and price. |
+| Live runner standard | Capabilities, the envelope, wire profiles | Shared language | The operator writes each deployment's envelope, fleet control keeps it, and relays register it as the app's metadata, byte for byte, so customer gateways find it. Fleet control checks only that it is a JSON object of at most 1,024 bytes; its keys are the standard's. |
 | Customer side | Gateways, signers, the clearinghouse | External | No integration beyond the node's public API. |
 
 ## Components

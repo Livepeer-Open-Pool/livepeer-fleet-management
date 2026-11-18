@@ -40,7 +40,7 @@ func TestAnOperatorInstallsFromTheExample(t *testing.T) {
 
 	in.cli("deployment", "put", in.file("echo.json", `{"id":"echo","capability":"echo","image":"`+in.app+`",`+
 		`"command":["-name","installed"],"env":[],"port":9000,"gpus":"none","shm_size":"","cache_path":"","mode":"single-shot",`+
-		`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":""}`))
+		`"capacity":2,"price_usd":"0.001","price_unit":"request","events_path":"","envelope":""}`))
 	in.cli("deployment", "test", "put", "echo", in.file("test.json", `{"method":"GET","path":"/healthz","headers":[],`+
 		`"body_kind":"none","body":"","parts":[],"expect_status":200,"expect_content_type":"","expect_contains":[],"expect_json":[],`+
 		`"expect_min_bytes":0,"expect_stream":{"min_events":0,"last_contains":""},"timeout_ms":5000}`))

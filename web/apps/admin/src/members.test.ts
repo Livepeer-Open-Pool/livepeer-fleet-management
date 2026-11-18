@@ -23,7 +23,7 @@ const alice: Member = {
 };
 const deployment = (id: string): Deployment => ({
   id, capability: id, image: `registry.example.com/${id}@sha256:${'a'.repeat(64)}`, command: [], env: [], port: 8000, gpus: '1',
-  shm_size: '', cache_path: '', mode: 'single-shot', capacity: 1, price_usd: '0.001', price_unit: 'request', events_path: '',
+  shm_size: '', cache_path: '', mode: 'single-shot', capacity: 1, price_usd: '0.001', price_unit: 'request', events_path: '', envelope: '',
 });
 
 const loaded = (): OneState => run(initial(spec, props).state, { _tag: 'Got', member: alice }).state;
