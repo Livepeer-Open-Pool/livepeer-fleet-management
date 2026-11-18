@@ -247,12 +247,20 @@ func TestAnEventIsGivenUpAfterAWhile(t *testing.T) {
 // Sessions come and go while an app is down. The relay keeps a bounded
 // number waiting to be sent again; past that, an event is tried once.
 func TestOnlySoManySessionsWaitToBeSentAgain(t *testing.T) {
-	send, deliveries, log, _ := answeringApp(t, runtime.EventRetry{First: time.Second, Max: time.Second, For: time.Minute, Waiting: 2},
+	// A minute between tries, so that none comes while the test runs.
+	send, _, log, _ := answeringApp(t, runtime.EventRetry{First: time.Minute, Max: time.Minute, For: time.Hour, Waiting: 2},
 		func(int, string, string) int { return http.StatusServiceUnavailable })
-	for _, session := range []string{"s1", "s2", "s3"} {
+	retrying := func() int { return strings.Count(log.String(), `"event":"session_event_retrying"`) }
+	for n, session := range []string{"s1", "s2"} {
 		send(session, nodetypes.Reserved)
-		handledInOrder(t, deliveries, 1)
+		// The relay has the app's answer, and keeps the event, before the next is sent.
+		for deadline := time.Now().Add(5 * time.Second); retrying() <= n; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the relay never kept %s's event to send again:\n%s", session, log.String())
+			}
+		}
 	}
+	send("s3", nodetypes.Reserved)
 	line := logged(t, log, "session_event_undelivered")
 	if !strings.Contains(line, `"reason":"too_many_waiting"`) || !strings.Contains(line, `"session_id":"s3"`) {
 		t.Errorf("the relay's log of the event it would not keep: %s", line)
