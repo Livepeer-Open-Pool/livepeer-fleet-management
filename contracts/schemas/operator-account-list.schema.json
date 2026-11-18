@@ -1,0 +1,9 @@
+{
+  "title": "OperatorAccountList",
+  "description": "The named operators, by name.",
+  "type": "object",
+  "required": ["operators"],
+  "properties": {
+    "operators": { "type": "array", "items": { "$ref": "operator-account.schema.json" } }
+  }
+}

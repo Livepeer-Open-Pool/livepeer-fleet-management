@@ -37,7 +37,7 @@ func HashToken(token string) string {
 // API is the Control API's settings.
 type API struct {
 	Control        *service.Control
-	OperatorSHA256 string        // the operator's API token, hashed
+	OperatorSHA256 string        // the owner's API token, which is the config's, hashed
 	RelaySHA256    string        // the relays' token, hashed
 	RelayWait      time.Duration // how long a relay's request waits for a change
 	ConsoleOrigins []string      // where the fleet console is served from, for CORS; none by default
@@ -51,7 +51,7 @@ type API struct {
 }
 
 // Handler serves the Control API. Every route but /healthz and the console's
-// error reports needs a bearer token: the relays' for /v1/relay/, the
+// error reports needs a bearer token: the relays' for /v1/relay/, an
 // operator's for the rest.
 func (x API) Handler() http.Handler {
 	a := &api{c: x.Control, log: x.Log, relayWait: x.RelayWait, agent: x.Agent, now: x.Now, reports: &reports{}}
@@ -81,6 +81,10 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/capacity", a.capInstance)
 	v1.HandleFunc("GET /v1/servers/{id}/test-results", a.testResults)
 	v1.HandleFunc("GET /v1/rollouts", a.rollouts)
+	v1.HandleFunc("GET /v1/whoami", a.whoami)
+	v1.HandleFunc("GET /v1/operators", a.listOperators)
+	v1.HandleFunc("POST /v1/operators", a.addOperator)
+	v1.HandleFunc("DELETE /v1/operators/{name}", a.removeOperator)
 	v1.HandleFunc("GET /v1/test-files", a.listTestFiles)
 	v1.HandleFunc("POST /v1/test-files", a.uploadTestFile)
 	v1.HandleFunc("GET /v1/test-files/{id}", a.testFileContent)
@@ -96,7 +100,7 @@ func (x API) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
 	mux.HandleFunc("POST /v1/client-errors", a.clientError) // no token: see clientError
 	mux.Handle("/v1/relay/", only(x.RelaySHA256, "the relays' token", relays))
-	mux.Handle("/v1/", only(x.OperatorSHA256, "the operator's API token", v1))
+	mux.Handle("/v1/", a.operators(x.OperatorSHA256, v1))
 	return consoleCORS(x.ConsoleOrigins, mux)
 }
 

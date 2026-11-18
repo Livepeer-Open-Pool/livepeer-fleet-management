@@ -153,7 +153,10 @@
     font-size: 0.875em;
     color: var(--muted);
   }
-  fleet-console .issued {
+  fleet-console .me {
+    color: var(--muted);
+  }
+  fleet-console :is(.issued, .confirm) {
     padding: var(--space);
     border: 2px solid var(--accent);
     border-radius: var(--radius);

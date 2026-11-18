@@ -97,7 +97,8 @@ Use your `RELAY_HOST` in the last command.
 
 - **`node_bootstrap`** is the secret the relay registers with the node by. It
   ends without a newline: the node reads it byte for byte.
-- **`api_token`** is yours: the CLI and the console sign in with it.
+- **`api_token`** is yours, the owner's: the CLI and the console sign in with
+  it, and it is what gives anyone else a token of their own (step 6).
 - **`relay_token`** is what relays present to fleet control.
 - **`relay-quic.crt`** and its key are the relay's certificate for QUIC.
   Caddy holds TCP 443 and 80, so Let's Encrypt cannot reach the relay; each
@@ -214,6 +215,17 @@ Then open <http://127.0.0.1:8081> and sign in with your API token. To publish
 the console and the API through Caddy instead, give each a name and a site
 block in the `Caddyfile`, set the console's `FLEET_API_URL` and fleet
 control's `console_origins` to those names, and limit who reaches them.
+
+Give anyone else who operates the fleet a token of their own, not yours:
+
+```sh
+./fleet operator add alice
+```
+
+It is shown once. Alice signs in to the console with it, or puts it in
+`FLEET_TOKEN` for the CLI, and does everything you do but add and remove
+operators. `./fleet operator remove alice` takes it back at once, and
+changes nobody else's. The console's Operators page does the same.
 
 ## 7. A node that charges
 

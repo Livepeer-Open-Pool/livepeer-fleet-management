@@ -1,0 +1,9 @@
+{
+  "title": "NewOperator",
+  "description": "An operator to add.",
+  "type": "object",
+  "required": ["name"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" }
+  }
+}

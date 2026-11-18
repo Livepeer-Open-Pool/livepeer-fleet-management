@@ -65,7 +65,7 @@ and its assets. A host serving them must:
 
 - serve `/config.json` naming fleet control, as `{ "api": "https://fleet.example.com" }`;
 - serve the page at each of the console's addresses (`/`, `/deployments`,
-  `/usage`), so a reload or a link opens the page it names;
+  `/usage`, `/operators`), so a reload or a link opens the page it names;
 - send `Content-Security-Policy: default-src 'self'; script-src 'self';
   style-src 'self'; connect-src 'self' <fleet control's origin>; img-src 'self'
   data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
@@ -88,7 +88,9 @@ Each page is an element of its own (`fleet-servers`, `fleet-deployments`,
 files tests upload. All four are in the package `@lfm/fleet-pages`
 (`web/packages/fleet-pages`), which the pool's admin site shows too. The shell, `fleet-console`, routes
 between them by address and hands each the session: where the Control API is,
-and the token to call it with. The operator signs in with an API token, which the console keeps in
+and the token to call it with. The console's own page, `fleet-operators`, lists the operators with tokens of their own, and lets the
+owner add and remove them; the admin site does not show it, since the pool calls fleet control as the owner.
+An operator signs in with their API token, which the console keeps in
 the browser's local storage until they sign out, or until fleet control stops
 knowing it. The console reports its own errors to fleet control
 (`POST /v1/client-errors`), which logs each as `client_error`. In development, `FLEET_API_URL=<fleet control> pnpm -C

@@ -22,7 +22,15 @@ does not want to keep a static list of them in the node's configuration.
 2. **Sign in.** Dana opens the fleet console, or uses the CLI, with the API
    token. Console: 'signs in, adds a server and shows its credential once,
    holds an instance, and signs out'. CLI:
-   `TestTheTokenComesFromTheEnvironmentOrAFile`.
+   `TestTheTokenComesFromTheEnvironmentOrAFile`. She is the owner: her token
+   is the one in fleet control's config. She gives Eli, who works with her, a
+   token of his own, shown once, and takes it back when he leaves, without
+   changing hers; the console says who is signed in.
+   `TestTheOwnerGivesAnOperatorATokenOfTheirOwn`,
+   `TestARemovedOperatorIsRefusedAtOnce`,
+   `TestTheOwnerAddsListsAndRemovesOperatorsFromATerminal`; console: 'the
+   owner gives an operator a token of their own, who signs in with it, and
+   takes it back'.
 3. **Define a deployment.** The capability (`chat`), the container image pinned
    by digest, with the model in its command, the mode (single-shot), the price
    in USD per hour or per request, the session cap, and a test: a request and

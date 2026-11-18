@@ -1,0 +1,10 @@
+{
+  "title": "OperatorAccount",
+  "description": "Someone who operates the fleet with a token of their own. The owner, whose token is in fleet control's config, is not one: nothing removes the owner.",
+  "type": "object",
+  "required": ["name", "created_at"],
+  "properties": {
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$", "description": "Who they are, in fleet control's log and to the others; never owner." },
+    "created_at": { "type": "string", "format": "date-time" }
+  }
+}

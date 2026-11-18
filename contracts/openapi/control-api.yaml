@@ -667,6 +667,123 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/whoami:
+    get:
+      operationId: whoami
+      summary: Whose token the request carried
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The operator's name, and whether they are the owner.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/signed-in.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/operators:
+    get:
+      operationId: listOperators
+      summary: The operators with tokens of their own, by name
+      description: The owner, whose token is in fleet control's config, is not among them.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The operators.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/operator-account-list.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+    post:
+      operationId: addOperator
+      summary: Give someone a token of their own, shown this once
+      description: The owner's to do. Fleet control makes the token and keeps only its SHA-256.
+      security:
+        - bearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/new-operator.schema.json"
+      responses:
+        "201":
+          description: The operator and their token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/operator-token.schema.json"
+        "400":
+          description: The name does not hold, or is the owner's.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The token is a named operator's, not the owner's.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "409":
+          description: An operator already has this name.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+  /v1/operators/{name}:
+    parameters:
+      - name: name
+        in: path
+        required: true
+        schema:
+          type: string
+          pattern: "^[a-z0-9][a-z0-9_-]{0,62}$"
+    delete:
+      operationId: removeOperator
+      summary: Withdraw an operator's token, at once
+      description: The owner's to do.
+      security:
+        - bearer: []
+      responses:
+        "204":
+          description: Removed.
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "403":
+          description: The token is a named operator's, not the owner's.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "404":
+          description: No operator has this name.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/rollouts:
     get:
       operationId: listRollouts

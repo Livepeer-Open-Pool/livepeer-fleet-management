@@ -503,6 +503,12 @@ export const NewApplication = z.object({
 });
 export type NewApplication = z.infer<typeof NewApplication>;
 
+/** An operator to add. */
+export const NewOperator = z.object({
+  name: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+});
+export type NewOperator = z.infer<typeof NewOperator>;
+
 /** A server to add, with the deployments assigned to it. */
 export const NewServer = z.object({
   /** Names the server. */
@@ -523,6 +529,20 @@ export const NewTerms = z.object({
 });
 export type NewTerms = z.infer<typeof NewTerms>;
 
+/** Someone who operates the fleet with a token of their own. The owner, whose token is in fleet control's config, is not one: nothing removes the owner. */
+export const OperatorAccount = z.object({
+  /** Who they are, in fleet control's log and to the others; never owner. */
+  name: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  created_at: z.iso.datetime({ offset: true }),
+});
+export type OperatorAccount = z.infer<typeof OperatorAccount>;
+
+/** The named operators, by name. */
+export const OperatorAccountList = z.object({
+  operators: z.array(OperatorAccount),
+});
+export type OperatorAccountList = z.infer<typeof OperatorAccountList>;
+
 /** Asks for a sign-in code mailed to the operator. The answer is the same whatever the address, so it never tells whose address is the operator's. */
 export const OperatorCodeRequest = z.object({
   /** The operator's email address. */
@@ -538,6 +558,14 @@ export const OperatorSignIn = z.object({
   code: z.string().regex(new RegExp("^[0-9]{6}$")),
 });
 export type OperatorSignIn = z.infer<typeof OperatorSignIn>;
+
+/** A new operator and their token. The token is shown this once; fleet control keeps only its SHA-256. */
+export const OperatorToken = z.object({
+  operator: OperatorAccount,
+  /** What the operator signs in to the console and the CLI with. */
+  token: z.string().regex(new RegExp("^[0-9a-f]{64}$")),
+});
+export type OperatorToken = z.infer<typeof OperatorToken>;
 
 /** What one owner's servers served in a payout window, in US dollars. */
 export const OwnerUsage = z.object({
@@ -875,6 +903,15 @@ export const Settings = z.object({
   batches_need_approval: z.boolean(),
 });
 export type Settings = z.infer<typeof Settings>;
+
+/** Whose token a request carried. */
+export const SignedIn = z.object({
+  /** The operator's name; owner for the token in fleet control's config. */
+  name: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** Whether they may add and remove operators. */
+  owner: z.boolean(),
+});
+export type SignedIn = z.infer<typeof SignedIn>;
 
 /** The public half of the key fleet control signs servers' desired state with. Every agent is installed with it. */
 export const SigningKey = z.object({
