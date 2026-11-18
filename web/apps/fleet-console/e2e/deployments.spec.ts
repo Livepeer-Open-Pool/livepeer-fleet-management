@@ -1,4 +1,4 @@
-import { deployment, expect, operator, signIn, test } from './console.ts';
+import { deployment, expect, operator, relayHas, reportTests, signIn, test } from './console.ts';
 
 const digest = `sha256:${'b'.repeat(64)}`;
 
@@ -99,4 +99,43 @@ test('moves between pages without loading the page again, and back', async ({ pa
   await page.goto('/nowhere');
   await expect(page.getByText('The console has no page at this address.')).toBeVisible();
   await expect(page).toHaveTitle('No such page · Fleet console');
+});
+
+test('shows a rollout moving an instance to a new spec: finishing its session, waiting for its test, done', async ({ page, request }) => {
+  test.slow(); // fleet control moves a rollout on every 5 s, and the page asks every 5 s
+  await operator(request, 'PUT', '/v1/deployments/roll-chat', deployment('roll-chat'));
+  await operator(request, 'POST', '/v1/servers', { id: 'roll-gpu-1', owner_id: 'operator', deployments: ['roll-chat'] });
+  let n = 0;
+  const passes = () => reportTests(request, [{
+    id: (n++).toString(16).padStart(32, '0'), server_id: 'roll-gpu-1', deployment_id: 'roll-chat',
+    at: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), ok: true, latency_ms: 40, detail: '',
+  }]);
+  await relayHas(request, 'roll-gpu-1', 'roll-chat', 1);
+  await passes();
+  await signIn(page, '/deployments');
+  const rollout = page.getByRole('row', { name: /roll-chat/ }).locator('.rollout');
+  await expect(rollout).toHaveText('1 of 1 done');
+
+  // A new port is a new spec. The instance, with a session on it, stops taking more and finishes it.
+  await page.getByRole('row', { name: /roll-chat/ }).getByRole('button', { name: 'Edit' }).click();
+  await page.getByLabel('Port').fill('8001');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Saved roll-chat.');
+  await expect(async () => {
+    await relayHas(request, 'roll-gpu-1', 'roll-chat', 1);
+    await expect(rollout).toHaveText(/^0 of 1 done\s*roll-gpu-1 finishing 1 session, for 0 min$/, { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+
+  // Its session done, it is given the spec, and waits for its test.
+  await expect(async () => {
+    await relayHas(request, 'roll-gpu-1', 'roll-chat', 0);
+    await expect(rollout).toHaveText(/roll-gpu-1 waiting for its test, for 0 min of 15$/, { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+
+  // Its test passes: it is back in rotation, and the rollout is done.
+  await expect(async () => {
+    await relayHas(request, 'roll-gpu-1', 'roll-chat', 0);
+    await passes();
+    await expect(rollout).toHaveText('1 of 1 done', { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
 });

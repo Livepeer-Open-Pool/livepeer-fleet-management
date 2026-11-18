@@ -52,6 +52,19 @@ export async function reportTests(request: APIRequestContext, results: readonly 
   expect(res.ok(), await res.text()).toBe(true);
 }
 
+/** A relay's report that it has a server, with this many sessions on its instance, as of fleet control's revision now. */
+export async function relayHas(request: APIRequestContext, server: string, deployment: string, sessions: number): Promise<void> {
+  const relay = { Authorization: `Bearer ${RELAY_TOKEN}` };
+  const config = await request.get(`${CONTROL_URL}/v1/relay/config`, { headers: relay });
+  expect(config.ok(), await config.text()).toBe(true);
+  const { revision } = (await config.json()) as { revision: number };
+  const res = await request.post(`${CONTROL_URL}/v1/relay/status`, {
+    headers: relay,
+    data: { relay_id: 'relay-1', revision, servers: [{ server_id: server, sessions, instances: [{ deployment_id: deployment, sessions }] }] },
+  });
+  expect(res.ok(), await res.text()).toBe(true);
+}
+
 /** A deployment as the Control API takes it, pinned to a made-up digest. */
 export const deployment = (id: string, more: Record<string, unknown> = {}) => ({
   id,

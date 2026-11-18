@@ -32,6 +32,9 @@ type api struct {
 	t   *testing.T
 	url string
 	key ed25519.PrivateKey // fleet control's signing key
+	// control is the service behind the API, for a test to make the passes
+	// the running service makes on a timer.
+	control *service.Control
 }
 
 func controlAPI(t *testing.T) api { return controlAPIWith(t, types.AgentSetup{}) }
@@ -51,7 +54,7 @@ func controlAPIWith(t *testing.T, agent types.AgentSetup) api {
 		RelaySHA256: runtime.HashToken(relayToken), RelayWait: 200 * time.Millisecond, Agent: agent,
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil))}.Handler())
 	t.Cleanup(srv.Close)
-	return api{t, srv.URL, key}
+	return api{t, srv.URL, key, c}
 }
 
 // call sends a request with the operator's token, decodes a 2xx answer into

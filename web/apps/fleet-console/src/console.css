@@ -143,10 +143,10 @@
   fleet-console :is(.rotation-in, .passed) {
     color: var(--good);
   }
-  fleet-console :is(.rotation-out, .failed, .error, [role='alert']) {
+  fleet-console :is(.rotation-out, .failed, .state-not_in_rotation, .state-held, .error, [role='alert']) {
     color: var(--warn);
   }
-  fleet-console :is(.muted, .rotation-probation) {
+  fleet-console :is(.muted, .rotation-probation, .state-waiting, .state-draining, .state-testing) {
     color: var(--muted);
   }
   fleet-console .badge {

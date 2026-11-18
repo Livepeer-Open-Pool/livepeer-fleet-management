@@ -1,11 +1,14 @@
 // The deployments page: every deployment with its price; create, edit and
-// delete one, its container spec and its test. Fleet control decides what
-// holds: the page sends what the operator typed and shows its reasons.
+// delete one, its container spec and its test; and how far each one's
+// rollout has got. Fleet control decides what holds: the page sends what the
+// operator typed and shows its reasons.
 import { define, type Command } from '@gyral/core';
-import { Deployment, DeploymentList, DeploymentTest, type EnvVar } from '@lfm/contracts';
+import { every } from '@gyral/time';
+import { Deployment, DeploymentList, DeploymentTest, RolloutList, type EnvVar, type Rollout } from '@lfm/contracts';
 import { call, type Session } from './api.ts';
 import { view } from './deployments-view.ts';
 import { emitPage, pageProps, type PageOut, type PageProps } from './page.ts';
+import { underWay } from './rollouts.ts';
 
 /** A deployment as its form shows it: text, one argument or variable a line. */
 export interface DeploymentForm {
@@ -134,6 +137,9 @@ export interface Editing {
 export interface State {
   readonly deployments: readonly Deployment[] | undefined; // undefined until loaded
   readonly listError: string | undefined;
+  /** How far each deployment's rollout has got; undefined until loaded. */
+  readonly rollouts: readonly Rollout[] | undefined;
+  readonly rolloutError: string | undefined;
   readonly editing: Editing | undefined;
   /** What the last change did, for the operator to read. */
   readonly notice: string | undefined;
@@ -143,6 +149,9 @@ export type Msg =
   | { readonly _tag: 'Refresh' }
   | { readonly _tag: 'Listed'; readonly deployments: readonly Deployment[] }
   | { readonly _tag: 'ListFailed'; readonly reason: string; readonly status: number }
+  | { readonly _tag: 'RolloutsListed'; readonly rollouts: readonly Rollout[] }
+  | { readonly _tag: 'RolloutsFailed'; readonly reason: string; readonly status: number }
+  | { readonly _tag: 'Watch' }
   | { readonly _tag: 'New' }
   | { readonly _tag: 'Edit'; readonly id: string }
   | { readonly _tag: 'Close' }
@@ -165,13 +174,27 @@ export type Msg =
 
 const path = (id: string): string => `/v1/deployments/${encodeURIComponent(id)}`;
 
-const list = (session: Session): Command<Msg> =>
+const rollouts = (session: Session): Command<Msg> =>
+  call<RolloutList, Msg>(session, 'GET', '/v1/rollouts', {
+    schema: RolloutList,
+    onSuccess: (l) => ({ _tag: 'RolloutsListed', rollouts: l.rollouts }),
+    onFailure: (reason, status) => ({ _tag: 'RolloutsFailed', reason, status }),
+    key: 'rollouts',
+  });
+
+/** The deployments, and how far each one's rollout has got. */
+const list = (session: Session): Command<Msg>[] => [
   call<DeploymentList, Msg>(session, 'GET', '/v1/deployments', {
     schema: DeploymentList,
     onSuccess: (l) => ({ _tag: 'Listed', deployments: l.deployments }),
     onFailure: (reason, status) => ({ _tag: 'ListFailed', reason, status }),
     key: 'deployments',
-  });
+  }),
+  rollouts(session),
+];
+
+/** How often the page asks again while a rollout is under way: fleet control moves one on every 5 s. */
+const watchEvery = 5_000;
 
 const testFailed =
   (id: string) =>
@@ -199,9 +222,10 @@ export const FleetDeployments = define<State, Msg, PageProps, PageOut>()('fleet-
   shadow: false,
   props: pageProps,
   init: (props) => [
-    { deployments: undefined, listError: undefined, editing: undefined, notice: undefined },
-    [list(props.session)],
+    { deployments: undefined, listError: undefined, rollouts: undefined, rolloutError: undefined, editing: undefined, notice: undefined },
+    list(props.session),
   ],
+  subscriptions: (s) => (underWay(s.rollouts) ? [every(watchEvery, (): Msg => ({ _tag: 'Watch' }), 'rollouts:watch')] : []),
   intent: {
     Refresh: true,
     New: true,
@@ -227,9 +251,12 @@ export const FleetDeployments = define<State, Msg, PageProps, PageOut>()('fleet-
     RemoveTest: true,
   },
   update: {
-    Refresh: (s, _m, { props }) => [s, [list(props.session)]],
+    Refresh: (s, _m, { props }) => [s, list(props.session)],
     Listed: (s, m) => ({ ...s, deployments: m.deployments, listError: undefined }),
     ListFailed: (s, m) => [{ ...s, listError: m.reason }, unauthorized(m.status)],
+    RolloutsListed: (s, m) => ({ ...s, rollouts: m.rollouts, rolloutError: undefined }),
+    RolloutsFailed: (s, m) => [{ ...s, rolloutError: m.reason }, unauthorized(m.status)],
+    Watch: (s, _m, { props }) => [s, [rollouts(props.session)]],
     New: (s) => ({
       ...s,
       notice: undefined,
@@ -283,7 +310,7 @@ export const FleetDeployments = define<State, Msg, PageProps, PageOut>()('fleet-
       s.editing !== undefined && editedId(s.editing) === m.deployment.id
         ? { ...s, editing: undefined, notice: `Saved ${m.deployment.id}.` }
         : s,
-      [list(props.session)],
+      list(props.session),
     ],
     SaveFailed: (s, m) => {
       const next = onEditor(s, m.id, (e) => ({ ...e, busy: false, error: m.reason }));
@@ -310,7 +337,7 @@ export const FleetDeployments = define<State, Msg, PageProps, PageOut>()('fleet-
     },
     Deleted: (s, m, { props }) => [
       { ...s, editing: s.editing?.id === m.id ? undefined : s.editing, notice: `Deleted ${m.id}.` },
-      [list(props.session)],
+      list(props.session),
     ],
     DeleteFailed: (s, m) => {
       const next = onEditor(s, m.id, (e) => ({ ...e, busy: false, confirmDelete: false, error: m.reason }));

@@ -101,3 +101,35 @@ func TestNothingMovesWhenEveryInstanceRunsTheSpec(t *testing.T) {
 		t.Fatalf("got %v", got)
 	}
 }
+
+// What a rollout says of each instance, to whoever watches it.
+func TestARolloutSaysWhereEachInstanceIs(t *testing.T) {
+	waiting := on("1", 1)
+	held := on("2", 0)
+	held.Hold = true
+	draining := on("3", 2)
+	draining.Rotation, draining.Hold, draining.UpgradingSince, draining.UpgradeRevision = types.OutOfIt, true, t0, 11
+	testing := draining
+	testing.ServerID, testing.Deployed, testing.Rotation, testing.Hold = "gpu-4", "v2", types.Probation, false
+	done := on("5", 0)
+	done.Deployed = "v2"
+	leftBehind := done
+	leftBehind.ServerID, leftBehind.Rotation = "gpu-6", types.OutOfIt
+	never := on("7", 0)
+	never.Deployed, never.Hold = "", true // given the spec at the next pass, held or not
+	gone := on("8", 0)
+	gone.Connected, gone.Hold = false, true
+
+	for _, c := range []struct {
+		in   service.Rolling
+		want string
+	}{
+		{waiting, types.RolloutWaiting}, {held, types.RolloutHeld}, {draining, types.RolloutDraining},
+		{testing, types.RolloutTesting}, {done, types.RolloutDone}, {leftBehind, types.RolloutNotInRotation},
+		{never, types.RolloutWaiting}, {gone, types.RolloutWaiting},
+	} {
+		if got := c.in.State("v2"); got != c.want {
+			t.Errorf("%s: got %s, want %s", c.in.ServerID, got, c.want)
+		}
+	}
+}

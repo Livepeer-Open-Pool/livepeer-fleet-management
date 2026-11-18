@@ -1,0 +1,10 @@
+{
+  "title": "Rollout",
+  "description": "How far a deployment's instances have got towards its current spec. Instances leaving their servers are no part of it.",
+  "type": "object",
+  "required": ["deployment_id", "instances"],
+  "properties": {
+    "deployment_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "instances": { "type": "array", "items": { "$ref": "rollout-instance.schema.json" }, "description": "By server; empty when no server runs the deployment." }
+  }
+}

@@ -47,8 +47,35 @@ func pass(t *testing.T, c *service.Control) []string {
 	return out
 }
 
+// progress is what fleet control says of echo's rollout: each instance as
+// "server state", and how long gpu-1 has been moving.
+func progress(t *testing.T, c *service.Control) ([]string, time.Duration) {
+	t.Helper()
+	rollouts, err := c.Rollouts(context.Background())
+	if err != nil || len(rollouts) != 1 || rollouts[0].DeploymentID != "echo" {
+		t.Fatalf("the rollouts: %+v, %v", rollouts, err)
+	}
+	var out []string
+	var moving time.Duration
+	for _, in := range rollouts[0].Instances {
+		out = append(out, in.ServerID+" "+in.State)
+		if in.ServerID == "gpu-1" {
+			moving = in.MovingFor
+		}
+	}
+	return out, moving
+}
+
 func TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish(t *testing.T) {
 	c, s := control(t)
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	c.Now = func() time.Time { return now }
+	wantProgress := func(want string, moving time.Duration) {
+		t.Helper()
+		if got, for_ := progress(t, c); !slices.Equal(got, []string{want}) || for_ != moving {
+			t.Fatalf("the rollout's progress: %v, moving for %v; want %s, %v", got, for_, want, moving)
+		}
+	}
 	_, c.Key, _ = ed25519.GenerateKey(rand.Reader)
 	ctx := context.Background()
 	_ = c.PutDeployment(ctx, echoDeployment("v1"))
@@ -65,10 +92,15 @@ func TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish(t *testing.T) 
 		t.Fatalf("nothing changed: %v", got)
 	}
 
+	wantProgress("gpu-1 done", 0)
+
 	_ = c.PutDeployment(ctx, echoDeployment("v2"))
+	wantProgress("gpu-1 waiting", 0)
 	if got := pass(t, c); !slices.Equal(got, []string{"hold gpu-1"}) {
 		t.Fatalf("it stops taking sessions first: %v", got)
 	}
+	now = now.Add(2 * time.Minute)
+	wantProgress("gpu-1 draining", 2*time.Minute)
 	if got := runs(t, c); !slices.Equal(got, []string{"-name", "v1"}) {
 		t.Fatalf("still told v1 while it finishes its session: %v", got)
 	}
@@ -88,6 +120,7 @@ func TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish(t *testing.T) 
 	if got := runs(t, c); !slices.Equal(got, []string{"-name", "v2"}) {
 		t.Fatalf("told v2: %v", got)
 	}
+	wantProgress("gpu-1 testing", 2*time.Minute)
 	server, _ = c.Server(ctx, "gpu-1")
 	if in := server.Instances[0]; in.Rotation != types.Probation || in.Hold {
 		t.Fatalf("on probation, released, for its test to put it back: %+v", in)
@@ -102,4 +135,5 @@ func TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish(t *testing.T) 
 	if in := server.Instances[0]; in.Moving() || in.Rotation != types.InRotation {
 		t.Fatalf("in rotation on v2: %+v", in)
 	}
+	wantProgress("gpu-1 done", 0)
 }

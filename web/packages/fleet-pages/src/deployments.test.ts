@@ -1,6 +1,6 @@
 import { http } from '@gyral/http';
-import { initial, inputsFor, outputsIn, step } from '@gyral/testing';
-import type { Deployment, DeploymentTest } from '@lfm/contracts';
+import { initial, inputsFor, outputsIn, step, subscriptionsFor } from '@gyral/testing';
+import type { Deployment, DeploymentTest, Rollout } from '@lfm/contracts';
 import { describe, expect, it } from 'vitest';
 import { FleetDeployments, fromForm, toForm, type State } from './deployments.ts';
 
@@ -27,14 +27,48 @@ const editing = (): State => step(spec, listed(), { _tag: 'Edit', id: 'chat' }, 
 
 describe('the list', () => {
   it('lists the deployments with the session it was given', () => {
-    expect(requests(initial(spec, props).commands)).toEqual([
+    expect(requests(initial(spec, props).commands)[0]).toEqual(
       expect.objectContaining({ url: `${api}/v1/deployments`, method: 'GET', headers: { Authorization: 'Bearer tok' } }),
-    ]);
+    );
   });
 
   it('tells the shell when fleet control no longer knows the token', () => {
     const out = step(spec, listed(), { _tag: 'ListFailed', reason: 'Fleet control does not know this token.', status: 401 }, props);
     expect(outputsIn(out.commands, FleetDeployments)).toEqual([{ _tag: 'Unauthorized' }]);
+  });
+});
+
+describe('rollouts', () => {
+  const moving: Rollout = {
+    deployment_id: 'chat',
+    instances: [{ server_id: 'gpu-1', state: 'draining', rotation: 'out', sessions: 1, moving_ms: 1000 }],
+  };
+  const settled: Rollout = { deployment_id: 'chat', instances: [{ server_id: 'gpu-1', state: 'done', rotation: 'in', sessions: 0, moving_ms: 0 }] };
+
+  it('are asked for with the deployments', () => {
+    expect(requests(initial(spec, props).commands).map((r) => r.url)).toEqual([`${api}/v1/deployments`, `${api}/v1/rollouts`]);
+    expect(requests(step(spec, listed(), { _tag: 'Refresh' }, props).commands).map((r) => r.url)).toEqual([
+      `${api}/v1/deployments`, `${api}/v1/rollouts`,
+    ]);
+  });
+
+  it('are asked for again every few seconds while one is under way, and no longer once all have settled', () => {
+    const watching = step(spec, listed(), { _tag: 'RolloutsListed', rollouts: [moving] }, props).state;
+    expect(subscriptionsFor(spec, watching, props)).toHaveLength(1);
+    expect(requests(step(spec, watching, { _tag: 'Watch' }, props).commands).map((r) => r.url)).toEqual([`${api}/v1/rollouts`]);
+    const done = step(spec, watching, { _tag: 'RolloutsListed', rollouts: [settled] }, props).state;
+    expect(done.rollouts).toEqual([settled]);
+    expect(subscriptionsFor(spec, done, props)).toEqual([]);
+    expect(subscriptionsFor(spec, listed(), props)).toEqual([]);
+  });
+
+  it('leave the deployments shown when fleet control gives none, and say why', () => {
+    const failed = step(spec, listed(), { _tag: 'RolloutsFailed', reason: 'Fleet control could not be reached.', status: 0 }, props);
+    expect(failed.state.deployments).toEqual([chat]);
+    expect(failed.state.rolloutError).toBe('Fleet control could not be reached.');
+    expect(step(spec, failed.state, { _tag: 'RolloutsListed', rollouts: [settled] }, props).state.rolloutError).toBeUndefined();
+    const signedOut = step(spec, listed(), { _tag: 'RolloutsFailed', reason: 'Fleet control does not know this token.', status: 401 }, props);
+    expect(outputsIn(signedOut.commands, FleetDeployments)).toEqual([{ _tag: 'Unauthorized' }]);
   });
 });
 
@@ -98,7 +132,7 @@ describe('saving a deployment', () => {
     const saved = step(spec, saving.state, { _tag: 'Saved', deployment: { ...chat, price_usd: '0.003' } }, props);
     expect(saved.state.editing).toBeUndefined();
     expect(saved.state.notice).toBe('Saved chat.');
-    expect(requests(saved.commands)).toEqual([expect.objectContaining({ url: `${api}/v1/deployments`, method: 'GET' })]);
+    expect(requests(saved.commands).map((r) => r.url)).toEqual([`${api}/v1/deployments`, `${api}/v1/rollouts`]);
   });
 
   it('keeps the form as typed when fleet control refuses it, saying why', () => {

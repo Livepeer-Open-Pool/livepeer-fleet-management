@@ -269,6 +269,8 @@ test('shows each region’s fleet through its pool, uploads a file a test sends,
   await page.getByRole('link', { name: 'Deployments', exact: true }).click();
   await expect(page.getByRole('navigation', { name: 'Regions' }).getByRole('link', { name: 'US East' })).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('section[aria-labelledby=deployments]').getByRole('row', { name: /image/ })).toBeVisible();
+  // How far its rollout has got is fleet control's to say, through the pool.
+  await expect(page.locator('section[aria-labelledby=deployments]').getByRole('row', { name: /image/ }).locator('.rollout')).toHaveText(/done|No server runs it/);
   // A file a test uploads goes to fleet control through the pool.
   const files = page.locator('section[aria-labelledby=test-files]');
   await files.getByLabel('A file to upload, at most 5 MB').setInputFiles({ name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('\x89PNG a photo') });

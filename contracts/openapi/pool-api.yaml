@@ -7,7 +7,7 @@ info:
     described by a schema in contracts/schemas. Endpoints arrive with the
     features that need them; see docs/PLANS.md. Under /fleet/ the pool also
     forwards the operator's calls to fleet control's Control API
-    (control-api.yaml), for its servers, deployments, usage and signing key
+    (control-api.yaml), for its servers, deployments, rollouts, usage and signing key
     only, and never to retire or remove a member's server: /fleet/v1/servers is fleet control's /v1/servers, called with the
     pool's own operator token, for an operator session or the pool's API
     token. The sites the config's sites section lists may call the API from

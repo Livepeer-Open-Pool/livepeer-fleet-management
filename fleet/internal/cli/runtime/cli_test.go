@@ -176,6 +176,49 @@ func TestTheOperatorReadsWhatAServersTestsFound(t *testing.T) {
 	}
 }
 
+// A change to a deployment's spec reaches its instances a few at a time: the
+// operator reads how many run it and are back in rotation, and where each of
+// the others is.
+func TestTheOperatorReadsHowFarARolloutHasGot(t *testing.T) {
+	term := newTerminal(t)
+	spec := func(port string) string {
+		return term.file("chat.json", `{"id":"chat","capability":"chat","image":"`+image+`","command":[],"env":[],"port":`+port+`,`+
+			`"gpus":"1","shm_size":"","cache_path":"","mode":"single-shot","capacity":4,"price_usd":"0.002","price_unit":"request","events_path":"","envelope":""}`)
+	}
+	term.ok("deployment", "put", spec("8000"))
+	expect(t, "rollouts, with no server", term.ok("rollouts"), "DEPLOYMENT", "DONE", "THE REST", "chat", "no instances")
+
+	term.ok("server", "add", "gpu-1", "--deployments", "chat")
+	expect(t, "rollouts, with a new server", term.ok("rollouts"), "0 of 1", "gpu-1 not in rotation (probation)")
+	term.ok("server", "hold", "gpu-1", "chat", "in")
+	expect(t, "rollouts, in rotation", term.ok("rollouts"), "1 of 1")
+
+	term.ok("deployment", "put", spec("8001"))
+	// No relay has gpu-1, so the rollout's next pass gives it the spec, held or not.
+	expect(t, "rollouts, after the spec changed", term.ok("rollouts"), "0 of 1", "gpu-1 waiting")
+
+	var list contracts.RolloutList
+	if err := json.Unmarshal([]byte(term.ok("--json", "rollouts")), &list); err != nil || len(list.Rollouts) != 1 {
+		t.Fatalf("--json prints the Control API's answer: %v", err)
+	}
+}
+
+// Where a rollout has an instance, as the CLI words it.
+func TestAnInstancesPlaceInARolloutIsWorded(t *testing.T) {
+	for want, in := range map[string]contracts.RolloutInstance{
+		"gpu-1 finishing 2 sessions (3m)":  {ServerID: "gpu-1", State: "draining", Rotation: "out", Sessions: 2, MovingMs: 185_000},
+		"gpu-1 finishing 1 session (0m)":   {ServerID: "gpu-1", State: "draining", Rotation: "out", Sessions: 1, MovingMs: 5_000},
+		"gpu-1 waiting for its test (14m)": {ServerID: "gpu-1", State: "testing", Rotation: "probation", MovingMs: 899_000},
+		"gpu-1 not in rotation (out)":      {ServerID: "gpu-1", State: "not_in_rotation", Rotation: "out"},
+		"gpu-1 held":                       {ServerID: "gpu-1", State: "held", Rotation: "in"},
+		"gpu-1 waiting":                    {ServerID: "gpu-1", State: "waiting", Rotation: "in"},
+	} {
+		if got := cli.RolloutPlace(in); got != want {
+			t.Errorf("got %q, want %q", got, want)
+		}
+	}
+}
+
 func TestUsageIsReadByServerOrDeploymentByDay(t *testing.T) {
 	term := newTerminal(t)
 	term.report()

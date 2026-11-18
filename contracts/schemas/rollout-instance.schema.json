@@ -1,0 +1,13 @@
+{
+  "title": "RolloutInstance",
+  "description": "Where a rollout has one instance of a deployment.",
+  "type": "object",
+  "required": ["server_id", "state", "rotation", "sessions", "moving_ms"],
+  "properties": {
+    "server_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "state": { "type": "string", "enum": ["waiting", "held", "draining", "testing", "not_in_rotation", "done"], "description": "waiting: not given the deployment's spec yet. held: not given it, and held by an operator, so the rollout leaves it until it is released. draining: out of rotation, finishing its sessions before it moves. testing: given the spec; its test has not put it back in rotation. not_in_rotation: on the spec, with no rollout moving it, and taking no sessions. done: on the spec and in rotation." },
+    "rotation": { "type": "string", "enum": ["probation", "in", "out"] },
+    "sessions": { "type": "integer", "minimum": 0, "description": "The sessions a relay last reported on it: what a draining instance waits for." },
+    "moving_ms": { "type": "integer", "minimum": 0, "description": "How long the rollout has been moving it; 0 when it is not. A rollout gives an instance 15 minutes to pass its test, then moves on." }
+  }
+}

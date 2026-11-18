@@ -5,6 +5,8 @@ import (
 	"context"
 	"slices"
 	"time"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
 
 // rolloutTimeout is how long a rollout waits for a moved instance to pass
@@ -96,6 +98,25 @@ func Plan(current string, instances []Rolling, now time.Time) []Step {
 	return plan
 }
 
+// State is where a rollout to current has the instance, for whoever watches
+// it; the Rollout states of types.
+func (in Rolling) State(current string) string {
+	moving := !in.UpgradingSince.IsZero()
+	switch {
+	case moving && in.Deployed != current:
+		return types.RolloutDraining
+	case moving:
+		return types.RolloutTesting
+	case in.Deployed == current && in.Rotation == types.InRotation:
+		return types.RolloutDone
+	case in.Deployed == current:
+		return types.RolloutNotInRotation
+	case in.Hold && in.Connected && in.Deployed != "":
+		return types.RolloutHeld
+	}
+	return types.RolloutWaiting
+}
+
 // Reasons a rollout gives an instance it moves.
 const (
 	movingReason = "moving to a new version; finishing its sessions"
@@ -120,18 +141,7 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 	var done []Moved
 	for _, d := range deployments {
 		current := d.Spec().Key()
-		var instances []Rolling
-		for _, s := range servers {
-			for _, in := range s.Instances {
-				// One leaving its server only finishes its sessions.
-				if in.DeploymentID != d.ID || in.Leaving() {
-					continue
-				}
-				instances = append(instances, Rolling{ServerID: s.ID, Deployed: in.Deployed, Rotation: in.Rotation, Hold: in.Hold,
-					UpgradingSince: in.UpgradingSince, UpgradeRevision: in.UpgradeRevision, Connected: s.Status.RelayID != "",
-					Sessions: s.Status.Instances[d.ID], StatusRevision: s.Status.Revision})
-			}
-		}
+		instances := rolling(d.ID, servers)
 		for _, step := range Plan(current, instances, now) {
 			if err := c.take(ctx, step, d.ID, current, moving(instances, step.ServerID), now); err != nil {
 				return done, err
@@ -140,6 +150,52 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 		}
 	}
 	return done, nil
+}
+
+// rolling is what a rollout knows of each instance of a deployment. One
+// leaving its server only finishes its sessions, so it is no part of one.
+func rolling(deployment string, servers []types.Server) []Rolling {
+	var instances []Rolling
+	for _, s := range servers {
+		for _, in := range s.Instances {
+			if in.DeploymentID != deployment || in.Leaving() {
+				continue
+			}
+			instances = append(instances, Rolling{ServerID: s.ID, Deployed: in.Deployed, Rotation: in.Rotation, Hold: in.Hold,
+				UpgradingSince: in.UpgradingSince, UpgradeRevision: in.UpgradeRevision, Connected: s.Status.RelayID != "",
+				Sessions: s.Status.Instances[deployment], StatusRevision: s.Status.Revision})
+		}
+	}
+	return instances
+}
+
+// Rollouts says how far each deployment's instances have got towards its
+// current spec, read from what RunRollouts goes by: every deployment, in
+// the order they are listed, each with its instances by server.
+func (c *Control) Rollouts(ctx context.Context) ([]types.Rollout, error) {
+	deployments, err := c.store.Deployments(ctx)
+	if err != nil {
+		return nil, err
+	}
+	servers, err := c.Servers(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := c.Now()
+	rollouts := make([]types.Rollout, 0, len(deployments))
+	for _, d := range deployments {
+		current := d.Spec().Key()
+		r := types.Rollout{DeploymentID: d.ID, Instances: []types.RolloutInstance{}}
+		for _, in := range rolling(d.ID, servers) {
+			at := types.RolloutInstance{ServerID: in.ServerID, State: in.State(current), Rotation: in.Rotation, Sessions: in.Sessions}
+			if !in.UpgradingSince.IsZero() {
+				at.MovingFor = max(0, now.Sub(in.UpgradingSince))
+			}
+			r.Instances = append(r.Instances, at)
+		}
+		rollouts = append(rollouts, r)
+	}
+	return rollouts, nil
 }
 
 func moving(instances []Rolling, server string) bool {

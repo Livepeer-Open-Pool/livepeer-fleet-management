@@ -73,9 +73,9 @@ func (f Forward) membersServerIn(r *http.Request, path string) (server, instead 
 }
 
 // fleetPaths are the Control API's operator endpoints the fleet pages use:
-// servers, deployments, the files tests upload, usage and the signing key.
-// Relays' endpoints, and anything else, are never forwarded.
-var fleetPaths = regexp.MustCompile(`^/v1/((servers|deployments|usage|test-files)(/[A-Za-z0-9._:-]+)*|signing-key)$`)
+// servers, deployments, the files tests upload, usage, rollouts and the
+// signing key. Relays' endpoints, and anything else, are never forwarded.
+var fleetPaths = regexp.MustCompile(`^/v1/((servers|deployments|usage|test-files)(/[A-Za-z0-9._:-]+)*|rollouts|signing-key)$`)
 
 // Register adds the forwarding to mux, under /fleet/.
 func (f Forward) Register(mux *http.ServeMux) {

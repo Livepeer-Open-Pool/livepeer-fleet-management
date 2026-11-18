@@ -192,6 +192,25 @@ func TestWhatAMembersServerRunsIsNotChangedThroughTheFleetPages(t *testing.T) {
 	}
 }
 
+// The deployments page shows each rollout's progress, and the servers page a
+// server's test results: both are fleet control's to say.
+func TestRolloutsAndTestResultsAreForwarded(t *testing.T) {
+	pool, f, _, operator, _, stop := setup(t)
+	defer stop()
+	for _, path := range []string{"/fleet/v1/rollouts", "/fleet/v1/servers/gpu-1/test-results"} {
+		if res, body := send(t, http.MethodGet, pool+path, operator, ""); res.StatusCode == http.StatusNotFound && strings.Contains(body, "the pool forwards only") {
+			t.Errorf("GET %s was not forwarded: %s", path, body)
+			continue
+		}
+		if got := f.last(); got.method != http.MethodGet || got.uri != strings.TrimPrefix(path, "/fleet") {
+			t.Errorf("GET %s reached fleet control as %+v", path, got)
+		}
+	}
+	if res, _ := send(t, http.MethodGet, pool+"/fleet/v1/rollouts/chat", operator, ""); res.StatusCode != http.StatusNotFound {
+		t.Errorf("a path under rollouts, which fleet control has none of: %d", res.StatusCode)
+	}
+}
+
 func TestTheFilesTestsUploadAreForwarded(t *testing.T) {
 	pool, f, _, operator, _, stop := setup(t)
 	defer stop()

@@ -46,6 +46,7 @@ token from FLEET_TOKEN or a file (-token-file, else ~/.config/fleet/token).
   server credential <id>                issue a new credential; the old one stops
   server tests <id>                     its latest test results
 
+  rollouts                              how far each deployment's instances have got towards its spec
   signing-key                           the public key agents are installed with
   usage --group server|deployment --period hour|day --from <date> --to <date> [--csv]
                                         usage summed, from the usage log; --csv as the console exports it
@@ -111,6 +112,8 @@ func (c *command) dispatch(args []string) error {
 		return c.testFiles(rest)
 	case "test-file":
 		return c.testFile(rest)
+	case "rollouts":
+		return c.rollouts(rest)
 	case "signing-key":
 		return c.signingKey(rest)
 	case "usage":
