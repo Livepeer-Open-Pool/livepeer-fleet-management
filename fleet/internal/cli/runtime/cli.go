@@ -56,6 +56,7 @@ owner's or one made for you, from FLEET_TOKEN or a file (-token-file, else
   operators                             list the operators with tokens of their own
   operator add <name>                   give someone a token of their own, shown once; the owner's to do
   operator remove <name>                withdraw it at once
+  audit [--limit n]                     who changed what, newest first
 `
 
 // Env is what the CLI writes to and calls.
@@ -126,6 +127,8 @@ func (c *command) dispatch(args []string) error {
 		return c.operators(rest)
 	case "operator":
 		return c.operator(rest)
+	case "audit":
+		return c.audit(rest)
 	case "signing-key":
 		return c.signingKey(rest)
 	case "usage":

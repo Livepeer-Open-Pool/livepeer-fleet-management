@@ -88,14 +88,14 @@ export const Approval = z.object({
 });
 export type Approval = z.infer<typeof Approval>;
 
-/** One operator action, written in the same transaction as the change it made. */
+/** One operator action, written in the same transaction as the change it made: in the pool's audit log, or in fleet control's. */
 export const AuditEntry = z.object({
   /** Counts up from 1, in the order the actions were made. */
   seq: z.int().min(1),
   at: z.iso.datetime({ offset: true }),
-  /** Who: the operator's address for a session, or api token for the operator's API token. */
+  /** Who. In the pool: the operator's address for a session, or api token for the operator's API token. In fleet control: owner, or a named operator. */
   actor: z.string().regex(new RegExp("^[\\s\\S]{1,254}$")),
-  /** What, such as application.approve or settings.change. */
+  /** What, such as application.approve or settings.change in the pool, or deployment.put in fleet control. */
   action: z.string().regex(new RegExp("^[a-z_]+\\.[a-z_]+$")),
   /** What it was done to, such as an application's id. */
   subject: z.string().regex(new RegExp("^[\\s\\S]*$")),

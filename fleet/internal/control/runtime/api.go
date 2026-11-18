@@ -82,6 +82,7 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("GET /v1/servers/{id}/test-results", a.testResults)
 	v1.HandleFunc("GET /v1/rollouts", a.rollouts)
 	v1.HandleFunc("GET /v1/whoami", a.whoami)
+	v1.HandleFunc("GET /v1/audit", a.auditPage)
 	v1.HandleFunc("GET /v1/operators", a.listOperators)
 	v1.HandleFunc("POST /v1/operators", a.addOperator)
 	v1.HandleFunc("DELETE /v1/operators/{name}", a.removeOperator)
@@ -182,14 +183,15 @@ func (a *api) putDeployment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	d := fromDeployment(body)
-	if a.failed(w, a.c.PutDeployment(r.Context(), d), "deployment") {
+	ctx := a.by(r, "deployment.put", d.ID, fmt.Sprintf("%s, %s USD a %s, %d at once", d.Image, d.PriceUSD, d.PriceUnit, d.Capacity))
+	if a.failed(w, a.c.PutDeployment(ctx, d), "deployment") {
 		return
 	}
 	reply(w, http.StatusOK, toDeployment(d))
 }
 
 func (a *api) deleteDeployment(w http.ResponseWriter, r *http.Request) {
-	if a.failed(w, a.c.DeleteDeployment(r.Context(), r.PathValue("id")), "deployment") {
+	if a.failed(w, a.c.DeleteDeployment(a.by(r, "deployment.delete", r.PathValue("id"), ""), r.PathValue("id")), "deployment") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -208,7 +210,7 @@ func (a *api) putTest(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body) {
 		return
 	}
-	t, err := a.c.PutTest(r.Context(), r.PathValue("id"), apptest.FromContract(body))
+	t, err := a.c.PutTest(a.by(r, "test.put", r.PathValue("id"), body.Method+" "+body.Path), r.PathValue("id"), apptest.FromContract(body))
 	if a.failed(w, err, "deployment") {
 		return
 	}
@@ -216,7 +218,7 @@ func (a *api) putTest(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) deleteTest(w http.ResponseWriter, r *http.Request) {
-	if a.failed(w, a.c.DeleteTest(r.Context(), r.PathValue("id")), "deployment") {
+	if a.failed(w, a.c.DeleteTest(a.by(r, "test.delete", r.PathValue("id"), ""), r.PathValue("id")), "deployment") {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -243,7 +245,8 @@ func (a *api) addServer(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body) {
 		return
 	}
-	server, credential, err := a.c.AddServer(r.Context(), body.ID, body.OwnerID, body.Deployments)
+	ctx := a.by(r, "server.add", body.ID, "owner "+body.OwnerID+"; "+runs(body.Deployments))
+	server, credential, err := a.c.AddServer(ctx, body.ID, body.OwnerID, body.Deployments)
 	if a.failed(w, err, "server") {
 		return
 	}
@@ -260,7 +263,7 @@ func (a *api) getServer(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) removeServer(w http.ResponseWriter, r *http.Request) {
-	if a.failed(w, a.c.RemoveServer(r.Context(), r.PathValue("id")), "server") {
+	if a.failed(w, a.c.RemoveServer(a.by(r, "server.remove", r.PathValue("id"), ""), r.PathValue("id")), "server") {
 		return
 	}
 	a.log.Info("server removed", "event", "server_removed", "server_id", r.PathValue("id"))
@@ -272,7 +275,7 @@ func (a *api) assignDeployments(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body) {
 		return
 	}
-	s, err := a.c.AssignDeployments(r.Context(), r.PathValue("id"), body.Deployments)
+	s, err := a.c.AssignDeployments(a.by(r, "server.assign", r.PathValue("id"), runs(body.Deployments)), r.PathValue("id"), body.Deployments)
 	if a.failed(w, err, "server") {
 		return
 	}
@@ -280,7 +283,7 @@ func (a *api) assignDeployments(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) replaceCredential(w http.ResponseWriter, r *http.Request) {
-	server, credential, err := a.c.ReplaceCredential(r.Context(), r.PathValue("id"))
+	server, credential, err := a.c.ReplaceCredential(a.by(r, "server.credential", r.PathValue("id"), "a new credential; the old one stops"), r.PathValue("id"))
 	if a.failed(w, err, "server") {
 		return
 	}
@@ -293,7 +296,11 @@ func (a *api) holdInstance(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body) {
 		return
 	}
-	in, err := a.c.HoldInstance(r.Context(), r.PathValue("id"), r.PathValue("deployment"), body.Rotation, body.Reason)
+	held := body.Rotation
+	if body.Reason != "" {
+		held += ": " + body.Reason
+	}
+	in, err := a.c.HoldInstance(a.by(r, "instance.hold", instanceOf(r), held), r.PathValue("id"), r.PathValue("deployment"), body.Rotation, body.Reason)
 	if a.failed(w, err, "server") {
 		return
 	}
@@ -307,7 +314,11 @@ func (a *api) capInstance(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body) {
 		return
 	}
-	in, err := a.c.CapInstance(r.Context(), r.PathValue("id"), r.PathValue("deployment"), int(body.Capacity))
+	takes := fmt.Sprintf("takes %d", body.Capacity)
+	if body.Capacity == 0 {
+		takes = "takes its deployment's capacity"
+	}
+	in, err := a.c.CapInstance(a.by(r, "instance.cap", instanceOf(r), takes), r.PathValue("id"), r.PathValue("deployment"), int(body.Capacity))
 	if a.failed(w, err, "server") {
 		return
 	}
@@ -317,7 +328,7 @@ func (a *api) capInstance(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) releaseInstance(w http.ResponseWriter, r *http.Request) {
-	in, err := a.c.ReleaseInstance(r.Context(), r.PathValue("id"), r.PathValue("deployment"))
+	in, err := a.c.ReleaseInstance(a.by(r, "instance.release", instanceOf(r), ""), r.PathValue("id"), r.PathValue("deployment"))
 	if a.failed(w, err, "server") {
 		return
 	}
@@ -357,7 +368,7 @@ func (a *api) recordTestResults(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *api) retire(w http.ResponseWriter, r *http.Request) {
-	s, err := a.c.Retire(r.Context(), r.PathValue("id"))
+	s, err := a.c.Retire(a.by(r, "server.retire", r.PathValue("id"), "it leaves once its sessions finish"), r.PathValue("id"))
 	if a.failed(w, err, "server") {
 		return
 	}

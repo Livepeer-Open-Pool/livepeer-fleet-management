@@ -9,15 +9,16 @@ import { listen, routes, setHead, type RouteLocation, type RouteMatch } from '@g
 import { SignedIn } from '@lfm/contracts';
 import { z } from 'zod';
 import { call, FleetDeployments, FleetServers, FleetTestFiles, FleetUsage, type PageOut, type Session } from '@lfm/fleet-pages';
+import { FleetAudit } from './audit.ts';
 import { FleetOperators } from './operators.ts';
 
 /** The console's pages, each at its own address. */
-export const pages = routes({ servers: '/', deployments: '/deployments', usage: '/usage', operators: '/operators' });
+export const pages = routes({ servers: '/', deployments: '/deployments', usage: '/usage', operators: '/operators', audit: '/audit' });
 
 type Route = RouteMatch<typeof pages.table> | undefined;
 
 const titles: Record<NonNullable<Route>['name'], string> = {
-  servers: 'Servers', deployments: 'Deployments', usage: 'Usage', operators: 'Operators',
+  servers: 'Servers', deployments: 'Deployments', usage: 'Usage', operators: 'Operators', audit: 'Audit log',
 };
 
 const titleOf = (route: Route): string => (route === undefined ? 'No such page' : titles[route.name]);
@@ -112,6 +113,7 @@ export const FleetConsole = define<State, Msg>()('fleet-console', {
     TestFilesSaid: child(FleetTestFiles, (out) => ({ _tag: 'PageSaid', out })),
     UsageSaid: child(FleetUsage, (out) => ({ _tag: 'PageSaid', out })),
     OperatorsSaid: child(FleetOperators, (out) => ({ _tag: 'PageSaid', out })),
+    AuditSaid: child(FleetAudit, (out) => ({ _tag: 'PageSaid', out })),
   },
   update: {
     ConfigLoaded: (s, m) => kept(withToken({ ...s, api: m.api, configError: undefined }, s.token)),
@@ -175,7 +177,7 @@ function nav(route: Route): TemplateResult {
   const link = (name: NonNullable<Route>['name']) => html`
     <a href=${pages.href(name, {})} aria-current=${route?.name === name ? 'page' : nothing}>${titles[name]}</a>
   `;
-  return html`<nav aria-label="Pages">${link('servers')}${link('deployments')}${link('usage')}${link('operators')}</nav>`;
+  return html`<nav aria-label="Pages">${link('servers')}${link('deployments')}${link('usage')}${link('operators')}${link('audit')}</nav>`;
 }
 
 /** What each page says to the shell, by the intent that hears it. */
@@ -185,6 +187,7 @@ interface Said {
   readonly TestFilesSaid: string;
   readonly UsageSaid: string;
   readonly OperatorsSaid: string;
+  readonly AuditSaid: string;
 }
 
 /** The page the address names, acting in the session. */
@@ -199,6 +202,8 @@ function page(route: Route, session: Session, i: Said): TemplateResult {
       return html`<fleet-usage .session=${session} data-intent=${i.UsageSaid}></fleet-usage>`;
     case 'operators':
       return html`<fleet-operators .session=${session} data-intent=${i.OperatorsSaid}></fleet-operators>`;
+    case 'audit':
+      return html`<fleet-audit .session=${session} data-intent=${i.AuditSaid}></fleet-audit>`;
     case undefined:
       return html`<p>The console has no page at this address. <a href=${pages.href('servers', {})}>See the servers.</a></p>`;
   }

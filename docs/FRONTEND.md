@@ -65,7 +65,7 @@ and its assets. A host serving them must:
 
 - serve `/config.json` naming fleet control, as `{ "api": "https://fleet.example.com" }`;
 - serve the page at each of the console's addresses (`/`, `/deployments`,
-  `/usage`, `/operators`), so a reload or a link opens the page it names;
+  `/usage`, `/operators`, `/audit`), so a reload or a link opens the page it names;
 - send `Content-Security-Policy: default-src 'self'; script-src 'self';
   style-src 'self'; connect-src 'self' <fleet control's origin>; img-src 'self'
   data:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`
@@ -88,8 +88,9 @@ Each page is an element of its own (`fleet-servers`, `fleet-deployments`,
 files tests upload. All four are in the package `@lfm/fleet-pages`
 (`web/packages/fleet-pages`), which the pool's admin site shows too. The shell, `fleet-console`, routes
 between them by address and hands each the session: where the Control API is,
-and the token to call it with. The console's own page, `fleet-operators`, lists the operators with tokens of their own, and lets the
-owner add and remove them; the admin site does not show it, since the pool calls fleet control as the owner.
+and the token to call it with. The console's own pages are `fleet-operators`, which lists the operators with tokens of their own and lets the
+owner add and remove them, and `fleet-audit`, which lists every change made through fleet control with who made it.
+The admin site shows neither: the pool calls fleet control as the owner, and has an audit log of its own.
 An operator signs in with their API token, which the console keeps in
 the browser's local storage until they sign out, or until fleet control stops
 knowing it. The console reports its own errors to fleet control

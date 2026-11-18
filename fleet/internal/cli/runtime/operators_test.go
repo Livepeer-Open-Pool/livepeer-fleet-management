@@ -57,3 +57,24 @@ func TestTheOwnerAddsListsAndRemovesOperatorsFromATerminal(t *testing.T) {
 		t.Errorf("a command operator has none of: exit %d, %q", code, errs)
 	}
 }
+
+// The owner reads who changed what, newest first, from a terminal.
+func TestTheOperatorReadsWhoChangedWhat(t *testing.T) {
+	term := newTerminal(t)
+	added := term.ok("operator", "add", "alice")
+	alice := term.as(regexp.MustCompile(`token: ([0-9a-f]{64})\n`).FindStringSubmatch(added)[1])
+	alice.ok("server", "add", "gpu-1")
+	alice.ok("server", "retire", "gpu-1")
+
+	out := term.ok("audit")
+	expect(t, "audit", out, "AT", "WHO", "WHAT", "TO", "alice", "server.retire", "gpu-1", "server.add", "owner", "operator.add")
+	if strings.Index(out, "server.retire") > strings.Index(out, "operator.add") {
+		t.Errorf("the newest change comes first:\n%s", out)
+	}
+	if lines := strings.Count(term.ok("audit", "--limit", "1"), "\n"); lines != 2 {
+		t.Errorf("--limit 1 prints the header and one change, not %d lines", lines)
+	}
+	if _, errs, code := term.run("audit", "--limit", "0"); code == 0 || !strings.Contains(errs, "limit is 1 to 1000") {
+		t.Errorf("--limit 0: exit %d, %q", code, errs)
+	}
+}

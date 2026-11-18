@@ -124,6 +124,14 @@ describe('pages', () => {
     ]);
   });
 
+  it('shows who changed what at /audit', () => {
+    const audit = step(spec, configured(), at('/audit'));
+    expect(audit.state.route?.name).toBe('audit');
+    expect(inputsFor(audit.commands, router)).toEqual([
+      expect.objectContaining({ head: expect.objectContaining({ title: 'Audit log · Fleet console' }) }),
+    ]);
+  });
+
   it('names no page at an address it does not know', () => {
     const lost = step(spec, configured(), at('/nowhere'));
     expect(lost.state.route).toBeUndefined();
