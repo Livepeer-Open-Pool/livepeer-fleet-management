@@ -29,6 +29,9 @@ func Parse(data []byte) (*File, error) {
 	if file.Name != Project {
 		return nil, fmt.Errorf("the project must be named %q, not %q", Project, file.Name)
 	}
+	if file.AgentImage != "" && !agentImage.MatchString(file.AgentImage) {
+		return nil, fmt.Errorf("%q is not an image for the agent", file.AgentImage)
+	}
 	for name := range file.Networks {
 		if !identifier.MatchString(name) {
 			return nil, fmt.Errorf("network %q is not a plain name", name)

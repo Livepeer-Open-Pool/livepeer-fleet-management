@@ -44,6 +44,9 @@ type App struct {
 // Spec is everything one server runs.
 type Spec struct {
 	Apps []App
+	// AgentImage is the image the server's fleet agent should run; empty to
+	// leave the agent as it is.
+	AgentImage string
 }
 
 // File is a Compose file restricted to what fleet control may ask of a
@@ -53,6 +56,11 @@ type File struct {
 	Services map[string]Service  `json:"services"`
 	Networks map[string]struct{} `json:"networks,omitempty"`
 	Volumes  map[string]struct{} `json:"volumes,omitempty"`
+	// AgentImage is the image the server's fleet agent should run, which an
+	// agent that runs another replaces itself with; empty to leave the agent
+	// as it is. Compose reads the key as an extension, and does nothing
+	// with it.
+	AgentImage string `json:"x-fleet-agent-image,omitempty"`
 }
 
 // Service is one container.
@@ -98,8 +106,11 @@ type Route struct {
 
 var (
 	pinnedImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/-]*@sha256:[0-9a-f]{64}$`)
-	identifier  = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
-	shmSize     = regexp.MustCompile(`^[0-9]+(b|k|m|g|kb|mb|gb)?$`)
+	// agentImage is an image reference by tag or digest: one word that
+	// begins with a letter or digit, so that it is never read as a flag.
+	agentImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/@-]{0,254}$`)
+	identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
+	shmSize    = regexp.MustCompile(`^[0-9]+(b|k|m|g|kb|mb|gb)?$`)
 )
 
 // literal makes s safe from Compose's variable interpolation.
@@ -119,7 +130,10 @@ func literals(in []string) []string {
 // Generate returns the Compose file for spec. The same spec always gives the
 // same bytes, so a file changes only when what the server runs does.
 func Generate(spec Spec) ([]byte, error) {
-	file := File{Name: Project, Services: map[string]Service{}}
+	file := File{Name: Project, Services: map[string]Service{}, AgentImage: spec.AgentImage}
+	if spec.AgentImage != "" && !agentImage.MatchString(spec.AgentImage) {
+		return nil, fmt.Errorf("desired state: %q is not an image for the agent", spec.AgentImage)
+	}
 	for _, app := range spec.Apps {
 		if !identifier.MatchString(app.Deployment) || !identifier.MatchString(app.CacheID) {
 			return nil, fmt.Errorf("desired state: %q and %q must be lower-case identifiers", app.Deployment, app.CacheID)

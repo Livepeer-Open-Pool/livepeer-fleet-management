@@ -27,6 +27,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/store"
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 )
@@ -58,6 +59,7 @@ func run(ctx context.Context, path string) error {
 	log.Info("starting", "event", "start", "relay_url", cfg.RelayURL, "relay_quic", cfg.RelayQUIC, "apps", len(cfg.Apps))
 	keeper := &service.Keeper{Key: cfg.OperatorKey, ServerID: cfg.ServerID, Store: store.NewStateFile(cfg.StateDir), Log: log}
 	var runs func(string) (*url.URL, bool)
+	var upgrader *service.Upgrader
 	image := ""
 	if cfg.ComposeProject != "" {
 		// What image this agent runs, for fleet control to set beside the one
@@ -67,9 +69,25 @@ func run(ctx context.Context, path string) error {
 		} else {
 			log.Info("the agent's image", "event", "agent_image", "image", image)
 		}
+		// An agent set aside for its successor, and started again by a
+		// reboot before it could go, goes now: the server has its new one.
+		if host, err := os.Hostname(); err == nil {
+			if name, err := (store.Self{}).NameOf(ctx, host); err == nil && name == service.Aside(cfg.AgentContainer) {
+				log.Info("a newer agent has this server; this one goes", "event", "agent_superseded", "container", name)
+				return (store.Self{}).Remove(ctx, name)
+			}
+		}
 		// Run the desired state with Docker Compose, and route to its apps.
 		applier := &service.Applier{Docker: store.Compose{Project: cfg.ComposeProject}, Container: cfg.AgentContainer, Log: log}
 		keeper.OnChange = applier.Want
+		if image != "" {
+			// And replace this agent with the image the state names for it.
+			upgrader = &service.Upgrader{Docker: store.Self{}, Container: cfg.AgentContainer, Image: image, Log: log}
+			keeper.OnChange = func(state desired.Signed, file *desired.File) {
+				applier.Want(state, file)
+				upgrader.Want(file.AgentImage)
+			}
+		}
 		runs = applier.Route
 		go applier.Run(ctx)
 	}
@@ -80,6 +98,10 @@ func run(ctx context.Context, path string) error {
 	handler.Handle("PUT "+runtime.DesiredStatePath, runtime.DesiredState(keeper, image, log))
 	handler.Handle("/", runtime.Handler(cfg.Apps, runs, log))
 	agent := service.New(dialers(cfg), handler, log)
+	if upgrader != nil {
+		upgrader.Tunnel = agent
+		go upgrader.Run(ctx)
+	}
 	if cfg.NodeFallbackListen != "" {
 		// This server cannot reach the node's public address: its apps reach
 		// it here, and the agent carries them through the tunnel.
