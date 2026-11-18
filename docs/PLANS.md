@@ -40,8 +40,10 @@ its outcome and open threads, is in [completed](exec-plans/completed/index.md).
 Step 10 was added once the first nine were done: the pool ran everywhere but
 on an operator's host.
 
-What an operator who runs it still lacks comes after the roadmap, in
-[operate it](exec-plans/active/operate-it.md), epic `lfm-eu8`.
+What an operator who ran it still lacked came after the roadmap, in
+[operate it](exec-plans/completed/operate-it.md), epic `lfm-eu8`: metrics
+and traces, the console's gaps, retry for session events, agent upgrades,
+and two references held to the code.
 
 | Step | Work | Done when | Epic |
 | --- | --- | --- | --- |
