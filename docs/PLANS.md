@@ -40,6 +40,9 @@ its outcome and open threads, is in [completed](exec-plans/completed/index.md).
 Step 10 was added once the first nine were done: the pool ran everywhere but
 on an operator's host.
 
+What an operator who runs it still lacks comes after the roadmap, in
+[operate it](exec-plans/active/operate-it.md), epic `lfm-eu8`.
+
 | Step | Work | Done when | Epic |
 | --- | --- | --- | --- |
 | 0 | Repository scaffold | Knowledge base, enforcement, contracts, per-worktree boot | `lfm-mha` |

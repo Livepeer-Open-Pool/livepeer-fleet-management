@@ -6,3 +6,4 @@ when no plan is active, so the folder does too.
 
 | Plan | Epic |
 | --- | --- |
+| [Operate it](operate-it.md) | `lfm-eu8` |
