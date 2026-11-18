@@ -72,7 +72,7 @@ func TestTheConsoleImageServesTheConsoleAsFrontendSays(t *testing.T) {
 	if !strings.Contains(page, "<fleet-console>") {
 		t.Fatalf("the page is not the console's:\n%s", page)
 	}
-	for _, path := range []string{"/deployments", "/usage", "/operators"} {
+	for _, path := range []string{"/deployments", "/usage", "/operators", "/audit"} {
 		if got := fetch(path, "text/html"); got != page {
 			t.Errorf("GET %s: want the console's page, so a reload opens it", path)
 		}

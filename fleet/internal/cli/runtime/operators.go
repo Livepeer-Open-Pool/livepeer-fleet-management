@@ -1,9 +1,11 @@
 package runtime
 
 import (
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
+	"strconv"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 )
@@ -63,5 +65,29 @@ func (c *command) operator(args []string) error {
 	return c.show(issued, func(w io.Writer) {
 		fmt.Fprintf(w, "operator %s\ntoken: %s\nThis is shown once: give it to them. They sign in to the console with it, or put it in FLEET_TOKEN for the CLI.\n",
 			issued.Operator.Name, issued.Token)
+	})
+}
+
+// audit lists the changes operators made, newest first.
+func (c *command) audit(args []string) error {
+	fs := flag.NewFlagSet("audit", flag.ContinueOnError)
+	limit := fs.Int("limit", 50, "how many changes, newest first")
+	rest, err := parse(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(rest) != 0 {
+		return fmt.Errorf("%w: fleet audit [--limit n]", errUsage)
+	}
+	var page contracts.AuditPage
+	if err := c.call(http.MethodGet, "/v1/audit?limit="+strconv.Itoa(*limit), nil, &page); err != nil {
+		return err
+	}
+	return c.show(page, func(w io.Writer) {
+		rows := [][]string{}
+		for _, e := range page.Entries {
+			rows = append(rows, []string{e.At, e.Actor, e.Action, e.Subject, e.Detail})
+		}
+		table(w, []string{"AT", "WHO", "WHAT", "TO", "DETAIL"}, rows)
 	})
 }

@@ -341,18 +341,19 @@ func (v *Approval) Validate() error {
 }
 
 // AuditEntry is one operator action, written in the same transaction as the
-// change it made.
+// change it made: in the pool's audit log, or in fleet control's.
 type AuditEntry struct {
 	// Counts up from 1, in the order the actions were made.
 	Seq int64 `json:"seq"`
 
 	At string `json:"at"`
 
-	// Who: the operator's address for a session, or api token for the operator's
-	// API token.
+	// Who. In the pool: the operator's address for a session, or api token for
+	// the operator's API token. In fleet control: owner, or a named operator.
 	Actor string `json:"actor"`
 
-	// What, such as application.approve or settings.change.
+	// What, such as application.approve or settings.change in the pool, or
+	// deployment.put in fleet control.
 	Action string `json:"action"`
 
 	// What it was done to, such as an application's id.

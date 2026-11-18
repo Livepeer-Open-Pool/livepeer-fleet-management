@@ -51,3 +51,10 @@ func (c *Control) Operators(ctx context.Context) ([]types.OperatorAccount, error
 func (c *Control) OperatorByToken(ctx context.Context, tokenSHA256 string) (string, error) {
 	return c.store.OperatorByToken(ctx, tokenSHA256)
 }
+
+// AuditPage answers up to limit of the changes operators made, newest first,
+// older than before, or the newest when before is 0; and the before that
+// reads the next page, or 0 when there is none.
+func (c *Control) AuditPage(ctx context.Context, before int64, limit int) ([]types.AuditEntry, int64, error) {
+	return c.store.AuditPage(ctx, before, limit)
+}

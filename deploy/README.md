@@ -227,6 +227,9 @@ It is shown once. Alice signs in to the console with it, or puts it in
 operators. `./fleet operator remove alice` takes it back at once, and
 changes nobody else's. The console's Operators page does the same.
 
+Fleet control records every change made through it, under the name of
+whoever made it: `./fleet audit`, or the console's Audit log.
+
 ## 7. A node that charges
 
 A node that charges needs its chain's RPC address, its account's keystore and

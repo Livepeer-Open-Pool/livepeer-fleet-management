@@ -1,6 +1,8 @@
 package runtime
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"io"
 	"mime"
@@ -46,7 +48,9 @@ func (a *api) uploadTestFile(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "the file could not be read: "+err.Error())
 		return
 	}
-	f, err := a.c.SaveTestFile(r.Context(), header.Filename, header.Header.Get("Content-Type"), data)
+	sum := sha256.Sum256(data)
+	ctx := a.by(r, "test_file.upload", "sha256:"+hex.EncodeToString(sum[:]), fmt.Sprintf("%s, %d bytes", header.Filename, len(data)))
+	f, err := a.c.SaveTestFile(ctx, header.Filename, header.Header.Get("Content-Type"), data)
 	if a.failed(w, err, "file") {
 		return
 	}

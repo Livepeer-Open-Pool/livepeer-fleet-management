@@ -686,6 +686,52 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/audit:
+    get:
+      operationId: listAudit
+      summary: The changes operators made, newest first
+      description: >-
+        Every change made through this API leaves one entry, written in the
+        change's own transaction: who (owner, or a named operator), when,
+        what and to what. Reads, refusals and what relays report leave none.
+        The pool calls as the owner; its own audit log names the person.
+      security:
+        - bearer: []
+      parameters:
+        - name: before
+          in: query
+          required: false
+          description: The next_before of the page before; 0 or absent for the newest.
+          schema:
+            type: integer
+            minimum: 0
+        - name: limit
+          in: query
+          required: false
+          description: How many entries, 50 unless given.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 1000
+      responses:
+        "200":
+          description: A page of entries.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/audit-page.schema.json"
+        "400":
+          description: before or limit does not hold.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/operators:
     get:
       operationId: listOperators

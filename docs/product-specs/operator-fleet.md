@@ -30,7 +30,13 @@ does not want to keep a static list of them in the node's configuration.
    `TestARemovedOperatorIsRefusedAtOnce`,
    `TestTheOwnerAddsListsAndRemovesOperatorsFromATerminal`; console: 'the
    owner gives an operator a token of their own, who signs in with it, and
-   takes it back'.
+   takes it back'. Whatever either of them changes afterwards is recorded
+   under their name, with when, what and to what, and Dana reads it with
+   `fleet audit` or on the console's Audit log.
+   `TestEachChangeAnOperatorMakesIsRecordedWithTheirName`,
+   `TestAChangeAndItsAuditEntryAreKeptTogether`,
+   `TestTheOperatorReadsWhoChangedWhat`; console: 'shows who changed what,
+   newest first: a named operator’s change under their name'.
 3. **Define a deployment.** The capability (`chat`), the container image pinned
    by digest, with the model in its command, the mode (single-shot), the price
    in USD per hour or per request, the session cap, and a test: a request and

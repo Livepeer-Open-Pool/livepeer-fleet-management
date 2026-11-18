@@ -88,7 +88,7 @@ func (a *api) addOperator(w http.ResponseWriter, r *http.Request) {
 	if !parse(w, r, &body) {
 		return
 	}
-	operator, token, err := a.c.AddOperator(r.Context(), body.Name)
+	operator, token, err := a.c.AddOperator(a.by(r, "operator.add", body.Name, "a token of their own"), body.Name)
 	switch {
 	case errors.Is(err, service.ErrInvalidOperator):
 		fail(w, http.StatusBadRequest, err.Error())
@@ -109,7 +109,7 @@ func (a *api) removeOperator(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("name")
-	err := a.c.RemoveOperator(r.Context(), name)
+	err := a.c.RemoveOperator(a.by(r, "operator.remove", name, "their token no longer works"), name)
 	if errors.Is(err, store.ErrNotFound) {
 		fail(w, http.StatusNotFound, "no operator has this name")
 		return
