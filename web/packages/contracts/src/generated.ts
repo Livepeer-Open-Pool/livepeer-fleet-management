@@ -149,6 +149,23 @@ export const Batch = z.object({
 });
 export type Batch = z.infer<typeof Batch>;
 
+/** An error in one of the web apps, as the page reports it to its own service, which logs it. The page sends no token and no address query. */
+export const ClientError = z.object({
+  /** The app the error happened in. */
+  app: z.enum(["fleet-console", "admin", "member", "public"]),
+  /** The path of the page it happened on, without its query or fragment. */
+  page: z.string().regex(new RegExp("^/[^?#\\s]{0,200}$")),
+  /** The error's message, on one line. */
+  message: z.string().regex(new RegExp("^[^\\n\\r]{1,300}$")),
+  /** The start of its stack, as the browser gives it; empty when it gives none. */
+  stack: z.string().regex(new RegExp("^[\\s\\S]{0,1000}$")),
+  /** The custom element it happened in, when the framework knows; empty otherwise. */
+  component: z.string().regex(new RegExp("^[a-z0-9-]{0,64}$")),
+  /** What the component was doing, such as update or view, when the framework knows; empty otherwise. */
+  phase: z.string().regex(new RegExp("^[a-z-]{0,32}$")),
+});
+export type ClientError = z.infer<typeof ClientError>;
+
 /** One environment variable of a deployment's container. */
 export const EnvVar = z.object({
   name: z.string().regex(new RegExp("^[A-Za-z_][A-Za-z0-9_]{0,127}$")),

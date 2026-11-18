@@ -1,12 +1,12 @@
 // Starts a fleet control of its own for the browser tests: built from this
 // checkout, with an empty database and the tests' tokens in a fresh
-// directory, allowing the console's origin. Playwright runs it as a web
+// directory, allowing the console's origin, and keeping a copy of its log. Playwright runs it as a web
 // server and stops it when the tests end; the directory goes with it.
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { API_TOKEN, CONSOLE_ORIGIN, CONTROL_LISTEN, RELAY_TOKEN } from './stack.ts';
+import { API_TOKEN, CONSOLE_ORIGIN, CONTROL_LISTEN, CONTROL_LOG, RELAY_TOKEN } from './stack.ts';
 
 const fleet = new URL('../../../../fleet/', import.meta.url).pathname;
 const dir = mkdtempSync(join(tmpdir(), 'fleet-console-e2e-'));
@@ -32,7 +32,13 @@ const config = file(
   }),
 );
 
-const control = spawn(binary, ['-config', config], { stdio: 'inherit' });
+// Its log goes where it would, and into a file a test reads.
+writeFileSync(CONTROL_LOG, '');
+const control = spawn(binary, ['-config', config], { stdio: ['ignore', 'pipe', 'inherit'] });
+control.stdout.on('data', (chunk: Buffer) => {
+  process.stdout.write(chunk);
+  appendFileSync(CONTROL_LOG, chunk);
+});
 const stop = (): void => {
   control.kill('SIGTERM');
 };
