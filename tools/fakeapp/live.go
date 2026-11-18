@@ -131,8 +131,23 @@ func publish(client *http.Client, url string, segment []byte) error {
 // events keeps the session events the relay tells the app, per session, so a
 // test can ask what the app was told.
 type events struct {
-	mu   sync.Mutex
-	seen map[string][]string
+	mu     sync.Mutex
+	seen   map[string][]string
+	refuse int // how many of the next events to answer 503
+}
+
+// turnAway serves POST /v1/live/events/refuse?next=N: the app answers 503 to
+// its next N events and keeps none of them, as an app starting again would.
+func (ev *events) turnAway(w http.ResponseWriter, r *http.Request) {
+	n, err := strconv.Atoi(r.URL.Query().Get("next"))
+	if err != nil || n < 0 {
+		http.Error(w, "next is how many events to turn away", http.StatusBadRequest)
+		return
+	}
+	ev.mu.Lock()
+	ev.refuse = n
+	ev.mu.Unlock()
+	w.WriteHeader(http.StatusNoContent)
 }
 
 // tell serves POST /v1/live/events.
@@ -146,8 +161,13 @@ func (ev *events) tell(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	ev.mu.Lock()
+	defer ev.mu.Unlock()
+	if ev.refuse > 0 {
+		ev.refuse--
+		http.Error(w, "starting again", http.StatusServiceUnavailable)
+		return
+	}
 	ev.seen[e.Session] = append(ev.seen[e.Session], e.Event)
-	ev.mu.Unlock()
 	w.WriteHeader(http.StatusNoContent)
 }
 

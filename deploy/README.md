@@ -156,6 +156,21 @@ envelope, as compact JSON of at most 1,024 bytes inside a JSON string, naming
 the wire profiles the app speaks and its model. The node shows it in discovery
 exactly as you write it. Empty, the deployment is registered without one.
 
+`events_path` is for an app that wants to hear of its live sessions, which it
+cannot learn from the node behind a relay. Set to a path such as
+`/v1/live/events`, the relay POSTs there, for each session, first
+
+```json
+{"event": "reserved", "app_id": "relay-1-live", "session": "<id>", "timestamp": "2026-11-18T10:00:00Z"}
+```
+
+and, when the session ends, the same with `"event": "released"`, each with
+the session's `Livepeer-Session-Id` header. Answer with a 2xx. An event you
+answer with a 5xx, 408 or 429, or not at all within five seconds, is sent
+again for up to ten minutes, the session's later events waiting behind it, so
+your app may hear one twice. Any other status tells the relay not to send it
+again. Empty, the app is told nothing.
+
 Its test, `chat-test.json`:
 
 ```json

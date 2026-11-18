@@ -168,6 +168,24 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		})
 	})
 
+	t.Run("an app that turned an event away is sent it again, before the session's next", func(t *testing.T) {
+		resp, err := http.Post(stack.fakeapp+"/v1/live/events/refuse?next=1", "", nil)
+		if err != nil || resp.StatusCode != http.StatusNoContent {
+			t.Fatalf("asking the app to turn its next event away: %v %v", resp, err)
+		}
+		resp.Body.Close()
+		session, _ := reserve(t, stack, "relay-1-live")
+		stop(t, stack, "relay-1-live", session)
+		waitFor(t, "the app to be told of both events, in order", 20*time.Second, func() bool {
+			told, err := get(stack.fakeapp + "/v1/live/events?session=" + session)
+			return err == nil && strings.TrimSpace(told) == `["reserved","released"]`
+		})
+		logs := stack.logs("relay", time.Time{})
+		if !hasRecord(logs, "session_event_retrying", session) || !hasRecord(logs, "session_event_delivered", session) {
+			t.Error("the relay did not log that it sent the session's event again")
+		}
+	})
+
 	t.Run("a session through the node becomes usage in fleet control", func(t *testing.T) {
 		session, _ := reserve(t, stack, "relay-1-live")
 		waitFor(t, "the relay to bind the session", 15*time.Second, func() bool {

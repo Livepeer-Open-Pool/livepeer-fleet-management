@@ -83,7 +83,7 @@ func run(ctx context.Context, path string) error {
 	stop := service.Stopper(node, cfg.RelayID, log)
 	fleet.OnDrop = stop
 	sessions := service.NewSessions(fleet, cfg.RelayID, log)
-	sessions.OnEvent = runtime.SessionEvents(fleet, log)
+	sessions.OnEvent = runtime.SessionEvents(fleet, log, runtime.EventRetry{})
 	// Usage: metered from the node's session events and the requests that come
 	// before them, kept in the outbox in the
 	// state directory, and delivered to fleet control at least once.

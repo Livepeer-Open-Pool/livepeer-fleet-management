@@ -175,6 +175,18 @@ service.
   before that heartbeat which the node no longer lists, freeing their places
   and closing their usage. Late events for a session that ended change
   nothing.
+- **Telling the app.** An app sits behind the relay and cannot follow the
+  node's o2r channel, so the relay tells it: for a deployment with an
+  `events_path`, each `reserved` and `released` is POSTed there, on the
+  session's server, over its tunnel. A session's events arrive in order, and
+  sessions do not wait on each other. An event the app did not take (a 5xx,
+  408 or 429, no answer in five seconds, or no connection) is sent again
+  after a second, then at waits that double up to half a minute, for ten
+  minutes, with the session's later events behind it. So an app may hear an
+  event twice, when its answer was lost; a session has one of each, so the
+  session and the event name it. The relay stops when the app refuses the
+  event with any other status, or when the session's tunnel is gone, since
+  its sessions went with it. Events wait in the relay's memory.
 - **Capacity.** The registrar advertises the total capacity of the in-rotation
   instances, and heartbeats as soon as that number changes (at most once a
   second), not on the interval. The node counts the sessions in use itself. A
