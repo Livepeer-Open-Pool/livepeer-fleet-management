@@ -64,6 +64,7 @@ var decoders = map[string]func([]byte) (any, error){
 	"terms":                    decode[Terms],
 	"terms-in-force":           decode[TermsInForce],
 	"new-terms":                decode[NewTerms],
+	"client-error":             decode[ClientError],
 	"declared-gpu":             decode[DeclaredGpu],
 	"declared-server":          decode[DeclaredServer],
 	"application-draft":        decode[ApplicationDraft],

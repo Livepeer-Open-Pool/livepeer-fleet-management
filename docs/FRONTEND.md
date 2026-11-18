@@ -46,6 +46,13 @@ that any web server or CDN can host, and calls APIs from the visitor's browser.
    Every site sends a Content-Security-Policy that allows only its own scripts
    and the API origins in its config.
 
+8. **Errors are reported.** An app's entry installs `watchErrors`
+   (`@lfm/error-reports`, in `web/packages/error-reports`) before anything
+   else: every error that reaches the window, the failures Gyral catches in
+   a component among them, is sent to the app's own service, which logs it.
+   A report holds the app, the page's path, the message, the start of the
+   stack and the component: never a token or an address's query.
+
 Rules 2, 3, 5 and 6 come from defects found in the first Open Pool sites.
 
 ## The fleet console
@@ -80,7 +87,8 @@ files tests upload. All four are in the package `@lfm/fleet-pages`
 between them by address and hands each the session: where the Control API is,
 and the token to call it with. The operator signs in with an API token, which the console keeps in
 the browser's local storage until they sign out, or until fleet control stops
-knowing it. In development, `FLEET_API_URL=<fleet control> pnpm -C
+knowing it. The console reports its own errors to fleet control
+(`POST /v1/client-errors`), which logs each as `client_error`. In development, `FLEET_API_URL=<fleet control> pnpm -C
 web/apps/fleet-console dev` serves `/config.json`, the policy and every
 address itself. Its browser tests (`make web-browser`) serve the built console
 the same way, with `vite preview`, against a fleet control of their own.

@@ -577,6 +577,67 @@ func (v *Batch) Validate() error {
 	)
 }
 
+// ClientError is an error in one of the web apps, as the page reports it to
+// its own service, which logs it. The page sends no token and no address
+// query.
+type ClientError struct {
+	// The app the error happened in.
+	App string `json:"app"`
+
+	// The path of the page it happened on, without its query or fragment.
+	Page string `json:"page"`
+
+	// The error's message, on one line.
+	Message string `json:"message"`
+
+	// The start of its stack, as the browser gives it; empty when it gives none.
+	Stack string `json:"stack"`
+
+	// The custom element it happened in, when the framework knows; empty
+	// otherwise.
+	Component string `json:"component"`
+
+	// What the component was doing, such as update or view, when the framework
+	// knows; empty otherwise.
+	Phase string `json:"phase"`
+}
+
+var clientErrorKeys = []string{"app", "page", "message", "stack", "component", "phase"}
+
+var clientErrorPagePattern = regexp.MustCompile("^/[^?#\\s]{0,200}$")
+
+var clientErrorMessagePattern = regexp.MustCompile("^[^\\n\\r]{1,300}$")
+
+var clientErrorStackPattern = regexp.MustCompile("^[\\s\\S]{0,1000}$")
+
+var clientErrorComponentPattern = regexp.MustCompile("^[a-z0-9-]{0,64}$")
+
+var clientErrorPhasePattern = regexp.MustCompile("^[a-z-]{0,32}$")
+
+// UnmarshalJSON decodes a ClientError strictly: every field must be present and valid.
+func (v *ClientError) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "ClientError", clientErrorKeys); err != nil {
+		return err
+	}
+	type plain ClientError
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *ClientError) Validate() error {
+	return firstError(
+		checkEnum("ClientError.app", v.App, "fleet-console", "admin", "member", "public"),
+		checkPattern("ClientError.page", v.Page, clientErrorPagePattern),
+		checkPattern("ClientError.message", v.Message, clientErrorMessagePattern),
+		checkPattern("ClientError.stack", v.Stack, clientErrorStackPattern),
+		checkPattern("ClientError.component", v.Component, clientErrorComponentPattern),
+		checkPattern("ClientError.phase", v.Phase, clientErrorPhasePattern),
+	)
+}
+
 // EnvVar is one environment variable of a deployment's container.
 type EnvVar struct {
 	Name string `json:"name"`

@@ -46,6 +46,12 @@ Every service of ours logs with `log/slog` as JSON, with fixed field names:
 URLs with tokens. An operator watches the services by their events; the
 failures above name them.
 
+The fleet console reports its own errors to fleet control, which logs each
+as `client_error`, with the page, the message, the start of the stack and
+the component it happened in; `client_errors_limited` says it is dropping
+reports beyond thirty a minute. An error in a page was otherwise seen only
+by whoever had the browser's console open.
+
 None of them sends metrics or traces yet (`lfm-i0p`): the node sends metrics,
 and the relay reads them to check its usage (below). When they do, metrics
 take bounded labels, never a session or request id, and traces follow the

@@ -45,12 +45,19 @@ type API struct {
 	// then comes with the command that does. None by default.
 	Agent types.AgentSetup
 	Log   *slog.Logger
+	// Now is the clock the API counts a minute's error reports by; the
+	// system's when nil.
+	Now func() time.Time
 }
 
-// Handler serves the Control API. Every route but /healthz needs a bearer
-// token: the relays' for /v1/relay/, the operator's for the rest.
+// Handler serves the Control API. Every route but /healthz and the console's
+// error reports needs a bearer token: the relays' for /v1/relay/, the
+// operator's for the rest.
 func (x API) Handler() http.Handler {
-	a := &api{c: x.Control, log: x.Log, relayWait: x.RelayWait, agent: x.Agent}
+	a := &api{c: x.Control, log: x.Log, relayWait: x.RelayWait, agent: x.Agent, now: x.Now, reports: &reports{}}
+	if a.now == nil {
+		a.now = time.Now
+	}
 	v1 := http.NewServeMux()
 	v1.HandleFunc("GET /v1/deployments", a.listDeployments)
 	v1.HandleFunc("GET /v1/deployments/{id}", a.getDeployment)
@@ -87,6 +94,7 @@ func (x API) Handler() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) })
+	mux.HandleFunc("POST /v1/client-errors", a.clientError) // no token: see clientError
 	mux.Handle("/v1/relay/", only(x.RelaySHA256, "the relays' token", relays))
 	mux.Handle("/v1/", only(x.OperatorSHA256, "the operator's API token", v1))
 	return consoleCORS(x.ConsoleOrigins, mux)
@@ -109,6 +117,8 @@ type api struct {
 	log       *slog.Logger
 	relayWait time.Duration
 	agent     types.AgentSetup
+	now       func() time.Time
+	reports   *reports // the minute's error reports from the console
 }
 
 // credential is a server's new credential, with the command that starts

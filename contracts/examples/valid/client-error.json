@@ -1,0 +1,1 @@
+{"app": "fleet-console", "page": "/deployments", "message": "Cannot read properties of undefined (reading 'instances')", "stack": "TypeError: Cannot read properties of undefined (reading 'instances')\n    at rollout (https://console.example.com/assets/index-B2c9.js:1:4821)", "component": "fleet-deployments", "phase": "view"}
