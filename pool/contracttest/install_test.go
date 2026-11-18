@@ -204,6 +204,20 @@ func TestAPoolOperatorInstallsFromTheExample(t *testing.T) {
 		}
 	}
 
+	// The reader's container holds the node's payments database and nothing
+	// else of the node's: a keystore put where the guide says is out of its
+	// reach.
+	put := in.command("run", "--rm", "--no-deps", "-T", "--user", "0", "--entrypoint", "install", "node",
+		"-o", "livepeer", "-g", "livepeer", "-m", "600", "/dev/stdin", "/home/livepeer/keys/keystore.json")
+	put.Stdin = strings.NewReader(`{"a keystore":"stands here"}`)
+	if out, err := put.CombinedOutput(); err != nil {
+		t.Fatalf("putting a keystore where the guide says: %v\n%s", err, out)
+	}
+	if out, err := in.compose(time.Minute, "exec", "-T", "reader", "/bin/sh", "-c",
+		"find / -name keystore.json 2>/dev/null; echo searched"); strings.TrimSpace(out) != "searched" {
+		t.Errorf("the reader's container can reach the node's keystore: %q, %v", out, err)
+	}
+
 	// The payout wallet is the keystore's, and answers on its chain.
 	var wallet contracts.PayoutWallet
 	if err := json.Unmarshal([]byte(in.openpool("--json", "wallet")), &wallet); err != nil || !wallet.Configured ||

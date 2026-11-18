@@ -34,11 +34,12 @@ services:
     restart: unless-stopped
 
   # The redemption reader: it reads what the node redeemed from the node's
-  # payments database, in the node's volume, and delivers it to the pool: the
-  # pot members are paid from. The image's user is the node's (65532), which
-  # the node's owner-only files require. It only ever reads the database, but
-  # the volume is not mounted read-only: reading a database another process
-  # writes takes its lock file.
+  # payments database, in the node's data volume, and delivers it to the
+  # pool: the pot members are paid from. The image's user is the node's
+  # (65532), which the node's owner-only files require. It only ever reads
+  # the database, but the volume is not mounted read-only: reading a database
+  # another process writes takes its lock file. The node's keys are in
+  # another volume, which this container does not mount.
   reader:
     image: ghcr.io/livepeer-open-pool/pool:${FLEET_VERSION}
     entrypoint: ["/usr/local/bin/pool-redemption-reader"]

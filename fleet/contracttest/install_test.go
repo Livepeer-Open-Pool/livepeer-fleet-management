@@ -95,22 +95,24 @@ func TestAnOperatorInstallsFromTheExample(t *testing.T) {
 	const database = `${LIVEPEER_ORCHESTRATOR_DATA_DIR:-$HOME/.lpData/offchain/orchestrator}/payments.sqlite`
 	in.must(time.Minute, "exec", "-T", "node", "/bin/sh", "-c", `db="`+database+`" && mkdir -p "$(dirname "$db")" && touch "$db" && chmod 600 "$db" &&`+
 		` livepeer orchestrator redemptions --network offchain --config=`)
-	// A file the operator puts in the node's data directory as the guide
-	// says, such as its keystore, is the node's own and no one else's.
+	// A file the operator puts among the node's keys as the guide says, such
+	// as its keystore, is the node's own and no one else's, and is kept
+	// apart from the data directory, which a pool's reader mounts.
 	put := exec.Command("docker", "compose", "--project-directory", in.dir, "-p", in.project, "-f", filepath.Join(in.dir, "compose.yaml"),
-		"-f", filepath.Join(in.dir, "test.yaml"), "run", "--rm", "--no-deps", "-T", "--entrypoint", "/bin/sh", "node",
-		"-c", "umask 077 && cat > /home/livepeer/.lpData/keystore.json")
+		"-f", filepath.Join(in.dir, "test.yaml"), "run", "--rm", "--no-deps", "-T", "--user", "0", "--entrypoint", "install", "node",
+		"-o", "livepeer", "-g", "livepeer", "-m", "600", "/dev/stdin", "/home/livepeer/keys/keystore.json")
 	put.Stdin = strings.NewReader(`{"a keystore":"stands here"}`)
 	if out, err := put.CombinedOutput(); err != nil {
-		t.Fatalf("putting a file in the node's data directory, as the guide says: %v\n%s", err, out)
+		t.Fatalf("putting a file among the node's keys, as the guide says: %v\n%s", err, out)
 	}
 	in.must(2*time.Minute, "up", "--detach", "--force-recreate", "--no-deps", "--wait", "node")
 	if out, err := in.compose(time.Minute, "exec", "-T", "node", "/bin/sh", "-c", `test -s "`+database+`"`); err != nil {
 		t.Errorf("the node's payments database did not outlive its container: %v\n%s", err, out)
 	}
-	if out, err := in.compose(time.Minute, "exec", "-T", "node", "stat", "-c", "%U %a", "/home/livepeer/.lpData/keystore.json"); err != nil ||
-		strings.TrimSpace(out) != "livepeer 600" {
-		t.Errorf("the file put in the node's data directory: want it the node's alone (livepeer 600), got %q, %v", out, err)
+	if out, err := in.compose(time.Minute, "exec", "-T", "node", "/bin/sh", "-c",
+		`stat -c "%U %a" /home/livepeer/keys/keystore.json && cat /home/livepeer/keys/keystore.json`); err != nil ||
+		strings.TrimSpace(out) != "livepeer 600\n"+`{"a keystore":"stands here"}` {
+		t.Errorf("the file put among the node's keys: want it the node's alone (livepeer 600) and read by the node, got %q, %v", out, err)
 	}
 }
 
