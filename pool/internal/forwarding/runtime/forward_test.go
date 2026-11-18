@@ -193,11 +193,11 @@ func TestWhatAMembersServerRunsIsNotChangedThroughTheFleetPages(t *testing.T) {
 }
 
 // The deployments page shows each rollout's progress, and the servers page a
-// server's test results: both are fleet control's to say.
-func TestRolloutsAndTestResultsAreForwarded(t *testing.T) {
+// server's test results and its agent's image: all are fleet control's to say.
+func TestRolloutsAgentsAndTestResultsAreForwarded(t *testing.T) {
 	pool, f, _, operator, _, stop := setup(t)
 	defer stop()
-	for _, path := range []string{"/fleet/v1/rollouts", "/fleet/v1/servers/gpu-1/test-results"} {
+	for _, path := range []string{"/fleet/v1/rollouts", "/fleet/v1/agents", "/fleet/v1/servers/gpu-1/test-results"} {
 		if res, body := send(t, http.MethodGet, pool+path, operator, ""); res.StatusCode == http.StatusNotFound && strings.Contains(body, "the pool forwards only") {
 			t.Errorf("GET %s was not forwarded: %s", path, body)
 			continue

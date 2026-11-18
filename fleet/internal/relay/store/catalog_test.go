@@ -203,11 +203,12 @@ func TestAStatusIsReportedToFleetControlWithTheRelayToken(t *testing.T) {
 	defer control.Close()
 	c, _ := store.NewControl(control.URL, "relay-token", control.Client())
 	if err := c.ReportStatus(context.Background(), "relay-1", 7, []types.ServerStatus{{ServerID: "gpu-1", Sessions: 2,
-		Instances: map[string]int{"live": 1, "chat": 1}}}); err != nil {
+		Instances: map[string]int{"live": 1, "chat": 1}, AgentImage: "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"}}); err != nil {
 		t.Fatal(err)
 	}
 	want := `POST /v1/relay/status Bearer relay-token {"relay_id":"relay-1","revision":7,"servers":[{"server_id":"gpu-1","sessions":2,` +
-		`"instances":[{"deployment_id":"chat","sessions":1},{"deployment_id":"live","sessions":1}]}]}`
+		`"instances":[{"deployment_id":"chat","sessions":1},{"deployment_id":"live","sessions":1}],` +
+		`"agent_image":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"}]}`
 	if got != want {
 		t.Fatalf("fleet control got\n  %s\nwant\n  %s", got, want)
 	}

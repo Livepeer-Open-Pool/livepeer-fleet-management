@@ -13,21 +13,23 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
-// sender records the states it hands to agents, refusing while down.
+// sender records the states it hands to agents, refusing while down. Each
+// agent that answers says it runs image.
 type sender struct {
-	mu   sync.Mutex
-	sent []string // "server generation"
-	down bool
+	mu    sync.Mutex
+	sent  []string // "server generation"
+	down  bool
+	image string
 }
 
-func (s *sender) SendDesiredState(_ context.Context, _ service.Link, server string, state desired.Signed) error {
+func (s *sender) SendDesiredState(_ context.Context, _ service.Link, server string, state desired.Signed) (string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.down {
-		return errors.New("the agent did not answer")
+		return "", errors.New("the agent did not answer")
 	}
 	s.sent = append(s.sent, server+" "+state.Generation)
-	return nil
+	return s.image, nil
 }
 
 func (s *sender) took() []string {
@@ -94,5 +96,34 @@ func TestAStateTheAgentDidNotTakeIsSentAgainAfterAWhile(t *testing.T) {
 	d.Pass(context.Background())
 	if sent := s.took(); !slices.Equal(sent, []string{"gpu-1 g1"}) {
 		t.Fatalf("5 s later, again: %v", sent)
+	}
+}
+
+// An agent says what image it runs when it answers its desired state. The
+// relay reports that with the server's status, for as long as that tunnel
+// lasts: an agent that connects again may be another image.
+func TestTheRelayReportsWhatImageEachAgentSaysItRuns(t *testing.T) {
+	f := service.NewFleet(nil, nil)
+	f.Update(catalog(1, "0.002", withState(gpu("gpu-1", "c1"), "g1")))
+	s := &sender{image: "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"}
+	d := &service.Deliverer{Fleet: f, Sender: s, Log: quiet(), Now: time.Now}
+	disconnect := f.Connect("gpu-1", link("a"))
+	if got := f.Statuses(); len(got) != 1 || got[0].AgentImage != "" {
+		t.Fatalf("before the agent has answered: %+v", got)
+	}
+	d.Pass(context.Background())
+	if got := f.Statuses(); got[0].AgentImage != "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0" {
+		t.Fatalf("once it has: %+v", got)
+	}
+
+	disconnect()
+	f.Connect("gpu-1", link("b"))
+	if got := f.Statuses(); got[0].AgentImage != "" {
+		t.Fatalf("a new tunnel's agent has not said yet: %+v", got)
+	}
+	s.image = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	d.Pass(context.Background())
+	if got := f.Statuses(); got[0].AgentImage != "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1" {
+		t.Fatalf("the agent that came back: %+v", got)
 	}
 }

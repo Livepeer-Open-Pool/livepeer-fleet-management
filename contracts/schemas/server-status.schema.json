@@ -2,10 +2,11 @@
   "title": "ServerStatus",
   "description": "A server connected to a relay, as the relay reports it.",
   "type": "object",
-  "required": ["server_id", "sessions", "instances"],
+  "required": ["server_id", "sessions", "instances", "agent_image"],
   "properties": {
     "server_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
     "sessions": { "type": "integer", "minimum": 0, "maximum": 1000000, "description": "Sessions the relay has bound to it." },
-    "instances": { "type": "array", "items": { "$ref": "instance-status.schema.json" }, "description": "Its instances with sessions; one with none may be left out." }
+    "instances": { "type": "array", "items": { "$ref": "instance-status.schema.json" }, "description": "Its instances with sessions; one with none may be left out." },
+    "agent_image": { "type": "string", "pattern": "^[^\\s\\x00-\\x1f\\x7f]{0,500}$", "description": "The image the server's fleet agent runs, as the agent says; empty when it does not say, as one not run from the image does not." }
   }
 }

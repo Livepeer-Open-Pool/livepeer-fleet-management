@@ -1,6 +1,6 @@
 // The servers page's view: a pure function of its state, naming intents.
 import { each, html, intentsOf, nothing, type TemplateResult } from '@gyral/core';
-import type { Instance, Server, TestResult } from '@lfm/contracts';
+import type { Agent, Instance, Server, TestResult } from '@lfm/contracts';
 import type { FleetServers, State, Tests } from './servers.ts';
 
 const i = intentsOf<typeof FleetServers>();
@@ -33,6 +33,7 @@ function servers(s: State): TemplateResult {
       <h2 id="servers">Servers</h2>
       <button type="button" data-intent=${i.Refresh}>Refresh</button>
       ${s.listError === undefined ? nothing : html`<p role="alert">${s.listError}</p>`}
+      ${s.agentsError === undefined ? nothing : html`<p role="alert">Agents: ${s.agentsError}</p>`}
       ${
         s.servers === undefined
           ? html`<p role="status">Loading servers…</p>`
@@ -45,6 +46,7 @@ function servers(s: State): TemplateResult {
                     <th scope="col">Owner</th>
                     <th scope="col">Relay</th>
                     <th scope="col">Sessions</th>
+                    <th scope="col">Agent</th>
                     <th scope="col">Instances</th>
                     <th scope="col"><span class="visually-hidden">Actions</span></th>
                   </tr>
@@ -53,6 +55,8 @@ function servers(s: State): TemplateResult {
                   ${each(s.servers, (srv) => srv.id, row, (srv) => ({
                     busy: s.busy[srv.id] === true,
                     error: s.rowError[srv.id],
+                    agent: s.agents?.of[srv.id],
+                    wanted: s.agents?.wanted ?? '',
                   }))}
                 </tbody>
               </table>`
@@ -64,6 +68,39 @@ function servers(s: State): TemplateResult {
 interface RowState {
   readonly busy: boolean;
   readonly error: string | undefined;
+  readonly agent: Agent | undefined;
+  readonly wanted: string;
+}
+
+/** An image as people name a release: its tag, or the start of its digest. */
+function short(image: string): string {
+  const digest = /@(sha256:[0-9a-f]{12})/.exec(image);
+  if (digest?.[1] !== undefined) {
+    return `${digest[1]}…`;
+  }
+  const tag = /:([^/:]+)$/.exec(image);
+  return tag?.[1] ?? image;
+}
+
+/** A server's agent: the image it runs, and how far it is from the one fleet control wants. */
+export function agentLabel(a: Agent | undefined, wanted: string): string {
+  if (a === undefined) {
+    return '';
+  }
+  switch (a.state) {
+    case 'not_connected':
+      return 'not connected';
+    case 'unknown':
+      return 'does not say';
+    case 'current':
+      return short(a.image);
+    case 'behind':
+      return `${short(a.image)}, behind ${short(wanted)}`;
+    case 'draining':
+      return `${short(a.image)}, finishing its sessions to move to ${short(wanted)}`;
+    case 'upgrading':
+      return `${short(a.image)}, moving to ${short(wanted)}`;
+  }
 }
 
 // A row reads only its server and its picked state; each action is a form of its own.
@@ -77,6 +114,7 @@ function row(srv: Server, r: RowState): TemplateResult {
       <td>${srv.owner_id}</td>
       <td>${srv.relay_id === '' ? html`<span class="muted">not connected</span>` : srv.relay_id}</td>
       <td>${srv.sessions}</td>
+      <td class=${`agent agent-${r.agent?.state ?? 'none'}`} title=${r.agent?.image ?? ''}>${agentLabel(r.agent, r.wanted)}</td>
       <td><ul class="instances">${srv.instances.map((inst) => instance(srv.id, inst, r.busy))}</ul></td>
       <td class="actions">
         ${srv.retiring ? nothing : runs(srv, r.busy)}

@@ -7,6 +7,84 @@ import (
 	"regexp"
 )
 
+// Agent is a server's fleet agent: the image it runs, and where it is on the
+// way to the image fleet control wants.
+type Agent struct {
+	ServerID string `json:"server_id"`
+
+	// The image it last said it runs; empty when it has said none.
+	Image string `json:"image"`
+
+	// not_connected: no relay has it. unknown: connected, and it does not say
+	// what it runs, so fleet control leaves it alone. current: it runs the image
+	// fleet control wants, or fleet control wants none. behind: it runs another,
+	// and waits its turn. draining: out of rotation, finishing its sessions
+	// before it moves. upgrading: told the new image; it has not come back with
+	// it yet.
+	State string `json:"state"`
+}
+
+var agentKeys = []string{"server_id", "image", "state"}
+
+var agentServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var agentImagePattern = regexp.MustCompile("^[^\\s\\x00-\\x1f\\x7f]{0,500}$")
+
+// UnmarshalJSON decodes an Agent strictly: every field must be present and valid.
+func (v *Agent) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Agent", agentKeys); err != nil {
+		return err
+	}
+	type plain Agent
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Agent) Validate() error {
+	return firstError(
+		checkPattern("Agent.server_id", v.ServerID, agentServerIDPattern),
+		checkPattern("Agent.image", v.Image, agentImagePattern),
+		checkEnum("Agent.state", v.State, "not_connected", "unknown", "current", "behind", "draining", "upgrading"),
+	)
+}
+
+// AgentList is every server's fleet agent, by server, and the image fleet
+// control wants them to run.
+type AgentList struct {
+	// The agent image in fleet control's config, which new credentials come
+	// with; empty when it names none.
+	Wanted string `json:"wanted"`
+
+	Agents []Agent `json:"agents"`
+}
+
+var agentListKeys = []string{"wanted", "agents"}
+
+var agentListWantedPattern = regexp.MustCompile("^[^\\s\\x00-\\x1f\\x7f]{0,500}$")
+
+// UnmarshalJSON decodes an AgentList strictly: every field must be present and valid.
+func (v *AgentList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "AgentList", agentListKeys); err != nil {
+		return err
+	}
+	type plain AgentList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *AgentList) Validate() error {
+	return firstError(
+		checkPattern("AgentList.wanted", v.Wanted, agentListWantedPattern),
+		checkList("AgentList.agents", v.Agents),
+	)
+}
+
 // DeclaredGpu is some number of one GPU model in a server, as its owner
 // declares it.
 type DeclaredGpu struct {
@@ -2926,11 +3004,17 @@ type ServerStatus struct {
 
 	// Its instances with sessions; one with none may be left out.
 	Instances []InstanceStatus `json:"instances"`
+
+	// The image the server's fleet agent runs, as the agent says; empty when it
+	// does not say, as one not run from the image does not.
+	AgentImage string `json:"agent_image"`
 }
 
-var serverStatusKeys = []string{"server_id", "sessions", "instances"}
+var serverStatusKeys = []string{"server_id", "sessions", "instances", "agent_image"}
 
 var serverStatusServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+var serverStatusAgentImagePattern = regexp.MustCompile("^[^\\s\\x00-\\x1f\\x7f]{0,500}$")
 
 // UnmarshalJSON decodes a ServerStatus strictly: every field must be present and valid.
 func (v *ServerStatus) UnmarshalJSON(data []byte) error {
@@ -2950,6 +3034,7 @@ func (v *ServerStatus) Validate() error {
 		checkPattern("ServerStatus.server_id", v.ServerID, serverStatusServerIDPattern),
 		checkRange("ServerStatus.sessions", v.Sessions, 0, 1000000),
 		checkList("ServerStatus.instances", v.Instances),
+		checkPattern("ServerStatus.agent_image", v.AgentImage, serverStatusAgentImagePattern),
 	)
 }
 

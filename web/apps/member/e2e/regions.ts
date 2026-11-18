@@ -21,7 +21,7 @@ serveRegions(STACK, {
       ],
     });
     await api(control, 'POST', '/v1/relay/status', RELAY_TOKEN, {
-      relay_id: 'relay-1', revision: 1, servers: [{ server_id: server, sessions: 1, instances: [{ deployment_id: 'chat', sessions: 1 }] }],
+      relay_id: 'relay-1', revision: 1, servers: [{ server_id: server, sessions: 1, instances: [{ deployment_id: 'chat', sessions: 1 }], agent_image: '' }],
     });
   },
 });

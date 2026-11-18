@@ -84,6 +84,14 @@ func TestComposeAgainstRealDocker(t *testing.T) {
 	}
 	docker("exec", project+"-agent", "ping", "-c", "1", "-W", "2", "app-a")
 
+	// The agent learns what image its own container runs, as it was started.
+	if runs, err := store.ImageOf(ctx, project+"-agent"); err != nil || runs != image {
+		t.Fatalf("the image of the agent's container: %q, %v; want %s", runs, err, image)
+	}
+	if runs, err := store.ImageOf(ctx, project+"-no-such"); err == nil {
+		t.Fatalf("the image of a container there is none of: %q", runs)
+	}
+
 	// It leaves the network of an app it no longer runs, so that network goes.
 	started := docker("inspect", "--format", "{{.State.StartedAt}}", project+"-app-a-1")
 	if err := compose.Leave(ctx, "net-b", project+"-agent"); err != nil {

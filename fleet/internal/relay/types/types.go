@@ -151,6 +151,9 @@ type ServerStatus struct {
 	ServerID  string
 	Sessions  int            // bound to it here
 	Instances map[string]int // the same, by deployment
+	// AgentImage is the image its fleet agent said it runs; empty until it
+	// says, and for an agent that never does.
+	AgentImage string
 }
 
 // Catalog is what a relay serves, as of a revision of fleet control's state.

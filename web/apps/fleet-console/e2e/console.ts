@@ -53,14 +53,17 @@ export async function reportTests(request: APIRequestContext, results: readonly 
 }
 
 /** A relay's report that it has a server, with this many sessions on its instance, as of fleet control's revision now. */
-export async function relayHas(request: APIRequestContext, server: string, deployment: string, sessions: number): Promise<void> {
+export async function relayHas(request: APIRequestContext, server: string, deployment: string, sessions: number, agentImage = ''): Promise<void> {
   const relay = { Authorization: `Bearer ${RELAY_TOKEN}` };
   const config = await request.get(`${CONTROL_URL}/v1/relay/config`, { headers: relay });
   expect(config.ok(), await config.text()).toBe(true);
   const { revision } = (await config.json()) as { revision: number };
   const res = await request.post(`${CONTROL_URL}/v1/relay/status`, {
     headers: relay,
-    data: { relay_id: 'relay-1', revision, servers: [{ server_id: server, sessions, instances: [{ deployment_id: deployment, sessions }] }] },
+    data: {
+      relay_id: 'relay-1', revision,
+      servers: [{ server_id: server, sessions, instances: [{ deployment_id: deployment, sessions }], agent_image: agentImage }],
+    },
   });
   expect(res.ok(), await res.text()).toBe(true);
 }

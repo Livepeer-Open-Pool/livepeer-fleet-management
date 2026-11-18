@@ -1,0 +1,10 @@
+{
+  "title": "AgentList",
+  "description": "Every server's fleet agent, by server, and the image fleet control wants them to run.",
+  "type": "object",
+  "required": ["wanted", "agents"],
+  "properties": {
+    "wanted": { "type": "string", "pattern": "^[^\\s\\x00-\\x1f\\x7f]{0,500}$", "description": "The agent image in fleet control's config, which new credentials come with; empty when it names none." },
+    "agents": { "type": "array", "items": { "$ref": "agent.schema.json" } }
+  }
+}

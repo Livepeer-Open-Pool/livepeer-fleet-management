@@ -48,6 +48,7 @@ owner's or one made for you, from FLEET_TOKEN or a file (-token-file, else
   server tests <id>                     its latest test results
 
   rollouts                              how far each deployment's instances have got towards its spec
+  agents                                the image each server's agent runs, beside the one fleet control wants
   signing-key                           the public key agents are installed with
   usage --group server|deployment --period hour|day --from <date> --to <date> [--csv]
                                         usage summed, from the usage log; --csv as the console exports it
@@ -121,6 +122,8 @@ func (c *command) dispatch(args []string) error {
 		return c.testFile(rest)
 	case "rollouts":
 		return c.rollouts(rest)
+	case "agents":
+		return c.agents(rest)
 	case "whoami":
 		return c.whoami(rest)
 	case "operators":

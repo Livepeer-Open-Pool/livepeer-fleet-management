@@ -34,7 +34,8 @@ func (c *Control) ReportTestResults(ctx context.Context, results []types.TestRes
 func (c *Control) ReportStatus(ctx context.Context, relayID string, revision int64, servers []types.ServerStatus) error {
 	status := contracts.RelayStatus{RelayID: relayID, Revision: revision, Servers: make([]contracts.ServerStatus, 0, len(servers))}
 	for _, s := range servers {
-		server := contracts.ServerStatus{ServerID: s.ServerID, Sessions: int64(s.Sessions), Instances: []contracts.InstanceStatus{}}
+		server := contracts.ServerStatus{ServerID: s.ServerID, Sessions: int64(s.Sessions), Instances: []contracts.InstanceStatus{},
+			AgentImage: s.AgentImage}
 		for deployment, sessions := range s.Instances {
 			server.Instances = append(server.Instances, contracts.InstanceStatus{DeploymentID: deployment, Sessions: int64(sessions)})
 		}

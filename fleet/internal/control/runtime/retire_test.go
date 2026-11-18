@@ -12,7 +12,7 @@ import (
 func (a api) status(revision int64, sessions int) {
 	a.t.Helper()
 	body := fmt.Sprintf(`{"relay_id":"relay-1","revision":%d,"servers":[{"server_id":"gpu-1","sessions":%d,`+
-		`"instances":[{"deployment_id":"chat","sessions":%d}]}]}`, revision, sessions, sessions)
+		`"instances":[{"deployment_id":"chat","sessions":%d}],"agent_image":""}]}`, revision, sessions, sessions)
 	if status, why := a.callAs(relayToken, "POST", "/v1/relay/status", body, nil); status != 204 {
 		a.t.Fatalf("status: %d %s", status, why)
 	}

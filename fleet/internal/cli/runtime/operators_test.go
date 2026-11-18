@@ -1,11 +1,14 @@
 package runtime_test
 
 import (
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
 
 	clistore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/cli/store"
+	controlruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/runtime"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
 
 // as is the same terminal with another operator's token.
@@ -77,4 +80,24 @@ func TestTheOperatorReadsWhoChangedWhat(t *testing.T) {
 	if _, errs, code := term.run("audit", "--limit", "0"); code == 0 || !strings.Contains(errs, "limit is 1 to 1000") {
 		t.Errorf("--limit 0: exit %d, %q", code, errs)
 	}
+}
+
+// The operator reads which image each server's agent runs, and which are
+// behind the one fleet control wants.
+func TestTheOperatorReadsWhichImageEachAgentRuns(t *testing.T) {
+	const wanted = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	term := newTerminalWith(t, func(api *controlruntime.API) {
+		api.Agent = types.AgentSetup{Image: wanted, RelayURL: "wss://relay.example/tunnel"}
+	})
+	term.ok("server", "add", "gpu-1")
+	term.ok("server", "add", "gpu-2")
+	report := `{"relay_id":"relay-1","revision":1,"servers":[{"server_id":"gpu-1","sessions":0,"instances":[],` +
+		`"agent_image":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"}]}`
+	req, _ := http.NewRequest(http.MethodPost, term.control+"/v1/relay/status", strings.NewReader(report))
+	req.Header.Set("Authorization", "Bearer "+relayToken)
+	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("reporting status: %v, %v", resp, err)
+	}
+	out := term.ok("agents")
+	expect(t, "agents", out, "wanted: "+wanted, "SERVER", "IMAGE", "STATE", "gpu-1", "fleet-agent:v0.1.0", "behind", "gpu-2", "not connected")
 }
