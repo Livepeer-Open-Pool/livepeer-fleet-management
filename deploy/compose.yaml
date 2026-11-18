@@ -16,9 +16,11 @@ services:
   # settings below are the Fleet Manager's: relays register its apps with the
   # bootstrap secret, which is all that lets a runner register; the runner
   # grant lets the node send requests to a relay's private address on this
-  # host's own network; and servers' apps call back to its public address. Its data directory is its
-  # volume, whichever network it is on: the payments database, with the
-  # tickets it has won and not yet redeemed, and its keystore.
+  # host's own network; and servers' apps call back to its public address.
+  # It has two volumes, whichever network it is on. Its data directory holds
+  # the payments database, with the tickets it has won and not yet redeemed.
+  # Its keys, for a node that charges, are in a volume only this container
+  # mounts: its keystore, the keystore's password and its RPC address.
   node:
     image: ${NODE_IMAGE:-ghcr.io/livepeer/node:v1.0.7}
     command: ["orchestrator", "--config="]
@@ -36,6 +38,9 @@ services:
       # The image's own folder, which belongs to the node's user: a new
       # volume mounted there does too.
       - node-data:/home/livepeer/.lpData
+      # No folder of the image's: Docker makes it root's, so the guide puts
+      # each file there as root and gives it to the node's user.
+      - node-keys:/home/livepeer/keys
     restart: unless-stopped
 
   # Fleet control: servers, credentials, deployments, prices and usage, on
@@ -123,6 +128,7 @@ networks:
 
 volumes:
   node-data: {}
+  node-keys: {}
   control-data: {}
   relay-state: {}
   caddy-data: {}
