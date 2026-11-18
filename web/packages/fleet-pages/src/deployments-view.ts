@@ -1,7 +1,8 @@
 // The deployments page's view: a pure function of its state, naming intents.
 import { each, html, intentsOf, nothing, type TemplateResult } from '@gyral/core';
-import type { Deployment } from '@lfm/contracts';
+import type { Deployment, Rollout } from '@lfm/contracts';
 import type { Editing, FleetDeployments, State, TestEditor } from './deployments.ts';
+import { place, summary } from './rollouts.ts';
 
 const i = intentsOf<typeof FleetDeployments>();
 
@@ -28,6 +29,7 @@ function deployments(s: State): TemplateResult {
         <button type="button" data-intent=${i.Refresh}>Refresh</button>
       </div>
       ${alert(s.listError)}
+      ${s.rolloutError === undefined ? nothing : html`<p role="alert">Rollouts: ${s.rolloutError}</p>`}
       ${
         s.deployments === undefined
           ? html`<p role="status">Loading deployments…</p>`
@@ -41,11 +43,12 @@ function deployments(s: State): TemplateResult {
                     <th scope="col">Serves</th>
                     <th scope="col">Price</th>
                     <th scope="col">Image</th>
+                    <th scope="col">Rollout</th>
                     <th scope="col"><span class="visually-hidden">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
-                  ${each(s.deployments, (d) => d.id, row)}
+                  ${each(s.deployments, (d) => d.id, row, (d) => s.rollouts?.find((r) => r.deployment_id === d.id))}
                 </tbody>
               </table>`
       }
@@ -53,8 +56,8 @@ function deployments(s: State): TemplateResult {
   `;
 }
 
-// A row reads only its deployment.
-function row(d: Deployment): TemplateResult {
+// A row reads only its deployment and its rollout.
+function row(d: Deployment, r: Rollout | undefined): TemplateResult {
   const [name = d.image, digest = ''] = d.image.split('@sha256:');
   return html`
     <tr>
@@ -63,6 +66,7 @@ function row(d: Deployment): TemplateResult {
       <td>${d.capacity} ${d.mode === 'persistent' ? 'session' : 'request'}${d.capacity === 1 ? '' : 's'} at once</td>
       <td class="price">$${d.price_usd} per ${d.price_unit}</td>
       <td><code title=${d.image}>${name}@${digest.slice(0, 12)}…</code></td>
+      <td class="rollout">${r === undefined ? nothing : rollout(r)}</td>
       <td class="actions">
         <form class="action" data-intent=${i.Edit}>
           <input type="hidden" name="id" value=${d.id} />
@@ -70,6 +74,19 @@ function row(d: Deployment): TemplateResult {
         </form>
       </td>
     </tr>
+  `;
+}
+
+/** How far a deployment's instances have got, and where each that is not done is. */
+function rollout(r: Rollout): TemplateResult {
+  const rest = r.instances.filter((in_) => in_.state !== 'done');
+  return html`
+    <span class="summary">${summary(r)}</span>
+    ${rest.length === 0
+      ? nothing
+      : html`<ul class="instances">
+          ${rest.map((in_) => html`<li><span class="deployment">${in_.server_id}</span> <span class=${`state state-${in_.state}`}>${place(in_)}</span></li>`)}
+        </ul>`}
   `;
 }
 

@@ -1,0 +1,6 @@
+{"deployment_id": "chat", "instances": [
+  {"server_id": "gpu-1", "state": "done", "rotation": "in", "sessions": 2, "moving_ms": 0},
+  {"server_id": "gpu-2", "state": "testing", "rotation": "probation", "sessions": 0, "moving_ms": 240000},
+  {"server_id": "gpu-3", "state": "waiting", "rotation": "in", "sessions": 3, "moving_ms": 0},
+  {"server_id": "gpu-4", "state": "held", "rotation": "out", "sessions": 0, "moving_ms": 0}
+]}

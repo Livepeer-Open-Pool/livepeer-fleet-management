@@ -2807,6 +2807,116 @@ func (v *RelayStatus) Validate() error {
 	)
 }
 
+// RolloutInstance is where a rollout has one instance of a deployment.
+type RolloutInstance struct {
+	ServerID string `json:"server_id"`
+
+	// waiting: not given the deployment's spec yet. held: not given it, and held
+	// by an operator, so the rollout leaves it until it is released. draining:
+	// out of rotation, finishing its sessions before it moves. testing: given
+	// the spec; its test has not put it back in rotation. not_in_rotation: on
+	// the spec, with no rollout moving it, and taking no sessions. done: on the
+	// spec and in rotation.
+	State string `json:"state"`
+
+	Rotation string `json:"rotation"`
+
+	// The sessions a relay last reported on it: what a draining instance waits
+	// for.
+	Sessions int64 `json:"sessions"`
+
+	// How long the rollout has been moving it; 0 when it is not. A rollout gives
+	// an instance 15 minutes to pass its test, then moves on.
+	MovingMs int64 `json:"moving_ms"`
+}
+
+var rolloutInstanceKeys = []string{"server_id", "state", "rotation", "sessions", "moving_ms"}
+
+var rolloutInstanceServerIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a RolloutInstance strictly: every field must be present and valid.
+func (v *RolloutInstance) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RolloutInstance", rolloutInstanceKeys); err != nil {
+		return err
+	}
+	type plain RolloutInstance
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RolloutInstance) Validate() error {
+	return firstError(
+		checkPattern("RolloutInstance.server_id", v.ServerID, rolloutInstanceServerIDPattern),
+		checkEnum("RolloutInstance.state", v.State, "waiting", "held", "draining", "testing", "not_in_rotation", "done"),
+		checkEnum("RolloutInstance.rotation", v.Rotation, "probation", "in", "out"),
+		checkMin("RolloutInstance.sessions", v.Sessions, 0),
+		checkMin("RolloutInstance.moving_ms", v.MovingMs, 0),
+	)
+}
+
+// Rollout is how far a deployment's instances have got towards its current
+// spec. Instances leaving their servers are no part of it.
+type Rollout struct {
+	DeploymentID string `json:"deployment_id"`
+
+	// By server; empty when no server runs the deployment.
+	Instances []RolloutInstance `json:"instances"`
+}
+
+var rolloutKeys = []string{"deployment_id", "instances"}
+
+var rolloutDeploymentIDPattern = regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,62}$")
+
+// UnmarshalJSON decodes a Rollout strictly: every field must be present and valid.
+func (v *Rollout) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "Rollout", rolloutKeys); err != nil {
+		return err
+	}
+	type plain Rollout
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *Rollout) Validate() error {
+	return firstError(
+		checkPattern("Rollout.deployment_id", v.DeploymentID, rolloutDeploymentIDPattern),
+		checkList("Rollout.instances", v.Instances),
+	)
+}
+
+// RolloutList is every deployment's rollout, in the order deployments are
+// listed.
+type RolloutList struct {
+	Rollouts []Rollout `json:"rollouts"`
+}
+
+var rolloutListKeys = []string{"rollouts"}
+
+// UnmarshalJSON decodes a RolloutList strictly: every field must be present and valid.
+func (v *RolloutList) UnmarshalJSON(data []byte) error {
+	if err := requireKeys(data, "RolloutList", rolloutListKeys); err != nil {
+		return err
+	}
+	type plain RolloutList
+	if err := json.Unmarshal(data, (*plain)(v)); err != nil {
+		return err
+	}
+	return v.Validate()
+}
+
+// Validate reports the first way v breaks its schema.
+func (v *RolloutList) Validate() error {
+	return firstError(
+		checkList("RolloutList.rollouts", v.Rollouts),
+	)
+}
+
 // Server is a GPU server in the operator's fleet. It holds a credential,
 // shown once, and opens a tunnel to a relay.
 type Server struct {

@@ -68,9 +68,20 @@ does not want to keep a static list of them in the node's configuration.
    instance taken off its server finishes its session, then goes', 'an
    instance capped takes only as many sessions as its cap';
    `TestTheOperatorCapsAnInstance`.
-9. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
-   and is removed; its credential stops working. Contract test: 'a retired
-   server finishes its session and is then refused'.
+9. **Change what a deployment runs.** Dana puts the deployment again with a
+   new image, command or port. Its instances move a quarter at a time, idle
+   ones first: each stops taking sessions, finishes those it has, is given
+   the new spec, and returns once its test passes. She follows it with
+   `fleet rollouts`, or on the console's deployments page, which says how
+   many instances are done and where each of the others is, and asks again
+   every few seconds while one is on its way.
+   `TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish`,
+   `TestTheOperatorReadsHowFarARolloutHasGot`; console: 'shows a rollout
+   moving an instance to a new spec: finishing its session, waiting for its
+   test, done'.
+10. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
+    and is removed; its credential stops working. Contract test: 'a retired
+    server finishes its session and is then refused'.
 
 ## Acceptance criteria
 

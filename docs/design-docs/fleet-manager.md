@@ -251,6 +251,12 @@ rotation, given the new spec once its relay reports no session left on it,
 and is done when its test puts it back in rotation, or after 15 minutes. An
 instance nothing serves moves at once, and one the operator holds stays.
 
+`GET /v1/rollouts` says where each instance of each deployment is on that
+way: waiting its turn, held by the operator, finishing its sessions, waiting
+for its test, done, or on the spec and out of rotation, which is where a
+rollout leaves an instance that did not come back. It keeps nothing of its
+own: it reads what the rollout itself goes by.
+
 ### A paid live-video session
 
 ```mermaid

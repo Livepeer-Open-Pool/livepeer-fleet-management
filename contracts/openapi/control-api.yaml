@@ -636,6 +636,31 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/rollouts:
+    get:
+      operationId: listRollouts
+      summary: How far each deployment's instances have got towards its current spec
+      description: >-
+        A change to a deployment's container spec reaches its instances a
+        quarter at a time: each stops taking sessions, finishes those it has,
+        is given the spec, and returns once its test passes, or is left
+        after 15 minutes. This lists every deployment with each of its
+        instances' place in that.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The rollouts.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/rollout-list.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/test-files:
     get:
       operationId: listTestFiles

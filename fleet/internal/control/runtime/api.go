@@ -73,6 +73,7 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("DELETE /v1/servers/{id}/instances/{deployment}/hold", a.releaseInstance)
 	v1.HandleFunc("PUT /v1/servers/{id}/instances/{deployment}/capacity", a.capInstance)
 	v1.HandleFunc("GET /v1/servers/{id}/test-results", a.testResults)
+	v1.HandleFunc("GET /v1/rollouts", a.rollouts)
 	v1.HandleFunc("GET /v1/test-files", a.listTestFiles)
 	v1.HandleFunc("POST /v1/test-files", a.uploadTestFile)
 	v1.HandleFunc("GET /v1/test-files/{id}", a.testFileContent)
@@ -317,6 +318,16 @@ func (a *api) testResults(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, http.StatusOK, toTestResults(results))
+}
+
+// rollouts says how far each deployment's instances have got towards its
+// current spec.
+func (a *api) rollouts(w http.ResponseWriter, r *http.Request) {
+	rollouts, err := a.c.Rollouts(r.Context())
+	if a.failed(w, err, "") {
+		return
+	}
+	reply(w, http.StatusOK, toRollouts(rollouts))
 }
 
 // recordTestResults takes a relay's report of the tests it ran.

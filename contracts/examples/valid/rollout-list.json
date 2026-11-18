@@ -1,0 +1,4 @@
+{"rollouts": [
+  {"deployment_id": "chat", "instances": [{"server_id": "gpu-1", "state": "not_in_rotation", "rotation": "probation", "sessions": 0, "moving_ms": 0}]},
+  {"deployment_id": "live", "instances": []}
+]}

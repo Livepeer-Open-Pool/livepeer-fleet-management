@@ -750,6 +750,33 @@ export const RelayStatus = z.object({
 });
 export type RelayStatus = z.infer<typeof RelayStatus>;
 
+/** Where a rollout has one instance of a deployment. */
+export const RolloutInstance = z.object({
+  server_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** waiting: not given the deployment's spec yet. held: not given it, and held by an operator, so the rollout leaves it until it is released. draining: out of rotation, finishing its sessions before it moves. testing: given the spec; its test has not put it back in rotation. not_in_rotation: on the spec, with no rollout moving it, and taking no sessions. done: on the spec and in rotation. */
+  state: z.enum(["waiting", "held", "draining", "testing", "not_in_rotation", "done"]),
+  rotation: z.enum(["probation", "in", "out"]),
+  /** The sessions a relay last reported on it: what a draining instance waits for. */
+  sessions: z.int().min(0),
+  /** How long the rollout has been moving it; 0 when it is not. A rollout gives an instance 15 minutes to pass its test, then moves on. */
+  moving_ms: z.int().min(0),
+});
+export type RolloutInstance = z.infer<typeof RolloutInstance>;
+
+/** How far a deployment's instances have got towards its current spec. Instances leaving their servers are no part of it. */
+export const Rollout = z.object({
+  deployment_id: z.string().regex(new RegExp("^[a-z0-9][a-z0-9_-]{0,62}$")),
+  /** By server; empty when no server runs the deployment. */
+  instances: z.array(RolloutInstance),
+});
+export type Rollout = z.infer<typeof Rollout>;
+
+/** Every deployment's rollout, in the order deployments are listed. */
+export const RolloutList = z.object({
+  rollouts: z.array(Rollout),
+});
+export type RolloutList = z.infer<typeof RolloutList>;
+
 /** A GPU server in the operator's fleet. It holds a credential, shown once, and opens a tunnel to a relay. */
 export const Server = z.object({
   /** Names the server. */

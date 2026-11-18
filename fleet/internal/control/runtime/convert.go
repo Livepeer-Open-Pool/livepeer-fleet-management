@@ -46,6 +46,19 @@ func toInstance(in types.Instance) contracts.Instance {
 		Failures: int64(in.Failures), Passes: int64(in.Passes), Moving: in.Moving(), Leaving: in.Leaving(), Capacity: int64(in.Capacity)}
 }
 
+func toRollouts(rollouts []types.Rollout) contracts.RolloutList {
+	out := contracts.RolloutList{Rollouts: make([]contracts.Rollout, 0, len(rollouts))}
+	for _, r := range rollouts {
+		instances := make([]contracts.RolloutInstance, 0, len(r.Instances))
+		for _, in := range r.Instances {
+			instances = append(instances, contracts.RolloutInstance{ServerID: in.ServerID, State: in.State, Rotation: in.Rotation,
+				Sessions: int64(in.Sessions), MovingMs: in.MovingFor.Milliseconds()})
+		}
+		out.Rollouts = append(out.Rollouts, contracts.Rollout{DeploymentID: r.DeploymentID, Instances: instances})
+	}
+	return out
+}
+
 func toTestResults(results []types.TestResult) contracts.TestResultList {
 	out := contracts.TestResultList{Results: make([]contracts.TestResult, 0, len(results))}
 	for _, r := range results {

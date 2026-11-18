@@ -168,6 +168,43 @@ func (in Instance) Moving() bool { return !in.UpgradingSince.IsZero() }
 // Leaving says the instance was taken off its server and goes once its sessions finish.
 func (in Instance) Leaving() bool { return in.LeavingRevision > 0 }
 
+// Where a rollout has an instance of a deployment.
+const (
+	// RolloutWaiting: not given the deployment's spec yet; its turn has not come.
+	RolloutWaiting = "waiting"
+	// RolloutHeld: not given it, and held by the operator, so the rollout
+	// leaves it alone until it is released.
+	RolloutHeld = "held"
+	// RolloutDraining: out of rotation, finishing its sessions before it moves.
+	RolloutDraining = "draining"
+	// RolloutTesting: given the spec; its test has not put it back in rotation.
+	RolloutTesting = "testing"
+	// RolloutNotInRotation: on the spec, and no rollout is moving it, but it
+	// takes no sessions: its test fails, it is held out, or it is new.
+	RolloutNotInRotation = "not_in_rotation"
+	// RolloutDone: on the spec and in rotation.
+	RolloutDone = "done"
+)
+
+// Rollout is how far a deployment's instances have got towards its spec.
+type Rollout struct {
+	DeploymentID string
+	Instances    []RolloutInstance
+}
+
+// RolloutInstance is one instance in a rollout.
+type RolloutInstance struct {
+	ServerID string
+	State    string // one of the Rollout states
+	Rotation string
+	// Sessions are those a relay last reported on it: what a draining
+	// instance waits for.
+	Sessions int
+	// MovingFor is how long the rollout has been moving it; zero when it is
+	// not.
+	MovingFor time.Duration
+}
+
 // TestResult is one test of an instance, as a relay reports it.
 type TestResult struct {
 	ID                     string // the relay's; a result reported twice is counted once

@@ -1,0 +1,9 @@
+{
+  "title": "RolloutList",
+  "description": "Every deployment's rollout, in the order deployments are listed.",
+  "type": "object",
+  "required": ["rollouts"],
+  "properties": {
+    "rollouts": { "type": "array", "items": { "$ref": "rollout.schema.json" } }
+  }
+}
