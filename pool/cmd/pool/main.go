@@ -69,6 +69,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/metrics"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/tracing"
 	publicruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/public/runtime"
 	publicservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/public/service"
 	settingsconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/config"
@@ -258,7 +259,10 @@ func run(ctx context.Context, path string) error {
 		},
 		Fleet: publicruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 10 * time.Second}},
 	}, Now: now, Log: log}.Register(mux)
-	handler := cors.Wrap(origins, mux)
+	// Traces, to the collector the config names; none without one.
+	tracer := tracing.New("pool", cfg.OTLPEndpoint, log)
+	go tracer.Run(ctx, 2*time.Second)
+	handler := tracer.Handler(cors.Wrap(origins, mux))
 	if cfg.MetricsListen != "" {
 		// The pool's metrics, on a listener of their own: its API is public.
 		reg := metrics.New()

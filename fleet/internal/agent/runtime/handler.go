@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tracing"
 )
 
 // Handler routes the relay's /d/{deployment}/{path...} to that deployment's
@@ -67,6 +68,8 @@ func proxy(deployment string, target *url.URL, log *slog.Logger) http.Handler {
 			req.Out.URL.RawPath = ""
 			req.Out.URL.RawQuery = req.In.URL.RawQuery
 			req.Out.Host = target.Host
+			// The app is handed the agent's place in the trace.
+			tracing.Inject(req.Out.Header, req.In.Context())
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Warn("the app did not answer", "event", "app_failed", "deployment_id", deployment,

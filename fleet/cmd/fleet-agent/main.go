@@ -30,6 +30,7 @@ import (
 	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/metrics"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tracing"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 )
 
@@ -99,10 +100,13 @@ func run(ctx context.Context, path string) error {
 	handler.Handle("PUT "+runtime.DesiredStatePath, runtime.DesiredState(keeper, image, log))
 	handler.Handle("/", runtime.Handler(cfg.Apps, runs, log))
 	var reg *metrics.Registry
-	served := http.Handler(handler)
+	// Traces, to the collector the agent is told of; none without one.
+	tracer := tracing.New("fleet-agent", cfg.OTLPEndpoint, log)
+	go tracer.Run(ctx, 2*time.Second)
+	served := tracer.Handler(handler)
 	if cfg.MetricsListen != "" {
 		reg = metrics.New()
-		served = reg.HTTP("fleet_agent", handler)
+		served = reg.HTTP("fleet_agent", served)
 	}
 	agent := service.New(dialers(cfg), served, log)
 	if reg != nil {

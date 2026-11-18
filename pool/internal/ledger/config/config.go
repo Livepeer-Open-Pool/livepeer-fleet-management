@@ -23,9 +23,12 @@ type Config struct {
 	// optional. It is a listener of its own: the pool's API is public, and
 	// never answers /metrics.
 	MetricsListen string
-	Database      string // the ledger's SQLite file, an absolute path
-	ControlAPI    string // fleet control's Control API, such as https://fleet.example.com
-	ControlToken  string // the operator's API token, read from the file the config names
+	// OTLPEndpoint is the collector the pool sends its traces to, over
+	// OTLP/HTTP, such as http://jaeger:4318; optional.
+	OTLPEndpoint string
+	Database     string // the ledger's SQLite file, an absolute path
+	ControlAPI   string // fleet control's Control API, such as https://fleet.example.com
+	ControlToken string // the operator's API token, read from the file the config names
 	// ReaderTokenSHA256 is the SHA-256 of the token the redemption reader
 	// presents, read from the file the config names: the pool keeps only it.
 	ReaderTokenSHA256 string
@@ -52,6 +55,7 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	var raw struct {
 		Listen           string `json:"listen"`
 		MetricsListen    string `json:"metrics_listen"`
+		OTLPEndpoint     string `json:"otlp_endpoint"`
 		ReaderTokenFile  string `json:"reader_token_file"`
 		APITokenFile     string `json:"api_token_file"`
 		CountsFrom       string `json:"counts_from"`
@@ -69,6 +73,11 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	}
 	cfg := Config{Listen: raw.Listen, MetricsListen: raw.MetricsListen, Database: raw.Database, ControlAPI: raw.ControlAPI,
 		PollEvery: time.Minute, SettleDelay: 10 * time.Minute}
+	if cfg.OTLPEndpoint = raw.OTLPEndpoint; cfg.OTLPEndpoint != "" {
+		if u, err := url.Parse(cfg.OTLPEndpoint); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return Config{}, errors.New("pool config: otlp_endpoint must be a collector's address, such as http://jaeger:4318")
+		}
+	}
 	if cfg.MetricsListen != "" && !listenAddress(cfg.MetricsListen) {
 		return Config{}, errors.New("pool config: metrics_listen must be an address to serve metrics at, such as :9102")
 	}

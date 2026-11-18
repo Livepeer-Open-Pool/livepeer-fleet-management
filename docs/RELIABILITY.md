@@ -66,8 +66,7 @@ relay `:9101`, the pool `:9102` and the reader `:9103`, on the host's own
 network. An agent serves none unless whoever runs its server sets
 `FLEET_METRICS_LISTEN`: the command a credential comes with opens no
 listener on a member's machine. A label is a deployment, a route, a state or
-a status: never a server, a session, a member or a request. No service sends
-traces yet (`lfm-i0p`).
+a status: never a server, a session, a member or a request.
 
 Most are read from what the service already keeps, when it is scraped:
 
@@ -124,6 +123,32 @@ Worth an alert:
 against real logs (VictoriaLogs), and the node's metrics (VictoriaMetrics).
 Jaeger waits there for traces, fed over OTLP; see
 [the local stack](../dev/README.md).
+
+### Traces
+
+Fleet control, the relay, the agent and the pool each record a span for
+every request they serve, and send their spans to the collector their
+config names (`otlp_endpoint`, or `FLEET_OTLP_ENDPOINT` for an agent), over
+OTLP/HTTP in its JSON encoding, which OpenTelemetry's collector and Jaeger
+take. A service with no collector records nothing.
+
+A trace travels in the W3C `traceparent` header. The pinned node starts no
+trace and continues none, but passes a customer's header through. So a
+trace begins at the customer's gateway, or at the relay when the customer
+sent none: the relay's span is a child of the customer's, the agent's a
+child of the relay's, and the app is handed the agent's place in it. The
+same way, a call the admin site makes through the pool to fleet control is
+one trace across both.
+
+A span is named by the route that matched (`GET /d/{deployment}/{path...}`),
+never the path, which holds ids and may hold a token, and carries the
+method and the status; a 5xx marks it an error. A trace its caller does not
+sample is handed on and not recorded.
+
+Spans are sent every two seconds. A collector that is down costs the
+service nothing else: up to 2,048 spans wait, the oldest going first, and
+the service logs `traces_unsent` once, and `traces_sent_again` when the
+collector is back.
 
 ### Usage against what the node charged
 

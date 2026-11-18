@@ -304,6 +304,13 @@ look like drift.
   (`fleet_default`), or publish the ports to where yours runs. An agent
   serves metrics only if you start it with `-e FLEET_METRICS_LISTEN=:9104`
   added to its command: nothing listens on a server unless you say so.
+- **Traces.** None are sent unless you name a collector that takes OTLP over
+  HTTP: add `"otlp_endpoint": "http://your-collector:4318"` to fleet
+  control's and the relay's config in `compose.yaml` (and the pool's in
+  `pool.yaml`), and `-e FLEET_OTLP_ENDPOINT=…` to an agent's command for a
+  server of your own. A customer's `traceparent` is continued through the
+  relay and the tunnel to the app
+  ([RELIABILITY](../docs/RELIABILITY.md#traces)).
   [RELIABILITY](../docs/RELIABILITY.md#metrics) lists them, and what to
   alert on.
 - **Logs.** Fleet control and the relay log JSON, one event a line, with an

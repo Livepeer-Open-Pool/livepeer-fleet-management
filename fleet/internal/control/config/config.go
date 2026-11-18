@@ -25,7 +25,10 @@ type Config struct {
 	// MetricsListen is where fleet control serves its metrics, such as
 	// :9100; optional. It is a listener of its own, so the Control API's
 	// address never answers /metrics.
-	MetricsListen    string `json:"metrics_listen"`
+	MetricsListen string `json:"metrics_listen"`
+	// OTLPEndpoint is the collector fleet control sends its traces to, over
+	// OTLP/HTTP, such as http://jaeger:4318; optional.
+	OTLPEndpoint     string `json:"otlp_endpoint"`
 	Database         string `json:"database"`         // the SQLite file, an absolute path
 	APITokenFile     string `json:"api_token_file"`   // holds the operator's API token
 	APITokenSHA256   string `json:"-"`                // the token is kept only as its SHA-256
@@ -80,6 +83,8 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		return Config{}, fmt.Errorf("fleet control config: database %q must be an absolute path", cfg.Database)
 	case !filepath.IsAbs(cfg.SigningKeyFile):
 		return Config{}, fmt.Errorf("fleet control config: signing_key_file %q must be an absolute path", cfg.SigningKeyFile)
+	case cfg.OTLPEndpoint != "" && !collector(cfg.OTLPEndpoint):
+		return Config{}, fmt.Errorf("fleet control config: otlp_endpoint %q must be a collector's absolute http or https URL, such as http://jaeger:4318", cfg.OTLPEndpoint)
 	case cfg.MetricsListen != "" && !listenAddress(cfg.MetricsListen):
 		return Config{}, fmt.Errorf("fleet control config: metrics_listen %q must be an address to serve metrics at, such as :9100", cfg.MetricsListen)
 	}
@@ -160,4 +165,10 @@ func listenAddress(s string) bool {
 	_, port, err := net.SplitHostPort(s)
 	n, convErr := strconv.Atoi(port)
 	return err == nil && convErr == nil && n > 0 && n < 65536
+}
+
+// collector says s is a collector's address: an absolute http or https URL.
+func collector(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }

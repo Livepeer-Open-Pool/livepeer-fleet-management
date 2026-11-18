@@ -66,6 +66,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/internal/relay` | The relay's domain: deployments and servers, config, the registrar, the table of connected servers and bound sessions, the runner and tunnel endpoints | exists |
 | `fleet/internal/providers/logging` | The JSON logger every fleet component takes | exists |
 | `fleet/internal/providers/metrics` | A service's metrics in Prometheus's text format, on a listener of its own | exists; fleet control, the relay and the agent use it. `pool/internal/providers/metrics` is the pool's own copy, as its logger is |
+| `fleet/internal/providers/tracing` | A span for each request a service serves, in its caller's trace, sent to a collector over OTLP/HTTP as JSON | exists; fleet control, the relay and the agent use it. `pool/internal/providers/tracing` is the pool's own copy |
 | `fleet/internal/providers/tunnel` | The tunnel a server opens to its relay: QUIC, or yamux streams over a WebSocket on TCP 443 | exists |
 | `fleet/contracttest` | Fleet components against the pinned node image (`make contract`, needs Docker) | exists |
 | `fleet/cmd/fleet-agent` | The agent on each GPU server, published on each version tag as `ghcr.io/livepeer-open-pool/fleet-agent` | started from its environment by the one command fleet control gives with each credential, or from a JSON config; keeps its tunnel open, verifies and keeps the desired state fleet control signs for it, and, given a Compose project, runs it with Docker Compose and routes to its apps; a deployment its config names still goes there |
@@ -215,7 +216,8 @@ request.
 
 - **Observability.** Structured logs (`log/slog`, fixed field names). Every
   service serves metrics, as the node does, on a listener of its own that
-  its config names; nothing sends traces yet. Every
+  its config names, and sends traces to the collector its config names,
+  if it names one. Every
   worktree can boot its own local stack to query them. See
   [`docs/RELIABILITY.md`](docs/RELIABILITY.md).
 - **Configuration.** Files and environment, parsed and validated at start.
