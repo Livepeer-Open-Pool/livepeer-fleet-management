@@ -102,6 +102,31 @@ func TestTheAppKeepsTheSessionEventsItIsTold(t *testing.T) {
 	}
 }
 
+// A test tells the app to turn its next events away, as an app that is
+// starting again would: it answers 503 to that many and keeps none of them.
+func TestTheAppTurnsAwayTheEventsATestAsksItTo(t *testing.T) {
+	h := fakeapp.NewHandler("live", http.DefaultClient)
+	tell := func() int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/live/events",
+			strings.NewReader(`{"event":"reserved","session":"s1","app_id":"relay-1-live","timestamp":"2026-11-06T20:00:00Z"}`)))
+		return rec.Code
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/live/events/refuse?next=1", nil))
+	if rec.Code != http.StatusNoContent {
+		t.Fatalf("asking the app to turn an event away: got %d", rec.Code)
+	}
+	if first, second := tell(), tell(); first != http.StatusServiceUnavailable || second != http.StatusNoContent {
+		t.Fatalf("the app answered %d, then %d; want 503, then 204", first, second)
+	}
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/live/events?session=s1", nil))
+	if strings.TrimSpace(rec.Body.String()) != `["reserved"]` {
+		t.Fatalf("the app kept %s; want the event it took, once", rec.Body.String())
+	}
+}
+
 // A load test asks a live session for media: after its first segment the app
 // publishes as many bytes as asked, in segments of a mebibyte, and answers
 // what it published and how long that took.

@@ -37,7 +37,7 @@ func TestAnAppThatAsksIsToldOfItsSessionsEvents(t *testing.T) {
 	for fleet.Capacity("live") == 0 && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
-	send := runtime.SessionEvents(fleet, log)
+	send := runtime.SessionEvents(fleet, log, runtime.EventRetry{})
 	at := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC)
 
 	send("quiet", "gpu-1", nodetypes.SessionEvent{Kind: nodetypes.Reserved, AppID: "relay-1-quiet", Session: "s0", Token: "t0", At: at})
@@ -109,7 +109,7 @@ func slowApp(t *testing.T) (func(session, kind string), chan string) {
 	for deadline := time.Now().Add(3 * time.Second); fleet.Capacity("live") == 0 && time.Now().Before(deadline); {
 		time.Sleep(5 * time.Millisecond)
 	}
-	send := runtime.SessionEvents(fleet, log)
+	send := runtime.SessionEvents(fleet, log, runtime.EventRetry{})
 	at := time.Date(2026, 11, 6, 20, 0, 0, 0, time.UTC)
 	return func(session, kind string) {
 		send("live", "gpu-1", nodetypes.SessionEvent{Kind: kind, AppID: "relay-1-live", Session: session, At: at})

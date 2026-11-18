@@ -33,6 +33,7 @@ func NewHandler(name string, client *http.Client) http.Handler {
 	ev := &events{seen: map[string][]string{}}
 	mux.HandleFunc("POST /v1/live/events", ev.tell)
 	mux.HandleFunc("GET /v1/live/events", ev.list)
+	mux.HandleFunc("POST /v1/live/events/refuse", ev.turnAway)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		n, _ := io.Copy(io.Discard, r.Body)
 		w.Header().Set("Content-Type", "application/json")
