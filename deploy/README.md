@@ -313,6 +313,8 @@ look like drift.
   ([RELIABILITY](../docs/RELIABILITY.md#traces)).
   [RELIABILITY](../docs/RELIABILITY.md#metrics) lists them, and what to
   alert on.
+- **Settings.** [CONFIG.md](CONFIG.md) lists every setting of every binary,
+  for when you change what `compose.yaml` sets.
 - **Logs.** Fleet control and the relay log JSON, one event a line, with an
   `event` field: `docker compose logs relay`. The node logs `event=` fields in
   logfmt. [RELIABILITY](../docs/RELIABILITY.md) says what each failure looks

@@ -47,7 +47,9 @@ Every service of ours logs with `log/slog` as JSON, with fixed field names:
 `component`, `event`, and the ids that apply (`server_id`, `deployment_id`,
 `session_id`, `relay_id`). Never secrets, credentials, request bodies or raw
 URLs with tokens. An operator watches the services by their events; the
-failures above name them.
+failures above name them, and [Events to alert on](EVENTS.md) lists every
+one a service logs as a warning or an error, with what it means and what to
+do.
 
 The fleet console reports its own errors to fleet control, and the admin,
 member and public sites to their first region's pool. Each service logs a
