@@ -21,6 +21,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -156,6 +157,28 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		}
 		if !hasField(stack.logs("relay", time.Time{}), "node_passthrough", "server_id", "gpu-2") {
 			t.Error("the far app's connection to the node did not pass through the relay")
+		}
+	})
+
+	t.Run("the relay and fleet control serve their metrics on listeners of their own", func(t *testing.T) {
+		for service, c := range map[string]struct{ port, has string }{
+			"relay":         {"9101", `(?m)^fleet_relay_servers_connected [1-9]`},
+			"fleet-control": {"9100", `(?m)^fleet_control_servers\{state="connected"\} [1-9]`},
+		} {
+			// Each image has wget, which its health check uses.
+			var out string
+			waitFor(t, service+"'s metrics", 30*time.Second, func() bool {
+				var err error
+				out, err = stack.run(time.Minute, "exec", "-T", service, "wget", "-qO-", "http://127.0.0.1:"+c.port+"/metrics")
+				return err == nil && regexp.MustCompile(c.has).MatchString(out)
+			})
+			if !strings.Contains(out, "_requests_total{") {
+				t.Errorf("%s counts no requests:\n%s", service, out)
+			}
+		}
+		// The address the node reaches the relay at answers no metrics.
+		if out, err := stack.run(time.Minute, "exec", "-T", "relay", "wget", "-qO-", "http://127.0.0.1:7000/metrics"); err == nil {
+			t.Errorf("the relay's runner address served metrics: %s", out)
 		}
 	})
 

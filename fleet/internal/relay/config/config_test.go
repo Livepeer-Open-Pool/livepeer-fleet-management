@@ -203,3 +203,19 @@ func TestTheNodesMetricsAreOptional(t *testing.T) {
 		t.Fatalf("without it: %q, %v", cfg.NodeMetricsURL, err)
 	}
 }
+
+// A relay serves its metrics on a listener of their own, when its config
+// names one: the address the node reaches it at never answers /metrics.
+func TestTheRelaysOwnMetricsAreServedWhereTheConfigSays(t *testing.T) {
+	cfg, err := config.Parse([]byte(strings.Replace(valid, `"relay_id"`, `"metrics_listen": ":9101", "relay_id"`, 1)), secretFile)
+	if err != nil || cfg.MetricsListen != ":9101" {
+		t.Fatalf("got %q, %v", cfg.MetricsListen, err)
+	}
+	if cfg, err := config.Parse([]byte(valid), secretFile); err != nil || cfg.MetricsListen != "" {
+		t.Fatalf("without it: %q, %v", cfg.MetricsListen, err)
+	}
+	if _, err := config.Parse([]byte(strings.Replace(valid, `"relay_id"`, `"metrics_listen": "9101", "relay_id"`, 1)), secretFile); err == nil ||
+		!strings.Contains(err.Error(), "metrics_listen") {
+		t.Fatalf("an address with no port: %v", err)
+	}
+}

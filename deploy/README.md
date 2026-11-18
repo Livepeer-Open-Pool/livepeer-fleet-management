@@ -298,6 +298,12 @@ look like drift.
   volume, the node's payments database, which holds the tickets it has won
   and not yet redeemed; and the `node-keys` volume, its keystore, the
   keystore's password and its RPC address.
+- **Metrics.** Fleet control serves its metrics on `:9100` and the relay on
+  `:9101`, as the node serves its own on `:8936`: on this host's own
+  network, published nowhere. Scrape them from a Prometheus on that network
+  (`fleet_default`), or publish the ports to where yours runs.
+  [RELIABILITY](../docs/RELIABILITY.md#metrics) lists them, and what to
+  alert on.
 - **Logs.** Fleet control and the relay log JSON, one event a line, with an
   `event` field: `docker compose logs relay`. The node logs `event=` fields in
   logfmt. [RELIABILITY](../docs/RELIABILITY.md) says what each failure looks

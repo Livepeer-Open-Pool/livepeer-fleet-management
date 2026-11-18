@@ -162,3 +162,19 @@ func TestTheRelaysQUICCertificatesAreKeptAsTheCommandCarriesThem(t *testing.T) {
 		}
 	}
 }
+
+// Fleet control serves its metrics on a listener of their own, when its
+// config names one: the Control API's address never answers /metrics.
+func TestMetricsAreServedWhereTheConfigSays(t *testing.T) {
+	cfg, err := config.Parse([]byte(strings.Replace(valid, `"listen"`, `"metrics_listen": ":9100", "listen"`, 1)), read)
+	if err != nil || cfg.MetricsListen != ":9100" {
+		t.Fatalf("got %q, %v", cfg.MetricsListen, err)
+	}
+	if cfg, err := config.Parse([]byte(valid), read); err != nil || cfg.MetricsListen != "" {
+		t.Fatalf("without it: %q, %v", cfg.MetricsListen, err)
+	}
+	if _, err := config.Parse([]byte(strings.Replace(valid, `"listen"`, `"metrics_listen": "nine thousand", "listen"`, 1)), read); err == nil ||
+		!strings.Contains(err.Error(), "metrics_listen") {
+		t.Fatalf("what is no address: %v", err)
+	}
+}

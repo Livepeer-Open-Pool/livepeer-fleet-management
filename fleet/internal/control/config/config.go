@@ -11,15 +11,21 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
 // Config is fleet control's settings.
 type Config struct {
-	Listen           string `json:"listen"`           // where the Control API is served
+	Listen string `json:"listen"` // where the Control API is served
+	// MetricsListen is where fleet control serves its metrics, such as
+	// :9100; optional. It is a listener of its own, so the Control API's
+	// address never answers /metrics.
+	MetricsListen    string `json:"metrics_listen"`
 	Database         string `json:"database"`         // the SQLite file, an absolute path
 	APITokenFile     string `json:"api_token_file"`   // holds the operator's API token
 	APITokenSHA256   string `json:"-"`                // the token is kept only as its SHA-256
@@ -74,6 +80,8 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		return Config{}, fmt.Errorf("fleet control config: database %q must be an absolute path", cfg.Database)
 	case !filepath.IsAbs(cfg.SigningKeyFile):
 		return Config{}, fmt.Errorf("fleet control config: signing_key_file %q must be an absolute path", cfg.SigningKeyFile)
+	case cfg.MetricsListen != "" && !listenAddress(cfg.MetricsListen):
+		return Config{}, fmt.Errorf("fleet control config: metrics_listen %q must be an address to serve metrics at, such as :9100", cfg.MetricsListen)
 	}
 	for _, o := range cfg.ConsoleOrigins {
 		u, err := url.Parse(o)
@@ -144,4 +152,12 @@ func relayCertificates(read func(string) ([]byte, error), path string) (string, 
 		return "", fmt.Errorf("fleet control config: agent relay_ca_file %s holds no PEM certificate", path)
 	}
 	return strings.Join(certs, ","), nil
+}
+
+// listenAddress says s is an address to listen at: a port, with or without
+// a host.
+func listenAddress(s string) bool {
+	_, port, err := net.SplitHostPort(s)
+	n, convErr := strconv.Atoi(port)
+	return err == nil && convErr == nil && n > 0 && n < 65536
 }

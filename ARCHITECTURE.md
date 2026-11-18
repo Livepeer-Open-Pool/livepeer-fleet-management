@@ -65,6 +65,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `fleet/internal/node` | `livepeer/node`'s language and a client for it: the runner heartbeat, unregistering, the o2r channel | exists |
 | `fleet/internal/relay` | The relay's domain: deployments and servers, config, the registrar, the table of connected servers and bound sessions, the runner and tunnel endpoints | exists |
 | `fleet/internal/providers/logging` | The JSON logger every fleet component takes | exists |
+| `fleet/internal/providers/metrics` | A service's metrics in Prometheus's text format, on a listener of its own | exists; fleet control and the relay use it |
 | `fleet/internal/providers/tunnel` | The tunnel a server opens to its relay: QUIC, or yamux streams over a WebSocket on TCP 443 | exists |
 | `fleet/contracttest` | Fleet components against the pinned node image (`make contract`, needs Docker) | exists |
 | `fleet/cmd/fleet-agent` | The agent on each GPU server, published on each version tag as `ghcr.io/livepeer-open-pool/fleet-agent` | started from its environment by the one command fleet control gives with each credential, or from a JSON config; keeps its tunnel open, verifies and keeps the desired state fleet control signs for it, and, given a Compose project, runs it with Docker Compose and routes to its apps; a deployment its config names still goes there |
@@ -212,8 +213,9 @@ request.
 
 ## Cross-cutting concerns
 
-- **Observability.** Structured logs (`log/slog`, fixed field names). Our
-  services send no metrics or traces yet; the node sends metrics. Every
+- **Observability.** Structured logs (`log/slog`, fixed field names). Fleet
+  control and the relay serve metrics, as the node does, each on a listener
+  of its own; the others serve none yet, and nothing sends traces. Every
   worktree can boot its own local stack to query them. See
   [`docs/RELIABILITY.md`](docs/RELIABILITY.md).
 - **Configuration.** Files and environment, parsed and validated at start.
@@ -235,6 +237,7 @@ request.
 | Gyral | 0.3.10 | The web framework |
 | `gorilla/websocket`, `hashicorp/yamux` | v1.5.3, v0.1.2 | The TCP 443 tunnel, as the go-livepeer pool ran it |
 | `quic-go/quic-go` | v0.64.1 | The QUIC tunnel |
+| `prometheus/client_golang` | v1.25.0 | Our services' metrics, in the format the node serves its own; the node's version |
 | `modernc.org/sqlite` | v1.61.0 | Fleet control's and the pool's databases, and the reader's view of the node's, in pure Go |
 | `ethereum/go-ethereum` | v1.17.10 | The pool's payout wallet, and wallet sign-in |
 | Go; Node.js and pnpm | 1.27.1; 24 and 10.33.2 | The toolchains (`go.work`, `web/package.json`) |

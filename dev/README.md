@@ -46,7 +46,7 @@ make up                      # start, or update after a change; prints the addre
 dev/q urls                   # the addresses again
 dev/q status                 # the containers
 dev/q node /discovery        # GET any path on the node
-dev/q metrics 'up'           # MetricsQL, e.g. 'livepeer_runners' or 'rate(livepeer_http_requests_total[1m])'
+dev/q metrics 'up'           # MetricsQL, e.g. 'livepeer_runners', 'fleet_relay_capacity' or 'fleet_control_servers'
 dev/q logs 'container_name:~"node" _time:10m'   # LogsQL; JSON fields too: 'event:request'
 dev/q logs 'event:session_released'            # the sessions the relay saw end
 dev/q traces fleet-relay     # the last hour of a service's traces; none of ours sends any yet
