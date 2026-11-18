@@ -272,7 +272,9 @@ applications.
   members, the ledger and every payout. Keep the payout wallet's keystore and
   password apart from the host.
 - **Upgrading.** As for the Fleet Manager: set `FLEET_VERSION` to the new
-  tag, then `docker compose up -d`. One version runs everything.
+  tag, then `docker compose up -d`. One version runs everything, members'
+  agents included: fleet control moves each to the new image when its
+  server is idle, and no member has to do anything.
 - **A node upgrade.** The reader reads the node's payments database, and
   refuses one whose layout it was not tested against: it stops, and its log
   says `untested_migrations`. Move `NODE_IMAGE` only to a node this

@@ -273,11 +273,19 @@ look like drift.
 ## Keeping it running
 
 - **Upgrading.** Set `FLEET_VERSION` to the new tag, then
-  `docker compose up -d`. A running agent keeps the image it started with;
-  new credentials come with the new one. `./fleet agents`, or the Agent
-  column of the console's servers page, shows which servers' agents are
-  behind. To move a server's agent, issue it a new credential with
-  `./fleet server credential gpu-1` and run the command that comes with it.
+  `docker compose up -d`. That is all: fleet control then moves each
+  server's agent to the new image, and no one goes to a server. It takes a
+  quarter of the connected servers at a time: each stops taking sessions,
+  finishes those it has, has its agent replace itself, and returns once its
+  tests pass. A server is never taken while it alone serves a deployment
+  others run. `./fleet agents`, or the Agent column of the console's servers
+  page, shows each agent's image and how far it has got. An agent that does
+  not come back with the image in fifteen minutes is left as it is, its
+  server put back to work, and tried again an hour later; one that does not
+  say what it runs (`does not say`) is never moved, and moves by hand: issue
+  its server a new credential with `./fleet server credential gpu-1` and run
+  the command that comes with it. Holding one of a server's instances keeps
+  its agent where it is.
 - **A new version of an app.** Put its deployment again with the new image:
   `./fleet deployment put chat.json`. Its instances move a quarter at a
   time, each once its sessions have finished, and return when their test

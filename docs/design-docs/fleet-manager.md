@@ -268,6 +268,22 @@ it beside the image fleet control's config names: current, behind, or
 unknown for an agent that does not say, as one not run from the image does
 not.
 
+Fleet control moves agents that are behind, as a rollout moves instances: a
+quarter of the connected servers at a time, at least one, idle ones first.
+Replacing an agent drops its tunnel, and the sessions on its server with
+it, so a server's instances are first held out of rotation, and its state
+names the image only once a relay that knew of the hold reports no session
+left on it. When the agent comes back saying it runs the image, its
+instances go on probation, and the move is done when their tests have put
+them back, so that the next server is not taken while this one serves
+nothing yet. A server is not taken while it alone serves a deployment that
+others run: after a relay starts again its servers come back one by one,
+and the first back must not be the first to go. An agent not back in
+fifteen minutes is left, its instances put back, and tried again an hour
+later. A server with an instance the operator holds, one a rollout is
+moving, or one that is retiring, is left alone; and a rollout leaves alone
+the instances an agent's move holds.
+
 `GET /v1/rollouts` says where each instance of each deployment is on that
 way: waiting its turn, held by the operator, finishing its sessions, waiting
 for its test, done, or on the spec and out of rotation, which is where a

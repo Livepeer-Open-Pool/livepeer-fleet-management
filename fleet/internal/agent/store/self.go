@@ -78,8 +78,12 @@ func (Self) NameOf(ctx context.Context, id string) (string, error) {
 	return strings.TrimPrefix(c.Name, "/"), err
 }
 
-// Pull fetches an image.
+// Pull fetches an image the server does not have yet, as docker run does:
+// one already there is used as it is.
 func (s Self) Pull(ctx context.Context, image string) error {
+	if _, err := inspect[imageDefaults](ctx, "image", image); err == nil {
+		return nil
+	}
 	timeout := s.PullTimeout
 	if timeout == 0 {
 		timeout = 30 * time.Minute

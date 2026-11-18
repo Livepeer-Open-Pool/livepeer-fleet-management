@@ -1,6 +1,7 @@
 package service
 
 import (
+	"context"
 	"crypto/ed25519"
 	"fmt"
 	"strconv"
@@ -15,14 +16,22 @@ func (c *Control) PublicKey() ed25519.PublicKey { return c.Key.Public().(ed25519
 // signDesiredStates signs, for each server in view, the Compose file of the
 // deployments assigned to it, in rotation or not: an instance out of
 // rotation still runs, so that it can be tested.
-func (c *Control) signDesiredStates(view *types.RelayView) error {
+func (c *Control) signDesiredStates(ctx context.Context, view *types.RelayView) error {
 	deployments := make(map[string]types.Deployment, len(view.Deployments))
 	for _, d := range view.Deployments {
 		deployments[d.ID] = d
 	}
+	moves, err := c.store.AgentMoves(ctx)
+	if err != nil {
+		return err
+	}
 	now := c.Now()
 	for i, s := range view.Servers {
 		var spec desired.Spec
+		// A server found idle is told the image its agent is to run.
+		if m, ok := moves[s.ID]; ok && m.Offered && m.GaveUpAt.IsZero() {
+			spec.AgentImage = m.Image
+		}
 		for _, id := range s.Deployments {
 			a, err := app(deployments[id], s.Deployed[id])
 			if err != nil {
