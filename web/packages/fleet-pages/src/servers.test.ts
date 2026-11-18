@@ -1,7 +1,8 @@
 import { http } from '@gyral/http';
 import { initial, inputsFor, outputsIn, step } from '@gyral/testing';
-import type { Server, TestResult } from '@lfm/contracts';
+import type { Agent, Server, TestResult } from '@lfm/contracts';
 import { describe, expect, it } from 'vitest';
+import { agentLabel } from './servers-view.ts';
 import { FleetServers, parseAction, type State } from './servers.ts';
 
 const spec = FleetServers.spec;
@@ -19,9 +20,9 @@ const listed = (): State => ({ ...initial(spec, props).state, servers: [server('
 
 describe('servers', () => {
   it('lists the servers with the session it was given', () => {
-    expect(requests(initial(spec, props).commands)).toEqual([
+    expect(requests(initial(spec, props).commands)[0]).toEqual(
       expect.objectContaining({ url: `${api}/v1/servers`, method: 'GET', headers: { Authorization: 'Bearer tok' } }),
-    ]);
+    );
   });
 
   it('tells the shell when fleet control no longer knows the token', () => {
@@ -46,7 +47,7 @@ describe('servers', () => {
     const added = step(spec, adding.state, { _tag: 'Added', issued: { server: server('gpu-3'), credential: 'a'.repeat(64), agent_command: '' } }, props);
     expect(added.state.issued?.credential).toBe('a'.repeat(64));
     expect(added.state.add).toEqual({ id: '', owner: 'operator', deployments: '', busy: false, error: undefined });
-    expect(requests(added.commands)).toEqual([expect.objectContaining({ url: `${api}/v1/servers`, method: 'GET' })]);
+    expect(requests(added.commands).map((r) => r.url)).toEqual([`${api}/v1/servers`, `${api}/v1/agents`]);
     expect(step(spec, added.state, { _tag: 'Dismiss' }, props).state.issued).toBeUndefined();
   });
 
@@ -72,7 +73,7 @@ describe('servers', () => {
     expect(failed.state.rowError).toEqual({ 'gpu-2': 'no server has this id' });
     const done = step(spec, failed.state, { _tag: 'Acted', server: 'gpu-1', issued: undefined }, props);
     expect(done.state.busy).toEqual({});
-    expect(requests(done.commands)).toEqual([expect.objectContaining({ url: `${api}/v1/servers`, method: 'GET' })]);
+    expect(requests(done.commands).map((r) => r.url)).toEqual([`${api}/v1/servers`, `${api}/v1/agents`]);
   });
 
   it('shows a replaced credential once', () => {
@@ -95,6 +96,39 @@ describe('servers', () => {
       expect.objectContaining({ url: `${api}/v1/servers/gpu-1/deployments`, method: 'PUT', body: { deployments: ['image', 'live'] } }),
     ]);
     expect(asked.state.busy).toEqual({ 'gpu-1': true });
+  });
+});
+
+describe("each server's agent", () => {
+  const v1 = 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0';
+  const v2 = 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1';
+
+  it('is asked for with the servers', () => {
+    expect(requests(initial(spec, props).commands).map((r) => r.url)).toEqual([`${api}/v1/servers`, `${api}/v1/agents`]);
+  });
+
+  it('is kept by server, and the servers stay when fleet control gives none', () => {
+    const got = step(spec, listed(), { _tag: 'AgentsListed', wanted: v2, agents: [{ server_id: 'gpu-1', image: v1, state: 'behind' }] }, props).state;
+    expect(got.agents).toEqual({ wanted: v2, of: { 'gpu-1': { server_id: 'gpu-1', image: v1, state: 'behind' } } });
+    const failed = step(spec, got, { _tag: 'AgentsFailed', reason: 'Fleet control could not be reached.', status: 0 }, props);
+    expect(failed.state.servers).toHaveLength(2);
+    expect(failed.state.agentsError).toBe('Fleet control could not be reached.');
+    const signedOut = step(spec, got, { _tag: 'AgentsFailed', reason: 'Fleet control does not know this token.', status: 401 }, props);
+    expect(outputsIn(signedOut.commands, FleetServers)).toEqual([{ _tag: 'Unauthorized' }]);
+  });
+
+  it('is worded by the image it runs and how far it is from the one wanted', () => {
+    const at = (state: Agent['state'], image = v1): Agent => ({ server_id: 'gpu-1', image, state });
+    expect(agentLabel(at('current', v2), v2)).toBe('v0.1.1');
+    expect(agentLabel(at('behind'), v2)).toBe('v0.1.0, behind v0.1.1');
+    expect(agentLabel(at('draining'), v2)).toBe('v0.1.0, finishing its sessions to move to v0.1.1');
+    expect(agentLabel(at('upgrading'), v2)).toBe('v0.1.0, moving to v0.1.1');
+    expect(agentLabel(at('unknown', ''), v2)).toBe('does not say');
+    expect(agentLabel(at('not_connected', ''), v2)).toBe('not connected');
+    // An image named by digest, or with no tag, is shown as it is named.
+    expect(agentLabel(at('current', `registry.example.com/agent@sha256:${'a'.repeat(64)}`), '')).toBe('sha256:aaaaaaaaaaaa…');
+    expect(agentLabel(at('current', 'agent'), '')).toBe('agent');
+    expect(agentLabel(undefined, v2)).toBe('');
   });
 });
 
@@ -134,9 +168,9 @@ describe("a server's tests", () => {
   it('are asked for again when the page is refreshed', () => {
     const s = step(spec, listed(), { _tag: 'ShowTests', server: 'gpu-1' }, props).state;
     expect(requests(step(spec, s, { _tag: 'Refresh' }, props).commands).map((r) => r.url)).toEqual([
-      `${api}/v1/servers`, `${api}/v1/servers/gpu-1/test-results`,
+      `${api}/v1/servers`, `${api}/v1/agents`, `${api}/v1/servers/gpu-1/test-results`,
     ]);
-    expect(requests(step(spec, listed(), { _tag: 'Refresh' }, props).commands).map((r) => r.url)).toEqual([`${api}/v1/servers`]);
+    expect(requests(step(spec, listed(), { _tag: 'Refresh' }, props).commands).map((r) => r.url)).toEqual([`${api}/v1/servers`, `${api}/v1/agents`]);
   });
 });
 

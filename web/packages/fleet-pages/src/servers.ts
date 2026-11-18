@@ -4,7 +4,7 @@
 // never blocking another; and a server's latest test results, one server's
 // at a time.
 import { define, type Command } from '@gyral/core';
-import { Instance, Server, ServerCredential, ServerList, TestResultList, type TestResult } from '@lfm/contracts';
+import { AgentList, Instance, Server, ServerCredential, ServerList, TestResultList, type Agent, type TestResult } from '@lfm/contracts';
 import { call, type Session } from './api.ts';
 import { emitPage, pageProps, type PageOut, type PageProps } from './page.ts';
 import { view } from './servers-view.ts';
@@ -28,6 +28,15 @@ export interface State {
   readonly rowError: Readonly<Record<string, string>>;
   /** The server whose tests are open: its latest results, undefined until loaded. */
   readonly tests: Tests | undefined;
+  /** Each server's fleet agent, and the image fleet control wants; undefined until loaded. */
+  readonly agents: Agents | undefined;
+  readonly agentsError: string | undefined;
+}
+
+/** The image fleet control wants agents to run, and each server's agent. */
+export interface Agents {
+  readonly wanted: string;
+  readonly of: Readonly<Record<string, Agent>>;
 }
 
 /** One server's latest test results, as the page shows them. */
@@ -58,18 +67,28 @@ export type Msg =
   | { readonly _tag: 'Act'; readonly action: Action }
   | { readonly _tag: 'Acted'; readonly server: string; readonly issued: ServerCredential | undefined }
   | { readonly _tag: 'ActFailed'; readonly server: string; readonly reason: string; readonly status: number }
+  | { readonly _tag: 'AgentsListed'; readonly wanted: string; readonly agents: readonly Agent[] }
+  | { readonly _tag: 'AgentsFailed'; readonly reason: string; readonly status: number }
   | { readonly _tag: 'ShowTests'; readonly server: string }
   | { readonly _tag: 'HideTests' }
   | { readonly _tag: 'TestsListed'; readonly server: string; readonly results: readonly TestResult[] }
   | { readonly _tag: 'TestsFailed'; readonly server: string; readonly reason: string; readonly status: number };
 
-const list = (session: Session): Command<Msg> =>
+/** The servers, and the image each one's agent runs. */
+const list = (session: Session): Command<Msg>[] => [
   call<ServerList, Msg>(session, 'GET', '/v1/servers', {
     schema: ServerList,
     onSuccess: (l) => ({ _tag: 'Listed', servers: l.servers }),
     onFailure: (reason, status) => ({ _tag: 'ListFailed', reason, status }),
     key: 'servers',
-  });
+  }),
+  call<AgentList, Msg>(session, 'GET', '/v1/agents', {
+    schema: AgentList,
+    onSuccess: (l) => ({ _tag: 'AgentsListed', wanted: l.wanted, agents: l.agents }),
+    onFailure: (reason, status) => ({ _tag: 'AgentsFailed', reason, status }),
+    key: 'agents',
+  }),
+];
 
 /** A server's latest test results: fleet control keeps a hundred, from the last two weeks. */
 const testsOf = (session: Session, server: string): Command<Msg> =>
@@ -163,9 +182,9 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
   init: (props) => [
     {
       servers: undefined, listError: undefined, add: { ...emptyAdd, busy: false, error: undefined }, issued: undefined, busy: {},
-      rowError: {}, tests: undefined,
+      rowError: {}, tests: undefined, agents: undefined, agentsError: undefined,
     },
-    [list(props.session)],
+    list(props.session),
   ],
   intent: {
     Refresh: true,
@@ -187,7 +206,7 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
     HideTests: true,
   },
   update: {
-    Refresh: (s, _m, { props }) => [s, [list(props.session), ...(s.tests === undefined ? [] : [testsOf(props.session, s.tests.server)])]],
+    Refresh: (s, _m, { props }) => [s, [...list(props.session), ...(s.tests === undefined ? [] : [testsOf(props.session, s.tests.server)])]],
     Listed: (s, m) => ({ ...s, servers: m.servers, listError: undefined }),
     ListFailed: (s, m) => [{ ...s, listError: m.reason }, unauthorized(m.status)],
     AddEdited: (s, m) => ({ ...s, add: { ...s.add, [m.field]: m.value, error: undefined } }),
@@ -211,7 +230,7 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
     },
     Added: (s, m, { props }) => [
       { ...s, issued: m.issued, add: { ...emptyAdd, busy: false, error: undefined } },
-      [list(props.session)],
+      list(props.session),
     ],
     AddFailed: (s, m) => [{ ...s, add: { ...s.add, busy: false, error: m.reason } }, unauthorized(m.status)],
     Dismiss: (s) => ({ ...s, issued: undefined }),
@@ -224,12 +243,16 @@ export const FleetServers = define<State, Msg, PageProps, PageOut>()('fleet-serv
     },
     Acted: (s, m, { props }) => {
       const { [m.server]: _, ...busy } = s.busy;
-      return [{ ...s, busy, issued: m.issued ?? s.issued }, [list(props.session)]];
+      return [{ ...s, busy, issued: m.issued ?? s.issued }, list(props.session)];
     },
     ActFailed: (s, m) => {
       const { [m.server]: _, ...busy } = s.busy;
       return [{ ...s, busy, rowError: { ...s.rowError, [m.server]: m.reason } }, unauthorized(m.status)];
     },
+    AgentsListed: (s, m) => ({
+      ...s, agentsError: undefined, agents: { wanted: m.wanted, of: Object.fromEntries(m.agents.map((a) => [a.server_id, a])) },
+    }),
+    AgentsFailed: (s, m) => [{ ...s, agentsError: m.reason }, unauthorized(m.status)],
     ShowTests: (s, m, { props }) => [{ ...s, tests: { server: m.server, results: undefined, error: undefined } }, [testsOf(props.session, m.server)]],
     HideTests: (s) => ({ ...s, tests: undefined }),
     // An answer about a server whose tests are no longer open is dropped.

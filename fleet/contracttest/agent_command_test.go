@@ -63,6 +63,18 @@ func TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives(t *testing.T
 	if !hasEvent(string(logs), "desired_state_applied") {
 		t.Errorf("the owner's agent logged no applied state:\n%s", logs)
 	}
+	// The agent says what image it runs, and fleet control, which wants that
+	// image, shows it as current.
+	waitFor(t, "fleet control to know the image the owner's agent runs", 30*time.Second, func() bool {
+		var agents contracts.AgentList
+		stack.operator(t, http.MethodGet, "/v1/agents", "", &agents)
+		for _, a := range agents.Agents {
+			if a.ServerID == "owned-1" {
+				return agents.Wanted == image && a.Image == image && a.State == "current"
+			}
+		}
+		return false
+	})
 	// The relay's certificate is the stack's own, which the command carries.
 	if !strings.Contains(string(logs), `"event":"tunnel_open","transport":"quic"`) {
 		t.Errorf("the owner's agent opened no QUIC tunnel:\n%s", logs)

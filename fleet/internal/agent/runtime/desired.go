@@ -16,12 +16,21 @@ import (
 // desired state.
 const DesiredStatePath = "/fleet/desired-state"
 
+// AgentImageHeader is where the agent's answer says what image it runs, for
+// its relay to report to fleet control.
+const AgentImageHeader = "Fleet-Agent-Image"
+
 // DesiredState takes the desired state the relay hands the agent: 204 when
 // the agent runs it, 409 when it is older than the one it runs, and 400 when
-// it is refused, saying why.
-func DesiredState(keeper *service.Keeper, log *slog.Logger) http.Handler {
+// it is refused, saying why. Whatever it answers, it says what image the
+// agent runs, when the agent knows: image is empty for one not run from an
+// image.
+func DesiredState(keeper *service.Keeper, image string, log *slog.Logger) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT "+DesiredStatePath, func(w http.ResponseWriter, r *http.Request) {
+		if image != "" {
+			w.Header().Set(AgentImageHeader, image)
+		}
 		var body contracts.DesiredState
 		data, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
 		if err == nil {

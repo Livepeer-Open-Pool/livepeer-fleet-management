@@ -12,9 +12,11 @@ import (
 // again.
 const retryDelivery = 5 * time.Second
 
-// Sender hands a server's agent its desired state, over its tunnel.
+// Sender hands a server's agent its desired state, over its tunnel, and
+// returns the image the agent says it runs, which is empty when it does not
+// say; an agent says so whether or not it takes the state.
 type Sender interface {
-	SendDesiredState(ctx context.Context, link Link, server string, state desired.Signed) error
+	SendDesiredState(ctx context.Context, link Link, server string, state desired.Signed) (agentImage string, err error)
 }
 
 // Deliverer hands each connected server's agent the desired state fleet
@@ -67,7 +69,8 @@ func (d *Deliverer) Pass(ctx context.Context) {
 		if same && (last.taken || now.Sub(last.at) < retryDelivery) {
 			continue
 		}
-		err := d.Sender.SendDesiredState(ctx, x.Link, x.Server, x.State)
+		image, err := d.Sender.SendDesiredState(ctx, x.Link, x.Server, x.State)
+		d.Fleet.SetAgentImage(x.Server, x.Tunnel, image)
 		d.delivered[x.Server] = delivery{tunnel: x.Tunnel, generation: x.State.Generation, taken: err == nil, at: now}
 		if err != nil {
 			d.Log.Warn("the agent did not take its desired state", "event", "desired_state_undelivered",

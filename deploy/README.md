@@ -274,9 +274,10 @@ look like drift.
 
 - **Upgrading.** Set `FLEET_VERSION` to the new tag, then
   `docker compose up -d`. A running agent keeps the image it started with;
-  new credentials come with the new one. To move a server's agent, issue it a
-  new credential with `./fleet server credential gpu-1` and run the command
-  that comes with it.
+  new credentials come with the new one. `./fleet agents`, or the Agent
+  column of the console's servers page, shows which servers' agents are
+  behind. To move a server's agent, issue it a new credential with
+  `./fleet server credential gpu-1` and run the command that comes with it.
 - **A new version of an app.** Put its deployment again with the new image:
   `./fleet deployment put chat.json`. Its instances move a quarter at a
   time, each once its sessions have finished, and return when their test

@@ -62,6 +62,7 @@ type connection struct {
 	sessions     int            // every session bound to the server
 	instance     map[string]int // deployment → the sessions bound to its instance here
 	number       uint64         // which tunnel of the relay's this is
+	agentImage   string         // what its agent said it runs; empty until it says
 }
 
 // binding is a session placed on a server.
@@ -380,6 +381,17 @@ func (f *Fleet) Deliverables() []Deliverable {
 	return out
 }
 
+// SetAgentImage keeps what the agent on a server's tunnel said it runs. An
+// answer from a tunnel since replaced is dropped; an agent that says
+// nothing leaves what it said before.
+func (f *Fleet) SetAgentImage(serverID string, tunnel uint64, image string) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if c := f.connected[serverID]; c != nil && c.number == tunnel && image != "" {
+		c.agentImage = image
+	}
+}
+
 // Statuses are the servers connected here and their sessions, in id order.
 func (f *Fleet) Statuses() []types.ServerStatus {
 	f.mu.Lock()
@@ -397,7 +409,7 @@ func (f *Fleet) Statuses() []types.ServerStatus {
 		if instances == nil {
 			instances = map[string]int{}
 		}
-		out = append(out, types.ServerStatus{ServerID: id, Sessions: c.sessions, Instances: instances})
+		out = append(out, types.ServerStatus{ServerID: id, Sessions: c.sessions, Instances: instances, AgentImage: c.agentImage})
 	}
 	slices.SortFunc(out, func(a, b types.ServerStatus) int { return strings.Compare(a.ServerID, b.ServerID) })
 	return out

@@ -686,6 +686,29 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/agents:
+    get:
+      operationId: listAgents
+      summary: The image each server's fleet agent runs, beside the one fleet control wants
+      description: >-
+        An agent says what image it runs when it answers its desired state,
+        and its relay reports that with the server's status. One not run from
+        the image, or older than this, says nothing, and shows as unknown.
+      security:
+        - bearer: []
+      responses:
+        "200":
+          description: The agents, by server.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/agent-list.schema.json"
+        "401":
+          description: The request carries no valid token.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/audit:
     get:
       operationId: listAudit

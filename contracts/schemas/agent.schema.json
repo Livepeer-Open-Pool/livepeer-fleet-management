@@ -1,0 +1,11 @@
+{
+  "title": "Agent",
+  "description": "A server's fleet agent: the image it runs, and where it is on the way to the image fleet control wants.",
+  "type": "object",
+  "required": ["server_id", "image", "state"],
+  "properties": {
+    "server_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$" },
+    "image": { "type": "string", "pattern": "^[^\\s\\x00-\\x1f\\x7f]{0,500}$", "description": "The image it last said it runs; empty when it has said none." },
+    "state": { "type": "string", "enum": ["not_connected", "unknown", "current", "behind", "draining", "upgrading"], "description": "not_connected: no relay has it. unknown: connected, and it does not say what it runs, so fleet control leaves it alone. current: it runs the image fleet control wants, or fleet control wants none. behind: it runs another, and waits its turn. draining: out of rotation, finishing its sessions before it moves. upgrading: told the new image; it has not come back with it yet." }
+  }
+}

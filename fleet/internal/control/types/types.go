@@ -123,13 +123,35 @@ type Status struct {
 	// Instances are the sessions on each of its instances, by deployment;
 	// an instance with none may be missing.
 	Instances map[string]int
+	// AgentImage is the image its fleet agent says it runs; empty when it
+	// does not say.
+	AgentImage string
 }
 
 // ServerStatus is one server in a relay's report.
 type ServerStatus struct {
-	ServerID  string
-	Sessions  int
-	Instances map[string]int // sessions by deployment
+	ServerID   string
+	Sessions   int
+	Instances  map[string]int // sessions by deployment
+	AgentImage string         // what its agent says it runs; empty when it does not say
+}
+
+// Where a server's fleet agent is on the way to the image fleet control
+// wants.
+const (
+	AgentNotConnected = "not_connected" // no relay has it
+	AgentUnknown      = "unknown"       // connected, and it does not say what it runs
+	AgentCurrent      = "current"       // it runs the image wanted, or none is wanted
+	AgentBehind       = "behind"        // it runs another, and waits its turn
+	AgentDraining     = "draining"      // out of rotation, finishing its sessions before it moves
+	AgentUpgrading    = "upgrading"     // told the new image; not back with it yet
+)
+
+// Agent is a server's fleet agent, as fleet control knows it.
+type Agent struct {
+	ServerID string
+	Image    string // what it last said it runs; empty when it has said none
+	State    string // one of the Agent states
 }
 
 // Instance is a server's assignment to a deployment, and whether it takes

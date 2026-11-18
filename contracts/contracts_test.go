@@ -12,6 +12,8 @@ import (
 // decoders map an example's file prefix to its contract. The web package's
 // tests read the same examples with the Zod schemas.
 var decoders = map[string]func([]byte) (any, error){
+	"agent":                    decode[Agent],
+	"agent-list":               decode[AgentList],
 	"deployment":               decode[Deployment],
 	"deployment-list":          decode[DeploymentList],
 	"deployment-test":          decode[DeploymentTest],

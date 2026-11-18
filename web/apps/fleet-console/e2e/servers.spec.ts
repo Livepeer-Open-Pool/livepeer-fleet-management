@@ -1,5 +1,5 @@
 import { API_TOKEN } from './stack.ts';
-import { deployment, expect, operator, reportTests, signIn, test } from './console.ts';
+import { deployment, expect, operator, relayHas, reportTests, signIn, test } from './console.ts';
 
 test('signs in, adds a server and shows its credential once, holds an instance, and signs out', async ({ page, request }) => {
   await operator(request, 'PUT', '/v1/deployments/servers-chat', deployment('servers-chat'));
@@ -111,4 +111,20 @@ test('shows what a relay’s tests of a server found, newest first, and says whe
   await expect(page.getByRole('region', { name: 'Tests of tests-gpu-2' })).toContainText('No relay has tested tests-gpu-2 in the last two weeks.');
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('region', { name: /Tests of/ })).toHaveCount(0);
+});
+
+test('shows the image each server’s agent runs, and which are behind the one fleet control wants', async ({ page, request }) => {
+  await operator(request, 'PUT', '/v1/deployments/agents-chat', deployment('agents-chat'));
+  for (const id of ['agents-gpu-1', 'agents-gpu-2', 'agents-gpu-3']) {
+    await operator(request, 'POST', '/v1/servers', { id, owner_id: 'operator', deployments: ['agents-chat'] });
+  }
+  // The tests' fleet control wants v0.1.0.
+  await relayHas(request, 'agents-gpu-1', 'agents-chat', 0, 'ghcr.io/livepeer-open-pool/fleet-agent:v0.0.9');
+  await signIn(page);
+  await expect(page.getByRole('row', { name: /agents-gpu-1/ }).locator('.agent')).toHaveText('v0.0.9, behind v0.1.0');
+  await expect(page.getByRole('row', { name: /agents-gpu-2/ }).locator('.agent')).toHaveText('not connected');
+
+  await relayHas(request, 'agents-gpu-1', 'agents-chat', 0, 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0');
+  await page.getByRole('button', { name: 'Refresh' }).click();
+  await expect(page.getByRole('row', { name: /agents-gpu-1/ }).locator('.agent')).toHaveText('v0.1.0');
 });

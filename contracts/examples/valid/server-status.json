@@ -1,1 +1,1 @@
-{"server_id":"gpu-1","sessions":0,"instances":[]}
+{"server_id":"gpu-1","sessions":0,"instances":[],"agent_image":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"}

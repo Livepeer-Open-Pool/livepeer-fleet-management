@@ -83,6 +83,7 @@ func (x API) Handler() http.Handler {
 	v1.HandleFunc("GET /v1/rollouts", a.rollouts)
 	v1.HandleFunc("GET /v1/whoami", a.whoami)
 	v1.HandleFunc("GET /v1/audit", a.auditPage)
+	v1.HandleFunc("GET /v1/agents", a.agents)
 	v1.HandleFunc("GET /v1/operators", a.listOperators)
 	v1.HandleFunc("POST /v1/operators", a.addOperator)
 	v1.HandleFunc("DELETE /v1/operators/{name}", a.removeOperator)
@@ -384,7 +385,7 @@ func (a *api) recordStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	servers := make([]types.ServerStatus, 0, len(body.Servers))
 	for _, s := range body.Servers {
-		status := types.ServerStatus{ServerID: s.ServerID, Sessions: int(s.Sessions), Instances: map[string]int{}}
+		status := types.ServerStatus{ServerID: s.ServerID, Sessions: int(s.Sessions), Instances: map[string]int{}, AgentImage: s.AgentImage}
 		for _, in := range s.Instances {
 			status.Instances[in.DeploymentID] = int(in.Sessions)
 		}

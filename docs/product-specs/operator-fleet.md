@@ -53,6 +53,8 @@ does not want to keep a static list of them in the node's configuration.
    `TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives`.
 5. **The server comes online.** The agent dials the relay, over QUIC or a
    WebSocket on TCP 443, receives its desired state, and starts the app. The
+   Fleet control shows the image the agent runs, beside the one it wants
+   (`fleet agents`, and the servers page's Agent column). The
    relay tests the instance; a pass takes it off probation and into rotation,
    by fleet control's rule (three failures in a row take it out, three passes
    bring it back), and the node's discovery shows more capacity for the

@@ -51,6 +51,15 @@ func lastLines(s string, n int) string {
 	return strings.Join(lines, " | ")
 }
 
+// ImageOf is the image a container was started from, as whoever started it
+// named it: the agent asks about its own container, to say what it runs.
+func ImageOf(ctx context.Context, container string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	out, err := docker(ctx, "docker inspect", nil, "inspect", "--type", "container", "--format", "{{.Config.Image}}", container)
+	return strings.TrimSpace(string(out)), err
+}
+
 // Up makes the project run file: it starts what is new or changed, leaves
 // alone what is not, and removes what the file no longer has, networks
 // included.

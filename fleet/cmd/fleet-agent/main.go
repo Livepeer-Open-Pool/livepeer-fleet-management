@@ -58,7 +58,15 @@ func run(ctx context.Context, path string) error {
 	log.Info("starting", "event", "start", "relay_url", cfg.RelayURL, "relay_quic", cfg.RelayQUIC, "apps", len(cfg.Apps))
 	keeper := &service.Keeper{Key: cfg.OperatorKey, ServerID: cfg.ServerID, Store: store.NewStateFile(cfg.StateDir), Log: log}
 	var runs func(string) (*url.URL, bool)
+	image := ""
 	if cfg.ComposeProject != "" {
+		// What image this agent runs, for fleet control to set beside the one
+		// it wants: its own container's, when it has one by the name it was told.
+		if image, err = store.ImageOf(ctx, cfg.AgentContainer); err != nil {
+			log.Info("the agent cannot say what image it runs", "event", "agent_image_unknown", "container", cfg.AgentContainer, "error", err)
+		} else {
+			log.Info("the agent's image", "event", "agent_image", "image", image)
+		}
 		// Run the desired state with Docker Compose, and route to its apps.
 		applier := &service.Applier{Docker: store.Compose{Project: cfg.ComposeProject}, Container: cfg.AgentContainer, Log: log}
 		keeper.OnChange = applier.Want
@@ -69,7 +77,7 @@ func run(ctx context.Context, path string) error {
 		log.Warn("the kept desired state does not hold; waiting for a new one", "event", "desired_state_unloaded", "error", err)
 	}
 	handler := http.NewServeMux()
-	handler.Handle("PUT "+runtime.DesiredStatePath, runtime.DesiredState(keeper, log))
+	handler.Handle("PUT "+runtime.DesiredStatePath, runtime.DesiredState(keeper, image, log))
 	handler.Handle("/", runtime.Handler(cfg.Apps, runs, log))
 	agent := service.New(dialers(cfg), handler, log)
 	if cfg.NodeFallbackListen != "" {
