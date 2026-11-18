@@ -108,3 +108,53 @@ export function watchErrors(target: EventTarget, o: Options): void {
     report(field(event, 'reason'), 'A promise was rejected and not caught');
   });
 }
+
+/** A service's address for reports: its API's origin and the path it takes them at. */
+function at(api: unknown, path: string): string | undefined {
+  return typeof api === 'string' && /^https?:\/\/[^\s]+$/.test(api) ? api.replace(/\/+$/, '') + path : undefined;
+}
+
+/** The console reports to the fleet control its /config.json names. */
+export const toFleetControl = (config: unknown): string | undefined => at(field(config, 'api'), '/v1/client-errors');
+
+/**
+ * A site of the pool's reports to its first region's pool: any region's
+ * operator log will do, and the first is the one every page asks first.
+ */
+export function toFirstRegion(config: unknown): string | undefined {
+  const regions = field(config, 'regions');
+  return Array.isArray(regions) ? at(field(regions[0], 'api'), '/v1/public/client-errors') : undefined;
+}
+
+/**
+ * Where reports go, read once from the site's config, which pick finds the
+ * service in; nowhere when the config cannot be read. load reads
+ * /config.json at the site's root unless given.
+ */
+export function endpointFrom(
+  pick: (config: unknown) => string | undefined,
+  load: () => Promise<unknown> = () => fetch('/config.json').then((res) => res.json() as Promise<unknown>),
+): () => Promise<string | undefined> {
+  let found: Promise<string | undefined> | undefined;
+  return () => (found ??= load().then(pick, () => undefined));
+}
+
+/**
+ * Starts reporting a page's errors, in a browser; elsewhere, such as where
+ * the public site is rendered, it does nothing. An app's entry calls it
+ * before anything else.
+ */
+export function reportErrors(app: App, pick: (config: unknown) => string | undefined): void {
+  if (typeof window === 'undefined') {
+    return;
+  }
+  watchErrors(window, {
+    app,
+    page: () => location.pathname,
+    endpoint: endpointFrom(pick),
+    // A string is sent as text/plain, which a browser sends to another origin without asking first.
+    send: (url, body) => {
+      navigator.sendBeacon(url, body);
+    },
+  });
+}

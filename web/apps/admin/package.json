@@ -15,6 +15,7 @@
     "@gyral/router": "0.3.10",
     "@gyral/time": "0.3.10",
     "@lfm/contracts": "workspace:*",
+    "@lfm/error-reports": "workspace:*",
     "@lfm/fleet-pages": "workspace:*",
     "@lfm/regions": "workspace:*",
     "zod": "4.6.7"

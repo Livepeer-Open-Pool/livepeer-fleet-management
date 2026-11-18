@@ -14,6 +14,7 @@
     "@gyral/http": "0.3.10",
     "@gyral/ssr": "0.3.10",
     "@lfm/contracts": "workspace:*",
+    "@lfm/error-reports": "workspace:*",
     "@lfm/regions": "workspace:*",
     "zod": "4.6.7"
   },

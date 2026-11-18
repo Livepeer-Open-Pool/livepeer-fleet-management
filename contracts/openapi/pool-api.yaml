@@ -1648,6 +1648,37 @@ paths:
             application/json:
               schema:
                 $ref: "../schemas/error.schema.json"
+  /v1/public/client-errors:
+    post:
+      operationId: reportClientError
+      summary: A site of the pool's reports an error of its own, which the pool logs
+      description: >-
+        Takes no token: a page fails before sign-in as well as after, and the
+        public site has no sign-in. The body may be sent as text/plain, as
+        navigator.sendBeacon sends it. A report is at most 8 KiB and must
+        hold to its contract. Thirty are logged a minute; the rest are
+        answered 429 and dropped. Nothing reads a report back.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/client-error.schema.json"
+      responses:
+        "204":
+          description: Logged.
+        "400":
+          description: The body is not an error report, or is over 8 KiB.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
+        "429":
+          description: More reports this minute than are logged.
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/error.schema.json"
   /v1/public/leaderboard:
     get:
       operationId: publicLeaderboard

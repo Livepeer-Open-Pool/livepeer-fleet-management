@@ -49,7 +49,10 @@ that any web server or CDN can host, and calls APIs from the visitor's browser.
 8. **Errors are reported.** An app's entry installs `watchErrors`
    (`@lfm/error-reports`, in `web/packages/error-reports`) before anything
    else: every error that reaches the window, the failures Gyral catches in
-   a component among them, is sent to the app's own service, which logs it.
+   a component among them, is sent to the app's own service, which logs it:
+   the console to fleet control, a site of the pool's to its first region's
+   pool. The public site's live parts load the reporter with the site's
+   config, since a page with no live part loads no script.
    A report holds the app, the page's path, the message, the start of the
    stack and the component: never a token or an address's query.
 

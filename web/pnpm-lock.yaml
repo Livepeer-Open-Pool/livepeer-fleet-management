@@ -25,6 +25,9 @@ importers:
       '@lfm/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@lfm/error-reports':
+        specifier: workspace:*
+        version: link:../../packages/error-reports
       '@lfm/fleet-pages':
         specifier: workspace:*
         version: link:../../packages/fleet-pages
@@ -120,6 +123,9 @@ importers:
       '@lfm/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@lfm/error-reports':
+        specifier: workspace:*
+        version: link:../../packages/error-reports
       '@lfm/regions':
         specifier: workspace:*
         version: link:../../packages/regions
@@ -166,6 +172,9 @@ importers:
       '@lfm/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@lfm/error-reports':
+        specifier: workspace:*
+        version: link:../../packages/error-reports
       '@lfm/regions':
         specifier: workspace:*
         version: link:../../packages/regions
