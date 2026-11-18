@@ -15,6 +15,7 @@
     "@gyral/router": "0.3.10",
     "@gyral/time": "0.3.10",
     "@lfm/contracts": "workspace:*",
+    "@lfm/error-reports": "workspace:*",
     "@lfm/regions": "workspace:*",
     "@noble/hashes": "2.4.0",
     "zod": "4.6.7"

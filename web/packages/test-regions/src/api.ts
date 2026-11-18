@@ -1,6 +1,8 @@
 // Calls to the tests' regions, as the harness and the tests make them: the
 // operator's with the pool's API token, a wallet's after signing in, fleet
 // control's with the operator's token, and usage as a relay delivers it.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { CONTROL_TOKEN, POOL_API_TOKEN, RELAY_TOKEN, controlURL, poolURL, type Stack } from './stack.ts';
 import type { Wallet } from './wallet.ts';
 
@@ -109,4 +111,16 @@ export function regionsClient(stack: Stack) {
     reportTests: (region: string, results: readonly unknown[]): Promise<unknown> =>
       api(controlURL(stack, region), 'POST', '/v1/relay/test-results', RELAY_TOKEN, { results }),
   };
+}
+
+/**
+ * The error report with this message in a region's pool's log, which the
+ * harness keeps in logs; undefined until the pool has logged it.
+ */
+export function reportedError(logs: string, region: string, message: string): Record<string, unknown> | undefined {
+  return readFileSync(join(logs, `${region}-pool.log`), 'utf8')
+    .split('\n')
+    .filter((line) => line.includes('"event":"client_error"'))
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .find((line) => line['message'] === message);
 }

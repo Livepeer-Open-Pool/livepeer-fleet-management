@@ -2,6 +2,7 @@
 // them, the member site people apply on, and the site's own origin. The build renders the pages
 // with it, and the live parts read it again from /config.json at the site's
 // root (docs/FRONTEND.md, rule 5).
+import './errors.ts';
 import type { Command } from '@gyral/core';
 import { get } from '@gyral/http';
 import { Region } from '@lfm/regions';

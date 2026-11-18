@@ -1,7 +1,7 @@
 // Package runtime serves what the pool tells anyone, without a sign-in:
 // the region's terms of payout, the deployments its fleet serves, and the
 // leaderboard. The pool's sites read them from browsers on the origins its
-// config lists.
+// config lists. It also takes the sites' reports of their own errors.
 package runtime
 
 import (
@@ -19,7 +19,9 @@ import (
 // API is the public part of the pool's API.
 type API struct {
 	Public *service.Public
-	Log    *slog.Logger
+	// Now is the clock a minute's error reports are counted by.
+	Now func() time.Time
+	Log *slog.Logger
 }
 
 // Register adds the public endpoints to mux.
@@ -27,6 +29,7 @@ func (a API) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/public/pool", a.pool)
 	mux.HandleFunc("GET /v1/public/deployments", a.deployments)
 	mux.HandleFunc("GET /v1/public/leaderboard", a.leaderboard)
+	mux.HandleFunc("POST /v1/public/client-errors", a.clientError(&reports{}))
 }
 
 func (a API) pool(w http.ResponseWriter, r *http.Request) {

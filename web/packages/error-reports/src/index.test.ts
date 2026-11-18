@@ -1,6 +1,6 @@
 import { ClientError } from '@lfm/contracts';
 import { describe, expect, it } from 'vitest';
-import { toReport, watchErrors } from './index.ts';
+import { endpointFrom, toFleetControl, toFirstRegion, toReport, watchErrors } from './index.ts';
 
 /** An error as Gyral reports one it caught in a component. */
 function gyralError(cause: unknown): Error {
@@ -106,5 +106,33 @@ describe('watching a page', () => {
     await nowhere.settled();
     expect(nowhere.sent).toEqual([]);
     expect(broken.sent).toEqual([]);
+  });
+});
+
+describe('where reports go', () => {
+  it('is fleet control, for the console', () => {
+    expect(toFleetControl({ api: 'https://fleet.example.com/' })).toBe('https://fleet.example.com/v1/client-errors');
+    expect(toFleetControl({ api: 'javascript:alert(1)' })).toBeUndefined();
+    expect(toFleetControl({ regions: [] })).toBeUndefined();
+    expect(toFleetControl(null)).toBeUndefined();
+  });
+
+  it('is the first region’s pool, for the pool’s sites', () => {
+    const config = { regions: [{ id: 'us-east', name: 'US East', api: 'https://us-east.pool.example.com' }, { id: 'eu-west', name: 'EU West', api: 'https://eu-west.pool.example.com' }] };
+    expect(toFirstRegion(config)).toBe('https://us-east.pool.example.com/v1/public/client-errors');
+    expect(toFirstRegion({ regions: [] })).toBeUndefined();
+    expect(toFirstRegion({ api: 'https://fleet.example.com' })).toBeUndefined();
+  });
+
+  it('is read from the site’s config once, and is nowhere when the config cannot be read', async () => {
+    let loads = 0;
+    const endpoint = endpointFrom(toFleetControl, () => {
+      loads++;
+      return Promise.resolve({ api: 'https://fleet.example.com' });
+    });
+    expect(await endpoint()).toBe('https://fleet.example.com/v1/client-errors');
+    expect(await endpoint()).toBe('https://fleet.example.com/v1/client-errors');
+    expect(loads).toBe(1);
+    expect(await endpointFrom(toFleetControl, () => Promise.reject(new Error('offline')))()).toBeUndefined();
   });
 });

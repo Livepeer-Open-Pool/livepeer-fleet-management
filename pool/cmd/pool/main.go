@@ -255,7 +255,7 @@ func run(ctx context.Context, path string) error {
 			return b, err
 		},
 		Fleet: publicruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 10 * time.Second}},
-	}, Log: log}.Register(mux)
+	}, Now: now, Log: log}.Register(mux)
 	srv := &http.Server{Addr: cfg.Listen, Handler: cors.Wrap(origins, mux), ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
