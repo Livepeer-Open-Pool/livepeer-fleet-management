@@ -8,18 +8,24 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
 
 // Config is the pool service's settings.
 type Config struct {
-	Listen       string // where the pool's API is served, such as 127.0.0.1:8090
-	Database     string // the ledger's SQLite file, an absolute path
-	ControlAPI   string // fleet control's Control API, such as https://fleet.example.com
-	ControlToken string // the operator's API token, read from the file the config names
+	Listen string // where the pool's API is served, such as 127.0.0.1:8090
+	// MetricsListen is where the pool serves its metrics, such as :9102;
+	// optional. It is a listener of its own: the pool's API is public, and
+	// never answers /metrics.
+	MetricsListen string
+	Database      string // the ledger's SQLite file, an absolute path
+	ControlAPI    string // fleet control's Control API, such as https://fleet.example.com
+	ControlToken  string // the operator's API token, read from the file the config names
 	// ReaderTokenSHA256 is the SHA-256 of the token the redemption reader
 	// presents, read from the file the config names: the pool keeps only it.
 	ReaderTokenSHA256 string
@@ -45,6 +51,7 @@ type Config struct {
 func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	var raw struct {
 		Listen           string `json:"listen"`
+		MetricsListen    string `json:"metrics_listen"`
 		ReaderTokenFile  string `json:"reader_token_file"`
 		APITokenFile     string `json:"api_token_file"`
 		CountsFrom       string `json:"counts_from"`
@@ -60,8 +67,11 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	if err := dec.Decode(&raw); err != nil {
 		return Config{}, fmt.Errorf("pool config: %w", err)
 	}
-	cfg := Config{Listen: raw.Listen, Database: raw.Database, ControlAPI: raw.ControlAPI, PollEvery: time.Minute,
-		SettleDelay: 10 * time.Minute}
+	cfg := Config{Listen: raw.Listen, MetricsListen: raw.MetricsListen, Database: raw.Database, ControlAPI: raw.ControlAPI,
+		PollEvery: time.Minute, SettleDelay: 10 * time.Minute}
+	if cfg.MetricsListen != "" && !listenAddress(cfg.MetricsListen) {
+		return Config{}, errors.New("pool config: metrics_listen must be an address to serve metrics at, such as :9102")
+	}
 	if cfg.Listen == "" {
 		return Config{}, errors.New("pool config: listen must name where the pool's API is served, such as 127.0.0.1:8090")
 	}
@@ -124,4 +134,12 @@ func tokenSHA256(read func(string) ([]byte, error), field, path string) (string,
 	}
 	sum := sha256.Sum256([]byte(strings.TrimSpace(string(token))))
 	return hex.EncodeToString(sum[:]), nil
+}
+
+// listenAddress says s is an address to listen at: a port, with or without
+// a host.
+func listenAddress(s string) bool {
+	_, port, err := net.SplitHostPort(s)
+	n, convErr := strconv.Atoi(port)
+	return err == nil && convErr == nil && n > 0 && n < 65536
 }

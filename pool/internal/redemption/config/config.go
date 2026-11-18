@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -27,6 +29,9 @@ type Config struct {
 	// PoolToken is the reader's token for the pool, read from the file the
 	// config names.
 	PoolToken string
+	// MetricsListen is where the reader serves its metrics, such as :9103;
+	// optional. The reader opens no other listener.
+	MetricsListen string
 	// PollEvery is how often the reader reads the database: every minute by
 	// default.
 	PollEvery time.Duration
@@ -42,13 +47,18 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		PoolAPI          string `json:"pool_api"`
 		PoolTokenFile    string `json:"pool_token_file"`
 		PollEvery        string `json:"poll_every"`
+		MetricsListen    string `json:"metrics_listen"`
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&raw); err != nil {
 		return Config{}, fmt.Errorf("redemption reader config: %w", err)
 	}
-	cfg := Config{PaymentsDatabase: raw.PaymentsDatabase, NodeID: raw.NodeID, PoolAPI: raw.PoolAPI, PollEvery: time.Minute}
+	cfg := Config{PaymentsDatabase: raw.PaymentsDatabase, NodeID: raw.NodeID, PoolAPI: raw.PoolAPI, PollEvery: time.Minute,
+		MetricsListen: raw.MetricsListen}
+	if cfg.MetricsListen != "" && !listenAddress(cfg.MetricsListen) {
+		return Config{}, errors.New("redemption reader config: metrics_listen must be an address to serve metrics at, such as :9103")
+	}
 	if !filepath.IsAbs(cfg.PaymentsDatabase) {
 		return Config{}, errors.New("redemption reader config: payments_database must be an absolute path")
 	}
@@ -74,4 +84,12 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		cfg.PollEvery = every
 	}
 	return cfg, nil
+}
+
+// listenAddress says s is an address to listen at: a port, with or without
+// a host.
+func listenAddress(s string) bool {
+	_, port, err := net.SplitHostPort(s)
+	n, convErr := strconv.Atoi(port)
+	return err == nil && convErr == nil && n > 0 && n < 65536
 }

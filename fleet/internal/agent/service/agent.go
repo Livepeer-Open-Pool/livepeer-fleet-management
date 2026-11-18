@@ -34,8 +34,21 @@ type Agent struct {
 	log     *slog.Logger
 
 	mu      sync.Mutex
-	current tunnel.Session // the tunnel being served, or nil
-	resumed chan struct{}  // open while the agent is paused; nil otherwise
+	current tunnel.Session   // the tunnel being served, or nil
+	resumed chan struct{}    // open while the agent is paused; nil otherwise
+	opens   map[string]int64 // tunnels opened, by transport
+}
+
+// Tunnels says whether a tunnel is open now, and how many the agent has
+// opened over each transport since it started.
+func (a *Agent) Tunnels() (open bool, opens map[string]int64) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	opens = make(map[string]int64, len(a.opens))
+	for transport, n := range a.opens {
+		opens[transport] = n
+	}
+	return a.current != nil, opens
 }
 
 // Pause closes the tunnel and opens no other until Resume. An agent handing
@@ -141,6 +154,12 @@ func (a *Agent) Run(ctx context.Context) error {
 		if session, transport, ok := a.dial(ctx, backoff); ok {
 			started := a.Now()
 			a.log.Info("tunnel open", "event", "tunnel_open", "transport", transport)
+			a.mu.Lock()
+			if a.opens == nil {
+				a.opens = map[string]int64{}
+			}
+			a.opens[transport]++
+			a.mu.Unlock()
 			a.serve(ctx, session)
 			if ctx.Err() != nil {
 				break

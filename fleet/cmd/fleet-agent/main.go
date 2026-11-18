@@ -29,6 +29,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/store"
 	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/metrics"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 )
 
@@ -97,7 +98,35 @@ func run(ctx context.Context, path string) error {
 	handler := http.NewServeMux()
 	handler.Handle("PUT "+runtime.DesiredStatePath, runtime.DesiredState(keeper, image, log))
 	handler.Handle("/", runtime.Handler(cfg.Apps, runs, log))
-	agent := service.New(dialers(cfg), handler, log)
+	var reg *metrics.Registry
+	served := http.Handler(handler)
+	if cfg.MetricsListen != "" {
+		reg = metrics.New()
+		served = reg.HTTP("fleet_agent", handler)
+	}
+	agent := service.New(dialers(cfg), served, log)
+	if reg != nil {
+		// The agent's metrics, for whoever runs the server to scrape.
+		reg.Gauge("fleet_agent_tunnel_open", "Whether the agent's tunnel to its relay is open: 1 or 0.", nil, func(emit metrics.Emit) {
+			if open, _ := agent.Tunnels(); open {
+				emit(1)
+			} else {
+				emit(0)
+			}
+		})
+		reg.Total("fleet_agent_tunnel_opens_total", "Tunnels the agent has opened since it started, by transport.", []string{"transport"},
+			func(emit metrics.Emit) {
+				_, opens := agent.Tunnels()
+				for transport, n := range opens {
+					emit(float64(n), transport)
+				}
+			})
+		l, err := net.Listen("tcp", cfg.MetricsListen)
+		if err != nil {
+			return err
+		}
+		go func() { _ = reg.Serve(ctx, l, log) }()
+	}
 	if upgrader != nil {
 		upgrader.Tunnel = agent
 		go upgrader.Run(ctx)

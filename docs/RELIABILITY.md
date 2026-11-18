@@ -58,14 +58,16 @@ by whoever had the browser's console open.
 
 ### Metrics
 
-Fleet control and the relay serve metrics in Prometheus's text format, as
-the node does, each on a listener of its own that its config names
+Every service of ours serves metrics in Prometheus's text format, as the
+node does, each on a listener of its own that its config names
 (`metrics_listen`): the address a service offers anyone else never answers
-`/metrics`. The install and the local stack give fleet control `:9100` and
-the relay `:9101`, on the host's own network. A label is a deployment, a
-route, a state or a status: never a server, a session or a request. The
-agent, the pool and the reader serve none yet, and no service sends traces
-(`lfm-i0p`).
+`/metrics`. The install and the local stack give fleet control `:9100`, the
+relay `:9101`, the pool `:9102` and the reader `:9103`, on the host's own
+network. An agent serves none unless whoever runs its server sets
+`FLEET_METRICS_LISTEN`: the command a credential comes with opens no
+listener on a member's machine. A label is a deployment, a route, a state or
+a status: never a server, a session, a member or a request. No service sends
+traces yet (`lfm-i0p`).
 
 Most are read from what the service already keeps, when it is scraped:
 
@@ -84,8 +86,19 @@ Most are read from what the service already keeps, when it is scraped:
 | `fleet_control_agents{state}` | Agents current, behind, draining, upgrading, unknown and not connected |
 | `fleet_control_revision` | The revision every change relays serve raises |
 | `fleet_control_api_requests_total{route,method,code}`, `fleet_control_api_request_duration_seconds{route}` | Control API requests |
+| `fleet_agent_tunnel_open` | Whether the agent's tunnel to its relay is open: 1 or 0 |
+| `fleet_agent_tunnel_opens_total{transport}` | Tunnels the agent has opened since it started |
+| `fleet_agent_requests_total{route,method,code}`, `fleet_agent_request_duration_seconds{route}` | What the relay sent the agent |
+| `pool_members{status}` | Members active and banned |
+| `pool_applications_waiting` | Applications waiting for the operator |
+| `pool_payouts{status}` | Weeks' payouts waiting, approved, paid and empty |
+| `pool_payments{state}` | Payments to pay, sending, paid and failed |
+| `pool_api_requests_total{route,method,code}`, `pool_api_request_duration_seconds{route}` | The pool's API requests |
+| `pool_reader_redemptions_delivered_total`, `pool_reader_redemptions_refused_total` | Redemptions the pool took, and settled tickets set aside |
+| `pool_reader_redemptions_waiting` | Redemptions read and not yet delivered |
+| `pool_reader_read_failures_total`, `pool_reader_last_read_timestamp_seconds` | Readings of the node's payments database that failed, and when one last worked |
 
-Both also serve Go's runtime and process metrics (`go_*`, `process_*`).
+All also serve Go's runtime and process metrics (`go_*`, `process_*`).
 
 Worth an alert:
 
@@ -98,6 +111,14 @@ Worth an alert:
 - `fleet_control_servers{state="not_connected"}` above what you expect.
 - `fleet_control_agents{state="behind"}` not falling after an upgrade.
 - `rate(fleet_control_api_requests_total{code=~"5.."}[5m])` above 0.
+- `pool_payments{state="failed"}` above 0: a payment waits for the operator
+  to retry it. `pool_payments{state="sending"}` not falling: the chain is
+  not mining them.
+- `pool_payouts{status="waiting"}` above 0 for longer than you take to
+  approve a week.
+- `time() - pool_reader_last_read_timestamp_seconds` above a few of the
+  reader's polls: the pot has stopped growing. `pool_reader_redemptions_waiting`
+  rising: the pool is not taking what the reader read.
 
 `make up` boots a local stack per worktree, so an agent can check its own change
 against real logs (VictoriaLogs), and the node's metrics (VictoriaMetrics).

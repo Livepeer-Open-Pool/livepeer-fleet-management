@@ -103,6 +103,7 @@ configs:
     content: |
       {
         "listen": ":8090",
+        "metrics_listen": ":9102",
         "database": "/var/lib/pool/pool.db",
         "control_api": "http://fleet-control:8080",
         "control_token_file": "/run/secrets/api_token",
@@ -145,5 +146,6 @@ configs:
         "payments_database": "/node/payments.sqlite",
         "node_id": "${REGION_ID}",
         "pool_api": "http://pool:8090",
+        "metrics_listen": ":9103",
         "pool_token_file": "/run/secrets/reader_token"
       }

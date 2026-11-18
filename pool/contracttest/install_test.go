@@ -190,6 +190,21 @@ func TestAPoolOperatorInstallsFromTheExample(t *testing.T) {
 		return len(week.Owners) == 1 && week.Owners[0].UsageUSD == "0.001"
 	})
 
+	// The pool and the reader serve their metrics on listeners of their own,
+	// on the host's own network; the pool's public address serves none.
+	for service, c := range map[string]struct{ port, has string }{
+		"pool":   {"9102", `pool_members{status="active"} 1`},
+		"reader": {"9103", "pool_reader_redemptions_delivered_total 1"},
+	} {
+		out, err := in.compose(time.Minute, "exec", "-T", service, "wget", "-qO-", "http://127.0.0.1:"+c.port+"/metrics")
+		if err != nil || !strings.Contains(out, c.has+"\n") {
+			t.Errorf("%s's metrics: want %q, got %v\n%s", service, c.has, err, out)
+		}
+	}
+	if res, err := in.client.Get(pool + "/metrics"); err != nil || res.StatusCode != http.StatusNotFound {
+		t.Errorf("the pool's public address answered /metrics: %v, %v", res, err)
+	}
+
 	// Only the reader, on the host's own network, delivers redemptions: the
 	// pool's public address does not offer the way in, though the pool has it.
 	for url, want := range map[string]int{pool + "/v1/redemptions": http.StatusNotFound,

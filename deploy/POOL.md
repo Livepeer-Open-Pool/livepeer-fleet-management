@@ -275,6 +275,11 @@ applications.
   tag, then `docker compose up -d`. One version runs everything, members'
   agents included: fleet control moves each to the new image when its
   server is idle, and no member has to do anything.
+- **Metrics.** The pool serves its metrics on `:9102` and the reader on
+  `:9103`, on this host's own network, as fleet control and the relay do.
+  The pool's public address does not answer `/metrics`.
+  [RELIABILITY](../docs/RELIABILITY.md#metrics) lists them, and what to
+  alert on.
 - **A node upgrade.** The reader reads the node's payments database, and
   refuses one whose layout it was not tested against: it stops, and its log
   says `untested_migrations`. Move `NODE_IMAGE` only to a node this

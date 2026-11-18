@@ -102,3 +102,17 @@ func TestReadsAClockOffset(t *testing.T) {
 		}
 	}
 }
+
+// Metrics are served on a listener of their own, when the config names one.
+func TestMetricsAreServedWhereTheConfigSays(t *testing.T) {
+	cfg, err := config.Parse([]byte(`{`+base+`, "metrics_listen": ":9102"}`), files)
+	if err != nil || cfg.MetricsListen != ":9102" {
+		t.Fatalf("got %q, %v", cfg.MetricsListen, err)
+	}
+	if cfg, err := config.Parse([]byte(`{`+base+`}`), files); err != nil || cfg.MetricsListen != "" {
+		t.Fatalf("without it: %q, %v", cfg.MetricsListen, err)
+	}
+	if _, err := config.Parse([]byte(`{`+base+`, "metrics_listen": "no port"}`), files); err == nil || !strings.Contains(err.Error(), "metrics_listen") {
+		t.Fatalf("what is no address: %v", err)
+	}
+}

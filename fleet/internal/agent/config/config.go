@@ -30,8 +30,12 @@ type Config struct {
 	RelayQUIC          string `json:"relay_quic"`           // the relay's QUIC address, host:port; tried before relay_url
 	RelayCAFile        string `json:"relay_ca_file"`        // certificates to trust the relay by; the system's when empty
 	NodeFallbackListen string `json:"node_fallback_listen"` // where, on the server's own network, the node's hostname leads when it cannot reach the node
-	OperatorKeyFile    string `json:"operator_key_file"`    // holds fleet control's public key, which desired state is signed with
-	StateDir           string `json:"state_dir"`            // where the agent keeps the last desired state it accepted
+	// MetricsListen is where the agent serves its metrics, such as :9104, for
+	// whoever runs the server to scrape; optional, and none by default. The
+	// agent opens no other listener of its own.
+	MetricsListen   string `json:"metrics_listen"`
+	OperatorKeyFile string `json:"operator_key_file"` // holds fleet control's public key, which desired state is signed with
+	StateDir        string `json:"state_dir"`         // where the agent keeps the last desired state it accepted
 	// ComposeProject, when set, is the Docker Compose project the agent runs
 	// its desired state in; without it, the agent keeps the state but runs
 	// only the apps its config names.
@@ -102,6 +106,8 @@ func (c Config) validate() error {
 		return errors.New("agent_container is empty; name the agent's own container, which joins its apps' networks")
 	case c.RelayQUIC != "" && !hostPort(c.RelayQUIC):
 		return fmt.Errorf("relay_quic %q must be the relay's QUIC address as host:port", c.RelayQUIC)
+	case c.MetricsListen != "" && !listenAddr(c.MetricsListen):
+		return fmt.Errorf("metrics_listen %q must be an address to listen on, such as :9104", c.MetricsListen)
 	case c.NodeFallbackListen != "" && !listenAddr(c.NodeFallbackListen):
 		return fmt.Errorf("node_fallback_listen %q must be an address to listen on, such as :8443", c.NodeFallbackListen)
 	}
@@ -150,7 +156,8 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	cfg := Config{ServerID: or("FLEET_SERVER_ID", ""), RelayURL: or("FLEET_RELAY_URL", ""), RelayQUIC: or("FLEET_RELAY_QUIC", ""),
 		StateDir: or("FLEET_STATE_DIR", "/var/lib/fleet-agent"), ComposeProject: or("FLEET_COMPOSE_PROJECT", "fleet"),
 		AgentContainer: or("FLEET_AGENT_CONTAINER", "fleet-agent"), NodeFallbackListen: or("FLEET_NODE_FALLBACK_LISTEN", ""),
-		Credential: or("FLEET_CREDENTIAL", "")}
+		MetricsListen: or("FLEET_METRICS_LISTEN", ""),
+		Credential:    or("FLEET_CREDENTIAL", "")}
 	if cfg.RelayURL == "" {
 		return Config{}, errors.New("agent environment: FLEET_RELAY_URL is empty; give the relay's wss:// tunnel address")
 	}
