@@ -231,7 +231,7 @@ func install(t *testing.T) *installed {
 	write(t, filepath.Join(in.dir, ".env"), strings.Join([]string{"NODE_HOST=node.fleet.test", "RELAY_HOST=relay.fleet.test",
 		"RELAY_QUIC_HOST=relay-quic.fleet.test", "ACME_EMAIL=ops@fleet.test", "FLEET_VERSION=" + in.version, "CERT_ISSUER=internal",
 		"HTTPS_PORT=" + in.https, "HTTP_PORT=" + fmt.Sprint(freePort(t)), "QUIC_PORT=" + in.quic, "CONTROL_PORT=" + in.controlPort,
-		"CONSOLE_PORT=" + in.consolePort, fmt.Sprintf("FLEET_SUBNET=10.%d.%d.0/24", 100+registry%100, registry%250), ""}, "\n"))
+		"CONSOLE_PORT=" + in.consolePort, "FLEET_SUBNET=" + installSubnet(t), ""}, "\n"))
 	secrets := filepath.Join(in.dir, "secrets")
 	if err := os.Mkdir(secrets, 0o700); err != nil {
 		t.Fatal(err)
@@ -251,6 +251,7 @@ func install(t *testing.T) *installed {
 		if t.Failed() {
 			out, _ := in.compose(time.Minute, "logs", "--no-color")
 			t.Logf("logs of %s:\n%s", in.project, out)
+			t.Logf("the daemon's networks:\n%s", networks())
 		}
 		_, _ = in.compose(3*time.Minute, "down", "--volumes", "--remove-orphans")
 		for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent"} {
