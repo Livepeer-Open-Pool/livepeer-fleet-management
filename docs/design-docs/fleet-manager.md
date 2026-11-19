@@ -251,6 +251,17 @@ rotation, given the new spec once its relay reports no session left on it,
 and is done when its test puts it back in rotation, or after 15 minutes. An
 instance nothing serves moves at once, and one the operator holds stays.
 
+The signed desired state may name the image the agent itself should run
+(`x-fleet-agent-image`, a key Compose passes over). An agent that runs
+another pulls it, lets go of its tunnel, since a relay holds one tunnel a
+server, and starts the new image in its own place: same name, environment,
+volume, user, restart policy and network, read from its own container. The
+old container is set aside, still running, while the new one settles for
+twenty seconds; then the old one removes itself. If the new one does not
+stay up, the old one removes it, takes its name and its tunnel back, and
+tries again in five minutes. The server's apps are other containers, and run
+throughout.
+
 An agent says what image it runs with every answer to its desired state.
 Its relay reports that with the server's status, and `GET /v1/agents` sets
 it beside the image fleet control's config names: current, behind, or

@@ -35,6 +35,49 @@ type Agent struct {
 
 	mu      sync.Mutex
 	current tunnel.Session // the tunnel being served, or nil
+	resumed chan struct{}  // open while the agent is paused; nil otherwise
+}
+
+// Pause closes the tunnel and opens no other until Resume. An agent handing
+// its server to its successor lets go first: a relay holds one tunnel a
+// server, so two agents dialing would take it from each other.
+func (a *Agent) Pause() {
+	a.mu.Lock()
+	if a.resumed == nil {
+		a.resumed = make(chan struct{})
+	}
+	session := a.current
+	a.mu.Unlock()
+	if session != nil {
+		_ = session.Close()
+	}
+}
+
+// Resume lets a paused agent dial again.
+func (a *Agent) Resume() {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.resumed != nil {
+		close(a.resumed)
+		a.resumed = nil
+	}
+}
+
+// awaitResume waits while the agent is paused; false if ctx ended first.
+func (a *Agent) awaitResume(ctx context.Context) bool {
+	a.mu.Lock()
+	resumed := a.resumed
+	a.mu.Unlock()
+	if resumed == nil {
+		return ctx.Err() == nil
+	}
+	a.log.Info("the tunnel is let go until this agent is told to take it again", "event", "tunnel_paused")
+	select {
+	case <-ctx.Done():
+		return false
+	case <-resumed:
+		return true
+	}
 }
 
 // Dialer opens a tunnel over one transport.
@@ -92,6 +135,9 @@ func (a *Agent) dial(ctx context.Context, backoff time.Duration) (tunnel.Session
 func (a *Agent) Run(ctx context.Context) error {
 	backoff := minBackoff
 	for ctx.Err() == nil {
+		if !a.awaitResume(ctx) {
+			break
+		}
 		if session, transport, ok := a.dial(ctx, backoff); ok {
 			started := a.Now()
 			a.log.Info("tunnel open", "event", "tunnel_open", "transport", transport)
@@ -116,7 +162,12 @@ func (a *Agent) Run(ctx context.Context) error {
 func (a *Agent) serve(ctx context.Context, session tunnel.Session) {
 	a.mu.Lock()
 	a.current = session
+	paused := a.resumed != nil
 	a.mu.Unlock()
+	if paused {
+		// Paused between dialing and serving: let go of this one too.
+		_ = session.Close()
+	}
 	defer func() {
 		a.mu.Lock()
 		a.current = nil

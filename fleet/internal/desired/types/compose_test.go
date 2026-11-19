@@ -232,3 +232,39 @@ func TestAPublicKeyIsWrittenInOneLine(t *testing.T) {
 		t.Fatal("a short key must be refused")
 	}
 }
+
+// The signed file names the image the server's agent should run, when fleet
+// control wants it to move; Docker Compose reads the key as an extension and
+// does nothing with it.
+func TestTheFileNamesTheAgentsImageWhenItShouldMove(t *testing.T) {
+	const agent = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	data, err := desired.Generate(desired.Spec{AgentImage: agent})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"x-fleet-agent-image": "`+agent+`"`) {
+		t.Fatalf("the file: %s", data)
+	}
+	file, err := desired.Parse(data)
+	if err != nil || file.AgentImage != agent {
+		t.Fatalf("the agent reads it back: %+v, %v", file, err)
+	}
+
+	stay, _ := desired.Generate(desired.Spec{})
+	if strings.Contains(string(stay), "x-fleet-agent-image") {
+		t.Fatalf("a file that asks no move names no image: %s", stay)
+	}
+	if file, err := desired.Parse(stay); err != nil || file.AgentImage != "" {
+		t.Fatalf("no move: %+v, %v", file, err)
+	}
+
+	pinned := "registry.example.com/agent@sha256:" + strings.Repeat("a", 64)
+	for image, ok := range map[string]bool{pinned: true, "agent": true, "-v /:/host agent": false, "--privileged": false,
+		"Agent:Latest": false, "agent:v1 extra": false, strings.Repeat("a", 300): false} {
+		_, genErr := desired.Generate(desired.Spec{AgentImage: image})
+		_, parseErr := desired.Parse([]byte(`{"name":"fleet","services":{},"x-fleet-agent-image":"` + image + `"}`))
+		if (genErr == nil) != ok || (parseErr == nil) != ok {
+			t.Errorf("the agent image %q: generated %v, parsed %v; want accepted %t", image, genErr, parseErr, ok)
+		}
+	}
+}
