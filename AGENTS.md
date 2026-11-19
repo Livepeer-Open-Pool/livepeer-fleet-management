@@ -27,13 +27,13 @@ This file is a map. Read it, then open only what your task needs.
 | What operators and members can do | `docs/product-specs/index.md` |
 | How work is planned; the roadmap | `docs/PLANS.md`, `docs/exec-plans/active/` |
 | Web work | `docs/FRONTEND.md` |
-| Failures, observability, limits | `docs/RELIABILITY.md` |
+| Failures, observability, limits; every event worth an alert | `docs/RELIABILITY.md`, `docs/EVENTS.md` |
 | Trust boundaries and secrets | `docs/SECURITY.md` |
 | How good each area is, and its gaps | `docs/QUALITY_SCORE.md` |
 | `livepeer/node`, the live runner standard | `docs/references/index.md` |
 | Known debt | `docs/exec-plans/tech-debt-tracker.md` |
 | Running the system, and querying its logs, metrics and traces | `dev/README.md` |
-| Installing it on an orchestrator's host, as an operator does | `deploy/README.md` |
+| Installing it on an orchestrator's host, as an operator does; every setting of every binary | `deploy/README.md`, `deploy/CONFIG.md` |
 | Installing a region of Open Pool over it, and the pool's sites | `deploy/POOL.md` |
 | Moving a region from the go-livepeer pool | `deploy/MOVING-FROM-THE-FORK.md` |
 

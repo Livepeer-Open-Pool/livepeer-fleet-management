@@ -41,6 +41,7 @@ func Check(root string) ([]Problem, error) {
 	c.checkActivePlans()
 	c.checkAgentsMap()
 	c.checkMakeTargets()
+	c.checkReferences()
 	sort.Slice(c.problems, func(i, j int) bool {
 		a, b := c.problems[i], c.problems[j]
 		if a.File != b.File {
