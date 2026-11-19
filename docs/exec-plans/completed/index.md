@@ -5,6 +5,7 @@ first.
 
 | Plan | Epic | Closed |
 | --- | --- | --- |
+| [Operate it](operate-it.md) | `lfm-eu8` | 2026-11-18 |
 | [A pool operator installs Open Pool](pool-install.md) | `lfm-1qx` | 2026-11-16 |
 | [An operator installs the Fleet Manager](operator-install.md) | `lfm-yp9` | 2026-11-08 |
 | [End to end, faults and load](end-to-end-faults-load.md) | `lfm-c2w` | 2026-11-08 |

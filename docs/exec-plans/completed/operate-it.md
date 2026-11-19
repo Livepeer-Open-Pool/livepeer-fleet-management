@@ -201,3 +201,56 @@ tables.
   twelve runs of `make check` (`lfm-eu8.16`).
 
 ## Outcome
+
+Done on 2026-11-18, in eighteen pull requests. Each gap the purpose names is
+closed:
+
+- **Every service says how it is doing.** All five serve metrics on a
+  listener of their own (`lfm-eu8.12`, `lfm-eu8.13`); fleet control, the
+  relay, the agent and the pool send traces to a collector, and a
+  customer's trace crosses the relay and the tunnel to the app
+  (`lfm-eu8.14`). `deploy/CONFIG.md` lists every setting and
+  `docs/EVENTS.md` every event logged as a warning or an error, and
+  `make docs` holds both to the code (`lfm-vrn`).
+- **The console is enough to run a fleet.** It shows each server's test
+  results (#138) and each rollout's progress (#139); each operator signs in
+  with a token of their own (#142); fleet control records who changed what,
+  in the change's own transaction (#143); and the console's errors reach
+  fleet control's log (#140), the sites' the pool's (#141).
+- **An app hears of its sessions.** An event it did not take is sent again
+  for ten minutes, in order (#137).
+- **Agents follow the release.** Fleet control shows what each agent runs
+  (#144), an agent replaces itself with the image its signed state names
+  (`lfm-eu8.2`), and fleet control moves them a quarter at a time, idle
+  first (`lfm-eu8.3`). The install's test upgrades with one command and no
+  customer request fails.
+- **The reader cannot read the node's keys** (#135).
+
+Three things turned out differently, each in Surprises above: the tracer
+is our own, not OpenTelemetry's SDK; a plan that moves a quarter of the
+servers took the only one serving; and a test of the retry failed under
+load.
+
+Open threads, each a bead or noted here:
+
+- **An operator account is a name and a token.** No passwords, no mailed
+  codes, no roles: every named operator does everything but change
+  operators. The audit log is never trimmed and nothing exports it.
+- **A deployment's rollout has the fault the agents' moves had**: it can
+  take out the only instance serving (`lfm-3hb`).
+- **Traces are checked without a collector.** A test follows one trace
+  through the relay and a real tunnel; Jaeger took a span by hand. No test
+  runs with a collector, and the tracer has no sampling of its own.
+- **An agent's metrics are read by no contract test**, and an agent that
+  does not say what it runs, as one from `v0.1.0` does not, is upgraded by
+  hand.
+- **A site reports its errors to its first region's pool** only.
+- **Session events still wait in the relay's memory**: a relay that stops
+  loses them, and does not know which server to tell.
+- **The two references' rows are checked for existing, not for being
+  right.**
+- What the operator set aside until this was done is unchanged: a real live
+  runner, arm64 images, the fallback media path for desired-state apps
+  (`lfm-ltz`), the scaling stages, the standard's v0.3.0 (`lfm-ale`), the
+  standalone redeemer (`lfm-dqi`), the heartbeat's `seq` (`lfm-s91`) and
+  GPU-model grouping (`lfm-epy`).
