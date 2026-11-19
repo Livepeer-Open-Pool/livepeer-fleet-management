@@ -383,7 +383,7 @@ func TestThePoolNeverSaysItsRPCAddress(t *testing.T) {
 	pool := buildPool(t)
 	pool.rpcFromFile = true
 	// Nothing listens there: every call fails, and Go's error names the address.
-	pool.start(control, fmt.Sprintf("http://127.0.0.1:%d/v2/its-key", freePort(t)), time.Now().UTC().AddDate(0, 0, -7), "10m")
+	pool.start(control, fmt.Sprintf("http://127.0.0.1:%d/v2/its-key", refusingPort(t)), time.Now().UTC().AddDate(0, 0, -7), "10m")
 
 	var wallet struct {
 		Configured bool   `json:"configured"`
@@ -398,5 +398,41 @@ func TestThePoolNeverSaysItsRPCAddress(t *testing.T) {
 	}
 	if strings.Contains(pool.logs.String(), "its-key") {
 		t.Errorf("the pool's log says the RPC address:\n%s", pool.logs.String())
+	}
+}
+
+// refusingPort is a port on this host that refuses connections for as long
+// as the test runs: bound, so nothing else is given it, and not listening.
+// A port asked for and given back can be another server's a moment later,
+// the pool's own among them.
+func refusingPort(t *testing.T) int {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = syscall.Close(fd) })
+	if err := syscall.Bind(fd, &syscall.SockaddrInet4{Addr: [4]byte{127, 0, 0, 1}}); err != nil {
+		t.Fatal(err)
+	}
+	bound, err := syscall.Getsockname(fd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return bound.(*syscall.SockaddrInet4).Port
+}
+
+func TestARefusingPortRefusesAndIsNotGivenAway(t *testing.T) {
+	port := refusingPort(t)
+	address := fmt.Sprintf("127.0.0.1:%d", port)
+	if conn, err := net.DialTimeout("tcp", address, time.Second); err == nil || !strings.Contains(err.Error(), "connection refused") {
+		if conn != nil {
+			conn.Close()
+		}
+		t.Fatalf("dialing it: %v; want connection refused", err)
+	}
+	if l, err := net.Listen("tcp", address); err == nil {
+		l.Close()
+		t.Fatal("another server was given the port")
 	}
 }
