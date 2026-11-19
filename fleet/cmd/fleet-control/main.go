@@ -11,6 +11,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -23,6 +24,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/metrics"
 )
 
 // relayWait is how long a relay's request for its config waits for a change.
@@ -62,7 +64,19 @@ func run(ctx context.Context, path string) error {
 	control.Key = key
 	api := runtime.API{Control: control, OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
 		RelayWait: relayWait, ConsoleOrigins: cfg.ConsoleOrigins, Agent: types.AgentSetup{Image: cfg.Agent.Image, RelayURL: cfg.Agent.RelayURL, RelayQUIC: cfg.Agent.RelayQUIC, RelayCA: cfg.Agent.RelayCA}, Log: log}
-	server := &http.Server{Addr: cfg.Listen, Handler: api.Handler(), ReadHeaderTimeout: 10 * time.Second}
+	handler := api.Handler()
+	if cfg.MetricsListen != "" {
+		// Fleet control's metrics, on a listener of their own.
+		reg := metrics.New()
+		runtime.Metrics(reg, control, cfg.Agent.Image)
+		handler = reg.HTTP("fleet_control_api", handler)
+		l, err := net.Listen("tcp", cfg.MetricsListen)
+		if err != nil {
+			return err
+		}
+		go func() { _ = reg.Serve(ctx, l, log) }()
+	}
+	server := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	go api.Maintain(ctx, 5*time.Second)
 	served := make(chan error, 1)
 	go func() { served <- server.ListenAndServe() }()

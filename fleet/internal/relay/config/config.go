@@ -34,7 +34,11 @@ type Config struct {
 	// NodeMetricsURL is the node's metrics, for a node that charges: the relay
 	// reconciles what it metered with what the node charged, and warns of
 	// drift. Optional; without it the relay reconciles nothing.
-	NodeMetricsURL   string `json:"node_metrics_url"`
+	NodeMetricsURL string `json:"node_metrics_url"`
+	// MetricsListen is where the relay serves its own metrics, such as
+	// :9101; optional. It is a listener of its own, so the address the node
+	// reaches the relay at never answers /metrics.
+	MetricsListen    string `json:"metrics_listen"`
 	SecretFile       string `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
 	StateDir         string `json:"state_dir"`                  // what the relay keeps across restarts
 	Version          string `json:"version"`                    // what the relay tells the node it is; the install names its release
@@ -118,6 +122,8 @@ func (c Config) validate() error {
 		return errors.New("tunnel_listen is empty; servers need an address to dial, such as :7443")
 	case !types.AbsoluteHTTP(c.ControlURL):
 		return fmt.Errorf("control_url %q must be fleet control's absolute http or https URL", c.ControlURL)
+	case c.MetricsListen != "" && !listenAddress(c.MetricsListen):
+		return fmt.Errorf("metrics_listen %q must be an address to serve the relay's metrics at, such as :9101", c.MetricsListen)
 	case c.NodeMetricsURL != "" && !types.AbsoluteHTTP(c.NodeMetricsURL):
 		return fmt.Errorf("node_metrics_url %q must be the node's metrics as an absolute http or https URL, such as http://node:8936/metrics", c.NodeMetricsURL)
 	}
@@ -149,4 +155,12 @@ func hostPort(addr string) bool {
 	host, port, err := net.SplitHostPort(addr)
 	n, perr := strconv.Atoi(port)
 	return err == nil && host != "" && !strings.ContainsAny(host, "/:") && perr == nil && n > 0 && n < 65536
+}
+
+// listenAddress says s is an address to listen at: a port, with or without
+// a host.
+func listenAddress(s string) bool {
+	_, port, err := net.SplitHostPort(s)
+	n, convErr := strconv.Atoi(port)
+	return err == nil && convErr == nil && n > 0 && n < 65536
 }

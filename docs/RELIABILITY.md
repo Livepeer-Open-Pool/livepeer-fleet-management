@@ -56,10 +56,48 @@ the stack and the component it happened in; `client_errors_limited` says it
 is dropping reports beyond thirty a minute. An error in a page was otherwise seen only
 by whoever had the browser's console open.
 
-None of them sends metrics or traces yet (`lfm-i0p`): the node sends metrics,
-and the relay reads them to check its usage (below). When they do, metrics
-take bounded labels, never a session or request id, and traces follow the
-node's request into the relay and across the tunnel.
+### Metrics
+
+Fleet control and the relay serve metrics in Prometheus's text format, as
+the node does, each on a listener of its own that its config names
+(`metrics_listen`): the address a service offers anyone else never answers
+`/metrics`. The install and the local stack give fleet control `:9100` and
+the relay `:9101`, on the host's own network. A label is a deployment, a
+route, a state or a status: never a server, a session or a request. The
+agent, the pool and the reader serve none yet, and no service sends traces
+(`lfm-i0p`).
+
+Most are read from what the service already keeps, when it is scraped:
+
+| Metric | Says |
+| --- | --- |
+| `fleet_relay_servers_connected` | Servers whose tunnels the relay holds |
+| `fleet_relay_capacity{deployment}` | Sessions the relay tells the node a deployment takes |
+| `fleet_relay_sessions_open{deployment}`, `fleet_relay_sessions_total{deployment}` | Sessions open now, and opened since the relay started |
+| `fleet_relay_metered_seconds_total{deployment}`, `fleet_relay_metered_requests_total{deployment}` | What the relay metered since it started |
+| `fleet_relay_usage_waiting_records` | Usage records kept and not yet delivered to fleet control |
+| `fleet_relay_catalog_revision` | The revision of fleet control's state the relay serves |
+| `fleet_relay_requests_total{route,method,code}`, `fleet_relay_request_duration_seconds{route}` | The node's requests to the relay |
+| `fleet_control_servers{state}` | Servers connected, not connected and retiring |
+| `fleet_control_instances{deployment,rotation}` | Instances in rotation, on probation and out |
+| `fleet_control_sessions{deployment}` | Sessions relays report |
+| `fleet_control_agents{state}` | Agents current, behind, draining, upgrading, unknown and not connected |
+| `fleet_control_revision` | The revision every change relays serve raises |
+| `fleet_control_api_requests_total{route,method,code}`, `fleet_control_api_request_duration_seconds{route}` | Control API requests |
+
+Both also serve Go's runtime and process metrics (`go_*`, `process_*`).
+
+Worth an alert:
+
+- `fleet_relay_capacity` at 0 for a deployment that should serve: no
+  instance of it is in rotation on a connected server.
+- `fleet_relay_usage_waiting_records` rising: fleet control is not taking
+  the relay's usage.
+- `fleet_relay_catalog_revision` behind `fleet_control_revision` for more
+  than a minute: the relay is not following fleet control.
+- `fleet_control_servers{state="not_connected"}` above what you expect.
+- `fleet_control_agents{state="behind"}` not falling after an upgrade.
+- `rate(fleet_control_api_requests_total{code=~"5.."}[5m])` above 0.
 
 `make up` boots a local stack per worktree, so an agent can check its own change
 against real logs (VictoriaLogs), and the node's metrics (VictoriaMetrics).

@@ -185,3 +185,7 @@ func (c *Control) Test(ctx context.Context, deploymentID string) (apptest.Test, 
 func (c *Control) DeleteTest(ctx context.Context, deploymentID string) error {
 	return c.notify(c.store.DeleteTest(ctx, deploymentID))
 }
+
+// Revision is the revision of fleet control's state, raised by every change
+// relays serve.
+func (c *Control) Revision(ctx context.Context) (int64, error) { return c.store.Revision(ctx) }

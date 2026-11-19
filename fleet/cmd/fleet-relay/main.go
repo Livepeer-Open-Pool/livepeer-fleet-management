@@ -28,6 +28,7 @@ import (
 	nodestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/store"
 	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/metrics"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/runtime"
@@ -105,6 +106,20 @@ func run(ctx context.Context, path string) error {
 	// the first heartbeat, and servers should be connected by then.
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	if cfg.MetricsListen != "" {
+		// The relay's own metrics, on a listener of their own.
+		reg := metrics.New()
+		runtime.Metrics(reg, fleet, meter, func() (int, error) {
+			waiting, err := outbox.Pending(1 << 30)
+			return len(waiting), err
+		}, time.Now)
+		handler = reg.HTTP("fleet_relay", handler)
+		l, err := net.Listen("tcp", cfg.MetricsListen)
+		if err != nil {
+			return err
+		}
+		go func() { _ = reg.Serve(runCtx, l, log) }()
+	}
 	failed := make(chan error, 2) // an endpoint stopping on its own ends the relay
 	runner, err := serve(cfg.Listen, handler, failed, cancel)
 	if err != nil {

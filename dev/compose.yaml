@@ -457,6 +457,7 @@ configs:
     content: |
       {
         "listen": ":8080",
+        "metrics_listen": ":9100",
         "database": "/var/lib/fleet-control/fleet.db",
         "api_token_file": "/run/secrets/api_token",
         "relay_token_file": "/run/secrets/relay_token",
@@ -470,6 +471,7 @@ configs:
       {
         "relay_id": "relay-1",
         "listen": ":7000",
+        "metrics_listen": ":9101",
         "tunnel_listen": ":7443",
         "quic_listen": ":7443",
         "tls_cert_file": "/etc/fleet/relay-tls.crt",
