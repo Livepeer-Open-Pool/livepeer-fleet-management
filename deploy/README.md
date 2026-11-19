@@ -51,7 +51,7 @@ put it there ([the console](#6-open-the-console)).
   (and AAAA) records lead to the host.
 - TCP 80 and 443, and UDP 443, open to the host.
 - The release to install: one of the repository's version tags, such as
-  `v0.1.0`.
+  `v0.2.0`.
 - For a node that charges: its chain account and settings, as for any
   `livepeer/node` orchestrator
   ([enable payments](../docs/references/livepeer-node/orchestrator.md#enable-payments)).
@@ -61,7 +61,7 @@ put it there ([the console](#6-open-the-console)).
 Take this folder from the release you install:
 
 ```sh
-git clone --depth 1 --branch v0.1.0 https://github.com/Livepeer-Open-Pool/livepeer-fleet-management.git
+git clone --depth 1 --branch v0.2.0 https://github.com/Livepeer-Open-Pool/livepeer-fleet-management.git
 cd livepeer-fleet-management/deploy
 ```
 
@@ -129,7 +129,7 @@ Take the fleet CLI from the release you installed, check it, and give it the
 API's address and your token:
 
 ```sh
-release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.1.0
+release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.2.0
 curl -fsSL --remote-name-all "$release/fleet-linux-amd64" "$release/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
 install -m 755 fleet-linux-amd64 fleet

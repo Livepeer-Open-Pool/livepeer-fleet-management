@@ -268,14 +268,14 @@ measurement runs, 10 s by default:
 
 ## Releasing
 
-Pushing a version tag, such as `v0.1.0`, publishes what the operator's
+Pushing a version tag, such as `v0.2.0`, publishes what the operator's
 installs run, the Fleet Manager ([deploy/README.md](../deploy/README.md)) and
 a region of Open Pool over it ([deploy/POOL.md](../deploy/POOL.md)), from
 `.github/workflows/release.yml`:
 
 - the images `registry.livepeer.tools/livepeer-open-pool/fleet-agent`, `fleet-control`,
   `fleet-relay` and `fleet-console`, and `pool`, `pool-admin`, `pool-member`
-  and `pool-site`, tagged `v0.1.0`, each built from its Dockerfile in `dev/`.
+  and `pool-site`, tagged `v0.2.0`, each built from its Dockerfile in `dev/`.
   `pool` holds the pool service, the redemption reader and the `openpool`
   CLI; `pool-admin` and `pool-member` come from one Dockerfile;
 - the fleet and openpool CLIs for Linux and macOS, on amd64 and arm64, with
@@ -286,6 +286,22 @@ a region of Open Pool over it ([deploy/POOL.md](../deploy/POOL.md)), from
 the release does not publish, or a guide there fetches a CLI the Makefile's
 `CLIS` does not list, and when the install names an image of ours anywhere
 but the registry the release pushes to.
+
+To cut a release:
+
+1. In one pull request, name the new tag wherever `deploy/` names a release:
+   `FLEET_VERSION` in `.env.example`, the tag the guide clones, the release
+   the guides fetch the CLIs from, and the example image in `CONFIG.md`.
+   `tools/release` fails while they name more than one, so a tag's own tree
+   installs that tag.
+2. Once it is merged and main's CI run has passed, a person pushes the tag
+   from main: `git tag v0.2.0 && git push origin v0.2.0`.
+3. Watch the release's run. Each image is then at the registry
+   (`curl https://registry.livepeer.tools/v2/livepeer-open-pool/fleet-agent/tags/list`),
+   and the CLIs on the tag's GitHub release.
+
+A tag is not moved once pushed: operators' hosts and members' servers pull
+by it. A fix is the next tag.
 
 The registry is the operator's own, `registry.livepeer.tools`, with our
 images under `livepeer-open-pool/`. Anyone pulls from it without a login, so

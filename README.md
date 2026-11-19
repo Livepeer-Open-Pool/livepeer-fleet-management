@@ -95,7 +95,7 @@ runs.
 | --- | --- | --- | --- |
 | [CI](.github/workflows/ci.yml) | `make check` | Every push to a branch, so each pull request's branch and main; and by hand | The operator's own runners |
 | [Nightly](.github/workflows/nightly.yml) | `make devnet` | 03:00 UTC each night; and by hand | The operator's own runners |
-| [Release](.github/workflows/release.yml) | Publishes the images and CLIs the installs use | A version tag, such as `v0.1.0` | GitHub's machines |
+| [Release](.github/workflows/release.yml) | Publishes the images and CLIs the installs use | A version tag, such as `v0.2.0` | GitHub's machines |
 
 The runners refuse pull requests' events, so a pull request shows the check
 of its branch's last commit, not of that commit merged with main.

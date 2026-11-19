@@ -158,7 +158,7 @@ Caddy gets the four new certificates within a minute. Then, with the
 `openpool` CLI from the release, as you took the fleet CLI:
 
 ```sh
-release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.1.0
+release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.2.0
 curl -fsSL --remote-name-all "$release/openpool-linux-amd64" "$release/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
 install -m 755 openpool-linux-amd64 openpool
