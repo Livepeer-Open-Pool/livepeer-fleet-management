@@ -37,6 +37,9 @@ type Rolling struct {
 	Connected      bool
 	Sessions       int
 	StatusRevision int64
+	// LastSeen is when a relay last reported its server, however long ago;
+	// zero if none ever did.
+	LastSeen time.Time
 }
 
 // Step is one thing a rollout pass does.
@@ -50,12 +53,24 @@ type Step struct{ ServerID, Action string }
 // done when its test puts it back in rotation, or after rolloutTimeout. An
 // instance nothing serves, or never given a spec, gets the current one at
 // once. An instance the operator holds is left alone.
+//
+// Unlike the fork's, a rollout leaves the last instance serving where it
+// is while another is around: connected, or reported within rolloutTimeout.
+// So a spec whose test fails stops at the instances that moved, and after a
+// relay starts again the first server back is not the first to go. A lone
+// instance moves, and so does one whose fellows are long gone.
 func Plan(current string, instances []Rolling, now time.Time) []Step {
 	var plan []Step
-	running := 0
+	running, serving, around := 0, 0, 0
 	for _, in := range instances {
 		if in.Connected {
 			running++
+		}
+		if in.serves() {
+			serving++
+		}
+		if in.Connected || (!in.LastSeen.IsZero() && now.Sub(in.LastSeen) < rolloutTimeout) {
+			around++
 		}
 	}
 	limit := max(1, (running+3)/4)
@@ -92,11 +107,22 @@ func Plan(current string, instances []Rolling, now time.Time) []Step {
 		if moving >= limit {
 			break
 		}
+		if in.serves() {
+			if serving == 1 && around > 1 {
+				continue // the last one serving waits for another
+			}
+			serving--
+		}
 		plan = append(plan, Step{in.ServerID, StepHold})
 		moving++
 	}
 	return plan
 }
+
+// serves says the instance takes sessions now: in rotation, on a connected
+// server. One on its way to another spec is out of rotation until its test
+// puts it back.
+func (in Rolling) serves() bool { return in.Connected && in.Rotation == types.InRotation }
 
 // State is where a rollout to current has the instance, for whoever watches
 // it; the Rollout states of types.
@@ -133,7 +159,7 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 	if err != nil {
 		return nil, err
 	}
-	servers, err := c.Servers(ctx) // with only the status relays confirm lately
+	servers, err := c.store.Servers(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -141,7 +167,7 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 	var done []Moved
 	for _, d := range deployments {
 		current := d.Spec().Key()
-		instances := rolling(d.ID, servers)
+		instances := c.rolling(d.ID, servers)
 		for _, step := range Plan(current, instances, now) {
 			if err := c.take(ctx, step, d.ID, current, moving(instances, step.ServerID), now); err != nil {
 				return done, err
@@ -152,18 +178,21 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 	return done, nil
 }
 
-// rolling is what a rollout knows of each instance of a deployment. One
-// leaving its server only finishes its sessions, so it is no part of one.
-func rolling(deployment string, servers []types.Server) []Rolling {
+// rolling is what a rollout knows of each instance of a deployment, from
+// servers as the store has them: it goes by a status only while relays
+// confirm it, and remembers when each server was last reported. One leaving
+// its server only finishes its sessions, so it is no part of one.
+func (c *Control) rolling(deployment string, servers []types.Server) []Rolling {
 	var instances []Rolling
-	for _, s := range servers {
+	for _, kept := range servers {
+		s := c.withFreshStatus(kept)
 		for _, in := range s.Instances {
 			if in.DeploymentID != deployment || in.Leaving() {
 				continue
 			}
 			instances = append(instances, Rolling{ServerID: s.ID, Deployed: in.Deployed, Rotation: in.Rotation, Hold: in.Hold,
 				UpgradingSince: in.UpgradingSince, UpgradeRevision: in.UpgradeRevision, Connected: s.Status.RelayID != "",
-				Sessions: s.Status.Instances[deployment], StatusRevision: s.Status.Revision})
+				Sessions: s.Status.Instances[deployment], StatusRevision: s.Status.Revision, LastSeen: kept.LastSeenAt})
 		}
 	}
 	return instances
@@ -177,7 +206,7 @@ func (c *Control) Rollouts(ctx context.Context) ([]types.Rollout, error) {
 	if err != nil {
 		return nil, err
 	}
-	servers, err := c.Servers(ctx)
+	servers, err := c.store.Servers(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -186,7 +215,7 @@ func (c *Control) Rollouts(ctx context.Context) ([]types.Rollout, error) {
 	for _, d := range deployments {
 		current := d.Spec().Key()
 		r := types.Rollout{DeploymentID: d.ID, Instances: []types.RolloutInstance{}}
-		for _, in := range rolling(d.ID, servers) {
+		for _, in := range c.rolling(d.ID, servers) {
 			at := types.RolloutInstance{ServerID: in.ServerID, State: in.State(current), Rotation: in.Rotation, Sessions: in.Sessions}
 			if !in.UpgradingSince.IsZero() {
 				at.MovingFor = max(0, now.Sub(in.UpgradingSince))

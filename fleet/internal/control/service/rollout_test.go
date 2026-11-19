@@ -69,8 +69,14 @@ func TestAMovedInstanceIsDoneWhenItsTestPutsItBackOrItTakesTooLong(t *testing.T)
 	if got := steps(service.Plan("v2", []service.Rolling{back, on("2", 0)}, t0.Add(time.Minute))); !slices.Equal(got, []string{"done gpu-1", "hold gpu-2"}) {
 		t.Fatalf("back in rotation, it is done, and the next goes: %v", got)
 	}
-	if got := steps(service.Plan("v2", []service.Rolling{moved, on("2", 0)}, t0.Add(15*time.Minute))); !slices.Equal(got, []string{"done gpu-1", "hold gpu-2"}) {
+	late := t0.Add(15 * time.Minute)
+	if got := steps(service.Plan("v2", []service.Rolling{moved, on("2", 0), on("3", 0)}, late)); !slices.Equal(got, []string{"done gpu-1", "hold gpu-2"}) {
 		t.Fatalf("after 15 minutes the rollout moves on: %v", got)
+	}
+	// The fork moved on whatever was left. Here the last instance serving
+	// stays, so a spec that fails its test does not take the deployment down.
+	if got := steps(service.Plan("v2", []service.Rolling{moved, on("2", 0)}, late)); !slices.Equal(got, []string{"done gpu-1"}) {
+		t.Fatalf("after 15 minutes it is done with gpu-1, and gpu-2, which alone serves, stays: %v", got)
 	}
 }
 

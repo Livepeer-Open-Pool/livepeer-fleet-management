@@ -251,6 +251,15 @@ rotation, given the new spec once its relay reports no session left on it,
 and is done when its test puts it back in rotation, or after 15 minutes. An
 instance nothing serves moves at once, and one the operator holds stays.
 
+A rollout never takes the last instance serving a deployment while another
+is around: connected, or reported by a relay in the last 15 minutes. So a
+spec whose test fails stops there, with the deployment still served on the
+old spec, and after a relay starts again the first server back is not the
+first to go. An instance that serves nothing, being out of rotation, moves
+first. A lone instance moves, since there is nothing to wait for, and so
+does one whose fellows have been gone 15 minutes: fleet control keeps when a
+relay last reported each server, after its status is gone.
+
 The signed desired state may name the image the agent itself should run
 (`x-fleet-agent-image`, a key Compose passes over). An agent that runs
 another pulls it, lets go of its tunnel, since a relay holds one tunnel a

@@ -300,7 +300,7 @@ func (s *Store) ServerByCredential(ctx context.Context, credentialSHA256 string)
 func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types.Server, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.owner_id, s.created_at, s.retiring_revision, s.retiring_at,
 		  coalesce(st.relay_id, ''), coalesce(st.sessions, 0), coalesce(st.revision, 0), coalesce(st.seen_at, ''),
-		  coalesce(st.instances, '{}'), coalesce(st.agent_image, ''),
+		  coalesce(st.instances, '{}'), coalesce(st.agent_image, ''), coalesce(st.seen_at, s.last_seen_at),
 		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes, a.deployed, a.upgrading_since, a.upgrade_revision,
 		  a.leaving_since, a.leaving_revision, a.capacity
 		FROM servers s LEFT JOIN assignments a ON a.server_id = s.id LEFT JOIN server_status st ON st.server_id = s.id `+where+`
@@ -312,12 +312,12 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 	out := []types.Server{}
 	for rows.Next() {
 		var srv types.Server
-		var created, retiringAt, seenAt, instances string
+		var created, retiringAt, seenAt, lastSeen, instances string
 		var deployment, rotation, reason, deployed, since, leavingSince sql.NullString
 		var hold sql.NullBool
 		var failures, passes, upgradeRevision, leavingRevision, capacity sql.NullInt64
 		if err := rows.Scan(&srv.ID, &srv.OwnerID, &created, &srv.RetiringRevision, &retiringAt,
-			&srv.Status.RelayID, &srv.Status.Sessions, &srv.Status.Revision, &seenAt, &instances, &srv.Status.AgentImage,
+			&srv.Status.RelayID, &srv.Status.Sessions, &srv.Status.Revision, &seenAt, &instances, &srv.Status.AgentImage, &lastSeen,
 			&deployment, &rotation, &hold, &reason, &failures, &passes, &deployed, &since, &upgradeRevision,
 			&leavingSince, &leavingRevision, &capacity); err != nil {
 			return nil, err
@@ -331,6 +331,9 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 				return nil, err
 			}
 			if srv.Status.SeenAt, err = parseOptional(seenAt); err != nil {
+				return nil, err
+			}
+			if srv.LastSeenAt, err = parseOptional(lastSeen); err != nil {
 				return nil, err
 			}
 			if err := json.Unmarshal([]byte(instances), &srv.Status.Instances); err != nil {
