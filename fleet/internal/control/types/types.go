@@ -112,6 +112,9 @@ type Server struct {
 	RetiringRevision int64
 	RetiringAt       time.Time
 	Status           Status // as its relay last reported it; zero if none has
+	// LastSeenAt is when a relay last reported it, whether or not one has
+	// it now; zero if none ever did.
+	LastSeenAt time.Time
 }
 
 // Status is a server as the relay holding its tunnel last reported it.

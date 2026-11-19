@@ -10,8 +10,9 @@ import (
 )
 
 // RecordStatus keeps what a relay reported at seen: the servers connected to
-// it now. A server it reported before and lists no longer has left it. A
-// server fleet control does not have is ignored. It changes nothing relays
+// it now. A server it reported before and lists no longer has left it: its
+// status goes, and when it was last reported is kept. A server fleet control
+// does not have is ignored. It changes nothing relays
 // serve, so the revision stays.
 func (s *Store) RecordStatus(ctx context.Context, relayID string, revision int64, servers []types.ServerStatus, seen time.Time) error {
 	listed := make([]string, 0, len(servers))
@@ -23,8 +24,12 @@ func (s *Store) RecordStatus(ctx context.Context, relayID string, revision int64
 		return err
 	}
 	return s.tx(ctx, func(tx *sql.Tx) error {
-		if _, err := tx.Exec(`DELETE FROM server_status WHERE relay_id = ? AND server_id NOT IN (SELECT value FROM json_each(?))`,
-			relayID, string(keep)); err != nil {
+		const left = `relay_id = ? AND server_id NOT IN (SELECT value FROM json_each(?))`
+		if _, err := tx.Exec(`UPDATE servers SET last_seen_at = (SELECT seen_at FROM server_status WHERE server_id = servers.id)
+			WHERE id IN (SELECT server_id FROM server_status WHERE `+left+`)`, relayID, string(keep)); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM server_status WHERE `+left, relayID, string(keep)); err != nil {
 			return err
 		}
 		for _, srv := range servers {

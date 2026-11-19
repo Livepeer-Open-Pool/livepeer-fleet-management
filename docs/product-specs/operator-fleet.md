@@ -87,10 +87,13 @@ does not want to keep a static list of them in the node's configuration.
 9. **Change what a deployment runs.** Dana puts the deployment again with a
    new image, command or port. Its instances move a quarter at a time, idle
    ones first: each stops taking sessions, finishes those it has, is given
-   the new spec, and returns once its test passes. She follows it with
-   `fleet rollouts`, or on the console's deployments page, which says how
-   many instances are done and where each of the others is, and asks again
-   every few seconds while one is on its way.
+   the new spec, and returns once its test passes. The last one serving
+   waits until another does, so a spec that fails its test does not take the
+   deployment down. She follows it with `fleet rollouts`, or on the
+   console's deployments page, which says how many instances are done and
+   where each of the others is, and asks again every few seconds while one
+   is on its way.
+   `TestTheOnlyInstanceServingWaitsWhileAnotherIsConnected`,
    `TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish`,
    `TestTheOperatorReadsHowFarARolloutHasGot`; console: 'shows a rollout
    moving an instance to a new spec: finishing its session, waiting for its
