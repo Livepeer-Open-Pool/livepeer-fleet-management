@@ -318,7 +318,7 @@ func installPool(t *testing.T) *installedPool {
 		"NODE_HOST=node.fleet.test", "RELAY_HOST=relay.fleet.test", "RELAY_QUIC_HOST=relay-quic.fleet.test", "ACME_EMAIL=ops@fleet.test",
 		"FLEET_VERSION=" + in.version, "CERT_ISSUER=internal", "HTTPS_PORT=" + in.https, "HTTP_PORT=" + fmt.Sprint(freePort(t)),
 		"QUIC_PORT=" + fmt.Sprint(quic), "CONTROL_PORT=" + in.controlPort, "CONSOLE_PORT=" + fmt.Sprint(freePort(t)),
-		fmt.Sprintf("FLEET_SUBNET=10.%d.%d.0/24", 100+registry%100, registry%250),
+		"FLEET_SUBNET=" + installSubnet(t),
 		// The pool's, as deploy/POOL.md has them; test.yaml is the test's own layer.
 		"COMPOSE_FILE=compose.yaml:pool.yaml:sites.yaml:test.yaml",
 		"POOL_HOST=pool.fleet.test", "REGION_ID=us-east", "REGION_NAME=US East", "OPERATOR_EMAIL=ops@fleet.test",
@@ -358,6 +358,7 @@ func installPool(t *testing.T) *installedPool {
 		if t.Failed() {
 			out, _ := in.compose(time.Minute, "logs", "--no-color")
 			t.Logf("logs of %s:\n%s", in.project, out)
+			t.Logf("the daemon's networks:\n%s", networks())
 		}
 		_, _ = in.compose(3*time.Minute, "down", "--volumes", "--remove-orphans")
 		for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent", "pool", "pool-admin", "pool-member", "pool-site"} {
