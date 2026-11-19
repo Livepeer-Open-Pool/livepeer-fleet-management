@@ -237,7 +237,7 @@ func TestAPublicKeyIsWrittenInOneLine(t *testing.T) {
 // control wants it to move; Docker Compose reads the key as an extension and
 // does nothing with it.
 func TestTheFileNamesTheAgentsImageWhenItShouldMove(t *testing.T) {
-	const agent = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	const agent = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1"
 	data, err := desired.Generate(desired.Spec{AgentImage: agent})
 	if err != nil {
 		t.Fatal(err)

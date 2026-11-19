@@ -1,6 +1,7 @@
 // Package release checks that a version tag publishes what the operator's
 // install names: every image of ours in deploy's Compose files, the agent's
-// in fleet control's config among them, and every CLI its guides fetch.
+// in fleet control's config among them, at the registry the release pushes
+// to, and every CLI its guides fetch.
 package release
 
 import (
@@ -16,11 +17,18 @@ const (
 	install  = "deploy"
 	workflow = ".github/workflows/release.yml"
 	makefile = "Makefile"
+	// Where our images are published: the operator's registry, and under
+	// it the organization's name.
+	registry = "registry.livepeer.tools"
+	ours     = "livepeer-open-pool"
 )
 
 var (
-	// An image of ours, as the install names it: ghcr.io/livepeer-open-pool/<name>:<tag>.
-	named = regexp.MustCompile(`ghcr\.io/livepeer-open-pool/([a-z0-9-]+):`)
+	// An image of ours, as the install names it:
+	// <registry>/livepeer-open-pool/<name>:<tag>.
+	named = regexp.MustCompile(`([a-z0-9][a-z0-9.:-]*)/` + ours + `/([a-z0-9-]+):`)
+	// A registry the release names our images at, whatever follows.
+	pushed = regexp.MustCompile(`([a-z0-9][a-z0-9.:-]*)/` + ours + `/`)
 	// An image the release builds, as its matrix lists it; an entry may go
 	// on, with the build argument its Dockerfile takes.
 	built = regexp.MustCompile(`(?m)^\s*-\s*\{image:\s*([a-z0-9-]+),\s*dockerfile:\s*([^\s,}]+)\s*[,}]`)
@@ -48,6 +56,15 @@ func Check(root string) ([]string, error) {
 	if len(published) == 0 {
 		problems = append(problems, fmt.Sprintf("%s publishes no image: list each as - {image: <name>, dockerfile: <path>}", workflow))
 	}
+	to := names(pushed, 1, string(release))
+	if !contains(to, registry) {
+		problems = append(problems, fmt.Sprintf("%s does not push to %s/%s", workflow, registry, ours))
+	}
+	for _, host := range to {
+		if host != registry {
+			problems = append(problems, fmt.Sprintf("%s pushes to %s/%s, not %s/%s", workflow, host, ours, registry, ours))
+		}
+	}
 	layers, err := read(root, "*.yaml")
 	if err != nil {
 		return nil, err
@@ -56,9 +73,14 @@ func Check(root string) ([]string, error) {
 		return nil, fmt.Errorf("%s holds no Compose file", install)
 	}
 	for _, file := range sorted(layers) {
-		for _, name := range names(named, layers[file]) {
+		for _, m := range named.FindAllStringSubmatch(layers[file], -1) {
+			if host, name := m[1], m[2]; host != registry {
+				problems = append(problems, fmt.Sprintf("%s names %s/%s/%s: our images are published at %s/%s", file, host, ours, name, registry, ours))
+			}
+		}
+		for _, name := range names(named, 2, layers[file]) {
 			if !published[name] {
-				problems = append(problems, fmt.Sprintf("%s names ghcr.io/livepeer-open-pool/%s, which %s does not publish", file, name, workflow))
+				problems = append(problems, fmt.Sprintf("%s names %s/%s/%s, which %s does not publish", file, registry, ours, name, workflow))
 			}
 		}
 	}
@@ -74,7 +96,7 @@ func Check(root string) ([]string, error) {
 		}
 	}
 	for _, file := range sorted(guides) {
-		for _, name := range names(fetched, guides[file]) {
+		for _, name := range names(fetched, 1, guides[file]) {
 			if !contains(builds, name) {
 				problems = append(problems, fmt.Sprintf("%s fetches %s-linux-amd64, which make cli-binaries does not build: %s's CLIS are %s",
 					file, name, makefile, strings.Join(builds, " ")))
@@ -101,11 +123,11 @@ func read(root, pattern string) (map[string]string, error) {
 	return files, nil
 }
 
-// names are what pattern's first group matched in text, each once, in order.
-func names(pattern *regexp.Regexp, text string) []string {
+// names are what pattern's group matched in text, each once, in order.
+func names(pattern *regexp.Regexp, group int, text string) []string {
 	set := map[string]bool{}
 	for _, m := range pattern.FindAllStringSubmatch(text, -1) {
-		set[m[1]] = true
+		set[m[group]] = true
 	}
 	out := make([]string, 0, len(set))
 	for k := range set {

@@ -361,13 +361,13 @@ func installPool(t *testing.T) *installedPool {
 		}
 		_, _ = in.compose(3*time.Minute, "down", "--volumes", "--remove-orphans")
 		for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent", "pool", "pool-admin", "pool-member", "pool-site"} {
-			_ = exec.Command("docker", "image", "rm", "ghcr.io/livepeer-open-pool/"+image+":"+in.version).Run()
+			_ = exec.Command("docker", "image", "rm", "registry.livepeer.tools/livepeer-open-pool/"+image+":"+in.version).Run()
 		}
 	})
 	// The agent's image is not a service of the host's: the release builds it
 	// from the same Dockerfile.
 	if out, err := exec.Command("docker", "build", "--quiet", "--file", filepath.Join(root, "dev", "agent.Dockerfile"),
-		"--tag", "ghcr.io/livepeer-open-pool/fleet-agent:"+in.version, root).CombinedOutput(); err != nil {
+		"--tag", "registry.livepeer.tools/livepeer-open-pool/fleet-agent:"+in.version, root).CombinedOutput(); err != nil {
 		t.Fatalf("building the agent's image: %v\n%s", err, out)
 	}
 

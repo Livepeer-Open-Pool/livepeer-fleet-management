@@ -61,7 +61,7 @@ func fleetControl(t *testing.T) string {
 		"api_token_file":   file("api_token", operatorToken),
 		"relay_token_file": file("relay_token", relayToken),
 		"signing_key_file": filepath.Join(dir, "signing.key"),
-		"agent":            map[string]string{"image": "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0", "relay_url": "wss://relay.example/tunnel"},
+		"agent":            map[string]string{"image": "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0", "relay_url": "wss://relay.example/tunnel"},
 	})
 	if err != nil {
 		t.Fatal(err)

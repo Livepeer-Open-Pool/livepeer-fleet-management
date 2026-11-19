@@ -26,7 +26,7 @@ import (
 // image stands in for the apps' images until servers run what fleet control
 // assigns them (lfm-6sx.3): the local stack's agents still start no
 // containers.
-const image = "ghcr.io/livepeer-open-pool/fakeapp@sha256:0000000000000000000000000000000000000000000000000000000000000000"
+const image = "registry.livepeer.tools/livepeer-open-pool/fakeapp@sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
 // echoEnvelope is echo's envelope, in the live runner standard's form, for the
 // node to show in discovery as the relay registered it. The others have none.

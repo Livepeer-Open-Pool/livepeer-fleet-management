@@ -13,14 +13,14 @@ services:
   # The operator's site: every region's applications, members, payouts,
   # terms and fleet. The operator signs in with a code the pool mails.
   admin:
-    image: ghcr.io/livepeer-open-pool/pool-admin:${FLEET_VERSION}
+    image: registry.livepeer.tools/livepeer-open-pool/pool-admin:${FLEET_VERSION}
     environment:
       POOL_REGIONS: ${POOL_REGIONS:?set POOL_REGIONS in .env}
     restart: unless-stopped
 
   # Applicants' and members' site. They sign in with their wallet.
   member:
-    image: ghcr.io/livepeer-open-pool/pool-member:${FLEET_VERSION}
+    image: registry.livepeer.tools/livepeer-open-pool/pool-member:${FLEET_VERSION}
     environment:
       POOL_REGIONS: ${POOL_REGIONS}
     restart: unless-stopped
@@ -28,7 +28,7 @@ services:
   # The public site, which renders its pages when it starts, with the
   # regions, the member site and its own address.
   site:
-    image: ghcr.io/livepeer-open-pool/pool-site:${FLEET_VERSION}
+    image: registry.livepeer.tools/livepeer-open-pool/pool-site:${FLEET_VERSION}
     environment:
       POOL_REGIONS: ${POOL_REGIONS}
       MEMBER_SITE: https://${MEMBER_HOST:?set MEMBER_HOST in .env}${PUBLIC_PORT_SUFFIX:-}

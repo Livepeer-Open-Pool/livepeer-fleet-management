@@ -2,7 +2,7 @@
 # /config.json naming fleet control, the page at each of the console's
 # addresses, and the Content-Security-Policy with fleet control's origin,
 # which FLEET_API_URL gives. Published on each version tag as
-# ghcr.io/livepeer-open-pool/fleet-console. Its context is the repository,
+# registry.livepeer.tools/livepeer-open-pool/fleet-console. Its context is the repository,
 # narrowed by console.Dockerfile.dockerignore to what the build reads.
 FROM node:24.22.1-alpine AS build
 # The same pnpm as web/package.json's packageManager field.

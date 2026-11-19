@@ -24,7 +24,7 @@ a setting a config still reads.
 | `signing_key_file` | yes | The key servers' desired state is signed with, an absolute path; made the first time. Losing it means starting every agent again. |
 | `console_origins` | no | The origins the console is served from, which may call the API from a browser. None by default. |
 | `agent` | no | How servers' owners start the fleet agent; with it, each credential comes with the command that does. Its settings follow. |
-| `image` | with `agent` | The agent's image, such as `ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1`. Also the image fleet control moves running agents to. |
+| `image` | with `agent` | The agent's image, such as `registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1`. Also the image fleet control moves running agents to. |
 | `relay_url` | with `agent` | The relays' public tunnel endpoint, `wss://`. |
 | `relay_quic` | no | Their public QUIC address, `host:port`. |
 | `relay_ca_file` | no | Certificates, PEM, that agents trust the relays' QUIC by, for a certificate no public authority signed. |

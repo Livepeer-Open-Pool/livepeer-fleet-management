@@ -96,7 +96,7 @@ func (c *control) handler(t *testing.T) http.Handler {
 		c.issued++
 		credential := fmt.Sprintf("%064x", c.issued)
 		answer(w, http.StatusOK, contracts.ServerCredential{Server: s, Credential: credential,
-			AgentCommand: "docker run -e FLEET_CREDENTIAL=" + credential + " ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"})
+			AgentCommand: "docker run -e FLEET_CREDENTIAL=" + credential + " registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0"})
 	})
 	hold := func(w http.ResponseWriter, r *http.Request, change func(*contracts.Instance)) {
 		s, ok := c.servers[r.PathValue("id")]
@@ -288,7 +288,7 @@ func TestTheFleetClientReadsAServerAndReplacesItsCredential(t *testing.T) {
 		t.Fatalf("%+v, %v", results, err)
 	}
 	credential, command, err := fleet.ReplaceCredential(ctx, "5b0e7d2a91c4-1")
-	if err != nil || credential != fmt.Sprintf("%064x", 1) || command != "docker run -e FLEET_CREDENTIAL="+credential+" ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0" {
+	if err != nil || credential != fmt.Sprintf("%064x", 1) || command != "docker run -e FLEET_CREDENTIAL="+credential+" registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0" {
 		t.Fatalf("%q, %q, %v", credential, command, err)
 	}
 

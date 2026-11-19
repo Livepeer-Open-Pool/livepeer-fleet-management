@@ -49,7 +49,7 @@ type Config struct {
 
 // Agent is the image servers' owners run, and the relays it dials.
 type Agent struct {
-	Image     string `json:"image"`      // such as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0
+	Image     string `json:"image"`      // such as registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0
 	RelayURL  string `json:"relay_url"`  // the relays' public tunnel endpoint, wss://; ws:// only on a private network, as the local stack's
 	RelayQUIC string `json:"relay_quic"` // their public QUIC address, host:port; optional
 	// RelayCAFile holds the certificates, PEM, that agents trust the relays'
@@ -97,7 +97,7 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 	if cfg.Agent != (Agent{}) {
 		switch {
 		case !agentImage.MatchString(cfg.Agent.Image):
-			return Config{}, fmt.Errorf("fleet control config: agent image %q must be an image reference, as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0", cfg.Agent.Image)
+			return Config{}, fmt.Errorf("fleet control config: agent image %q must be an image reference, as registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0", cfg.Agent.Image)
 		case !agentRelay.MatchString(cfg.Agent.RelayURL):
 			return Config{}, fmt.Errorf("fleet control config: agent relay_url %q must be the relays' wss:// tunnel address", cfg.Agent.RelayURL)
 		case cfg.Agent.RelayQUIC != "" && !agentQUIC.MatchString(cfg.Agent.RelayQUIC):

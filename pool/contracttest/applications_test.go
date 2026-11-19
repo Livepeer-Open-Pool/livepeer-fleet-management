@@ -235,7 +235,7 @@ func TestAMembersCredentialAndTheServersTheyAskForGoThroughFleetControl(t *testi
 	}
 	// It comes with the command that starts the fleet agent with it.
 	if !strings.HasPrefix(command, "docker run ") || !strings.Contains(command, " -e FLEET_SERVER_ID="+big+" ") ||
-		!strings.Contains(command, " -e FLEET_CREDENTIAL="+first+" ") || !strings.HasSuffix(command, " ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0") {
+		!strings.Contains(command, " -e FLEET_CREDENTIAL="+first+" ") || !strings.HasSuffix(command, " registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0") {
 		t.Fatalf("the command: %s", command)
 	}
 	if got := credentialHash(t, control, big); got != sha(first) {

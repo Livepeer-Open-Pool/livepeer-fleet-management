@@ -273,7 +273,7 @@ installs run, the Fleet Manager ([deploy/README.md](../deploy/README.md)) and
 a region of Open Pool over it ([deploy/POOL.md](../deploy/POOL.md)), from
 `.github/workflows/release.yml`:
 
-- the images `ghcr.io/livepeer-open-pool/fleet-agent`, `fleet-control`,
+- the images `registry.livepeer.tools/livepeer-open-pool/fleet-agent`, `fleet-control`,
   `fleet-relay` and `fleet-console`, and `pool`, `pool-admin`, `pool-member`
   and `pool-site`, tagged `v0.1.0`, each built from its Dockerfile in `dev/`.
   `pool` holds the pool service, the redemption reader and the `openpool`
@@ -284,9 +284,16 @@ a region of Open Pool over it ([deploy/POOL.md](../deploy/POOL.md)), from
 
 `tools/release` fails when a Compose file in `deploy/` names an image of ours
 the release does not publish, or a guide there fetches a CLI the Makefile's
-`CLIS` does not list. The first push of each image creates its package
-private: make each of the eight public in the organization's package
-settings, so operators and servers can pull it.
+`CLIS` does not list, and when the install names an image of ours anywhere
+but the registry the release pushes to.
+
+The registry is the operator's own, `registry.livepeer.tools`, with our
+images under `livepeer-open-pool/`. Anyone pulls from it without a login, so
+operators and servers need none. It takes a push without a login too, so the
+release holds no credential for it, and it stands behind Cloudflare, which
+refuses a request over 100 MB: a layer that large cannot be pushed. The
+largest layer of `v0.1.0` is 57 MB, the public site's. What an open push
+means for whoever pulls is in [Security](../docs/SECURITY.md#trust-boundaries).
 
 Fleet control's config names the agent's image, with the relays' public
 addresses, and every new credential comes with the command that starts the
@@ -294,7 +301,7 @@ agent:
 
 ```json
 "agent": {
-  "image": "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0",
+  "image": "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0",
   "relay_url": "wss://relay.us-east.example.com/tunnel",
   "relay_quic": "relay.us-east.example.com:443",
   "relay_ca_file": "/etc/fleet/relay-quic.pem"

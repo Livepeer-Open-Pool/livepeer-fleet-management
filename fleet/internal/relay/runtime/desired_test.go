@@ -22,7 +22,7 @@ import (
 func TestAnAgentTakesTheStateTheRelayHandsIt(t *testing.T) {
 	public, key, _ := ed25519.GenerateKey(rand.Reader)
 	keeper := &agentservice.Keeper{Key: public, ServerID: "gpu-1", Store: agentstore.NewStateFile(t.TempDir()), Log: quiet()}
-	const image = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	const image = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1"
 	link := app(t, agentruntime.DesiredState(keeper, image, quiet()).ServeHTTP)
 	file, _ := desired.Generate(desired.Spec{})
 	t0 := time.Unix(1_800_000_000, 0)

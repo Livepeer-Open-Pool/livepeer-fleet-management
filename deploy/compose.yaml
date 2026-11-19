@@ -46,7 +46,7 @@ services:
   # Fleet control: servers, credentials, deployments, prices and usage, on
   # SQLite. Its API is the operator's, on 127.0.0.1 only.
   fleet-control:
-    image: ghcr.io/livepeer-open-pool/fleet-control:${FLEET_VERSION:?set FLEET_VERSION in .env}
+    image: registry.livepeer.tools/livepeer-open-pool/fleet-control:${FLEET_VERSION:?set FLEET_VERSION in .env}
     command: ["-config", "/etc/fleet/control.json"]
     configs:
       - source: control
@@ -64,7 +64,7 @@ services:
   # connected to it, and takes their tunnels: WebSockets through Caddy, and
   # QUIC itself, with the certificate the agent command carries.
   relay:
-    image: ghcr.io/livepeer-open-pool/fleet-relay:${FLEET_VERSION}
+    image: registry.livepeer.tools/livepeer-open-pool/fleet-relay:${FLEET_VERSION}
     command: ["-config", "/etc/fleet/relay.json"]
     configs:
       - source: relay
@@ -83,7 +83,7 @@ services:
 
   # The fleet console, on 127.0.0.1 only, calling fleet control's API there.
   console:
-    image: ghcr.io/livepeer-open-pool/fleet-console:${FLEET_VERSION}
+    image: registry.livepeer.tools/livepeer-open-pool/fleet-console:${FLEET_VERSION}
     environment:
       FLEET_API_URL: http://127.0.0.1:${CONTROL_PORT:-8080}
     ports:
@@ -164,7 +164,7 @@ configs:
         "signing_key_file": "/var/lib/fleet-control/signing.key",
         "console_origins": ["http://127.0.0.1:${CONSOLE_PORT:-8081}"],
         "agent": {
-          "image": "ghcr.io/livepeer-open-pool/fleet-agent:${FLEET_VERSION}",
+          "image": "registry.livepeer.tools/livepeer-open-pool/fleet-agent:${FLEET_VERSION}",
           "relay_url": "wss://${RELAY_HOST}:${HTTPS_PORT:-443}/tunnel",
           "relay_quic": "${RELAY_QUIC_HOST:-${RELAY_HOST}}:${QUIC_PORT:-443}",
           "relay_ca_file": "/etc/fleet/relay-quic.crt"

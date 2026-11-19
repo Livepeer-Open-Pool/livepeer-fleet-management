@@ -1,1 +1,1 @@
-{"relay_id":"relay-1","revision":12,"servers":[{"server_id":"gpu-1","sessions":2,"instances":[{"deployment_id":"chat","sessions":2}],"agent_image":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"},{"server_id":"gpu-2","sessions":0,"instances":[],"agent_image":""}]}
+{"relay_id":"relay-1","revision":12,"servers":[{"server_id":"gpu-1","sessions":2,"instances":[{"deployment_id":"chat","sessions":2}],"agent_image":"registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1"},{"server_id":"gpu-2","sessions":0,"instances":[],"agent_image":""}]}

@@ -11,7 +11,7 @@ import (
 )
 
 func TestEachCredentialComesWithTheCommandThatStartsTheAgent(t *testing.T) {
-	setup := types.AgentSetup{Image: "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0", RelayURL: "wss://relay.example/tunnel",
+	setup := types.AgentSetup{Image: "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0", RelayURL: "wss://relay.example/tunnel",
 		RelayQUIC: "relay.example:443"}
 	a := controlAPIWith(t, setup)
 	key := desired.EncodePublicKey(a.key.Public().(ed25519.PublicKey))

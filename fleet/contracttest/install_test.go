@@ -128,7 +128,7 @@ func (in *installed) upgrade(agents ...string) {
 	t.Helper()
 	next := in.version + "-next"
 	for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent"} {
-		from, to := "ghcr.io/livepeer-open-pool/"+image+":"+in.version, "ghcr.io/livepeer-open-pool/"+image+":"+next
+		from, to := "registry.livepeer.tools/livepeer-open-pool/"+image+":"+in.version, "registry.livepeer.tools/livepeer-open-pool/"+image+":"+next
 		if out, err := exec.Command("docker", "tag", from, to).CombinedOutput(); err != nil {
 			t.Fatalf("tagging %s as the next release: %v\n%s", from, err, out)
 		}
@@ -165,7 +165,7 @@ func (in *installed) upgrade(agents ...string) {
 			}
 		}
 	}()
-	want := "ghcr.io/livepeer-open-pool/fleet-agent:" + next
+	want := "registry.livepeer.tools/livepeer-open-pool/fleet-agent:" + next
 	waitFor(t, "fleet control to move both agents to the next release, and their servers back into rotation", 8*time.Minute, func() bool {
 		return strings.Count(in.cli("agents"), want+"  current") == 2 && strings.Count(in.cli("servers"), "echo:in") == 2
 	})
@@ -254,13 +254,13 @@ func install(t *testing.T) *installed {
 		}
 		_, _ = in.compose(3*time.Minute, "down", "--volumes", "--remove-orphans")
 		for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent"} {
-			_ = exec.Command("docker", "image", "rm", "ghcr.io/livepeer-open-pool/"+image+":"+in.version).Run()
+			_ = exec.Command("docker", "image", "rm", "registry.livepeer.tools/livepeer-open-pool/"+image+":"+in.version).Run()
 		}
 	})
 	// The agent's image is not a service of the host's: the release builds it
 	// from the same Dockerfile.
 	agent := exec.Command("docker", "build", "--quiet", "--file", filepath.Join(root, "dev", "agent.Dockerfile"),
-		"--tag", "ghcr.io/livepeer-open-pool/fleet-agent:"+in.version, root)
+		"--tag", "registry.livepeer.tools/livepeer-open-pool/fleet-agent:"+in.version, root)
 	if out, err := agent.CombinedOutput(); err != nil {
 		t.Fatalf("building the agent's image: %v\n%s", err, out)
 	}
