@@ -182,3 +182,30 @@ func TestDeliversWhatItReadsUntilThePoolHasIt(t *testing.T) {
 		t.Fatalf("got %v; the pool has %s", got[7], l.received())
 	}
 }
+
+// The reader keeps count of what it did, for its metrics to read: what it
+// delivered, what waits for the pool, what the contract refused, and when
+// it last read the node's database.
+func TestTheReaderKeepsCountOfWhatItDid(t *testing.T) {
+	p := &payments{migrations: types.TestedMigrations, tickets: []types.Redemption{ticket("0xa", 0), ticket("0xbad", 1)}}
+	l := &ledger{}
+	logs := &logs{}
+	ticks := make(chan time.Time)
+	progress := &runtime.Progress{}
+	go func() {
+		_ = runtime.RunWith(context.Background(), service.NewReader(p), l, ticks, logging.New(logs, "pool-redemption-reader"), progress)
+	}()
+	waitFor(t, logs, 4) // two settled, one refused, one delivered
+	if got := progress.Read(); got.Delivered != 1 || got.Refused != 1 || got.Pending != 0 || got.LastRead.IsZero() || got.ReadFailures != 0 {
+		t.Fatalf("after the first pass: %+v", got)
+	}
+
+	// The pool cannot be reached: the next ticket waits.
+	l.set(func(l *ledger) { l.fail = errors.New("the pool's ledger: connection refused") })
+	p.set(func(p *payments) { p.tickets = append(p.tickets, ticket("0xb", 2)) })
+	ticks <- time.Now()
+	waitFor(t, logs, 6)
+	if got := progress.Read(); got.Delivered != 1 || got.Pending != 1 {
+		t.Fatalf("with the pool down: %+v", got)
+	}
+}

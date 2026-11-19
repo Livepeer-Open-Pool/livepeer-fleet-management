@@ -301,7 +301,9 @@ look like drift.
 - **Metrics.** Fleet control serves its metrics on `:9100` and the relay on
   `:9101`, as the node serves its own on `:8936`: on this host's own
   network, published nowhere. Scrape them from a Prometheus on that network
-  (`fleet_default`), or publish the ports to where yours runs.
+  (`fleet_default`), or publish the ports to where yours runs. An agent
+  serves metrics only if you start it with `-e FLEET_METRICS_LISTEN=:9104`
+  added to its command: nothing listens on a server unless you say so.
   [RELIABILITY](../docs/RELIABILITY.md#metrics) lists them, and what to
   alert on.
 - **Logs.** Fleet control and the relay log JSON, one event a line, with an

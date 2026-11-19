@@ -493,6 +493,7 @@ configs:
     content: |
       {
         "listen": ":8090",
+        "metrics_listen": ":9102",
         "database": "/var/lib/pool/pool.db",
         "control_api": "http://fleet-control:8080",
         "control_token_file": "/run/secrets/api_token",
@@ -514,6 +515,7 @@ configs:
         "payments_database": "/data/payments.sqlite",
         "node_id": "local-1",
         "pool_api": "http://pool:8090",
+        "metrics_listen": ":9103",
         "pool_token_file": "/run/secrets/reader_token",
         "poll_every": "1m"
       }
@@ -546,6 +548,7 @@ configs:
         "state_dir": "/var/lib/fleet-agent",
         "compose_project": "${LFM_PROJECT}-gpu-3",
         "agent_container": "${LFM_PROJECT}-agent3-1",
+        "metrics_listen": ":9104",
         "apps": []
       }
   agent-tcp:

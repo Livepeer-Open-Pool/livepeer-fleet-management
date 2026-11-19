@@ -12,3 +12,14 @@ scrape_configs:
   - job_name: fleet-relay
     static_configs:
       - targets: ["relay:9101"]
+  - job_name: pool
+    static_configs:
+      - targets: ["pool:9102"]
+  - job_name: pool-redemption-reader
+    static_configs:
+      - targets: ["reader:9103"]
+  # The agent that runs its apps with Docker; the others, and members'
+  # servers', serve no metrics unless whoever runs them asks.
+  - job_name: fleet-agent
+    static_configs:
+      - targets: ["agent3:9104"]

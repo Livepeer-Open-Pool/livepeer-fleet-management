@@ -202,3 +202,44 @@ func TestAnUpgradeThatFailedIsTriedAgain(t *testing.T) {
 		}
 	}
 }
+
+// The agent keeps count of its tunnels, for its metrics to read: whether one
+// is open now, and how many it has opened over each transport.
+func TestTheAgentKeepsCountOfItsTunnels(t *testing.T) {
+	url, tunnels := relay(t)
+	a := service.New(websocket(func(ctx context.Context) (tunnel.Session, error) {
+		return tunnel.Dial(ctx, url, nil, tunnel.Options{})
+	}), http.NotFoundHandler(), quiet())
+	a.Sleep = func(context.Context, time.Duration) bool { return true }
+	if open, opens := a.Tunnels(); open || len(opens) != 0 {
+		t.Fatalf("before it dials: %t, %v", open, opens)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = a.Run(ctx) }()
+	first := next(t, tunnels)
+	waitUntil(t, "the first tunnel to be counted", func() bool {
+		open, opens := a.Tunnels()
+		return open && opens["websocket"] == 1
+	})
+	first.Close()
+	next(t, tunnels)
+	waitUntil(t, "the second tunnel to be counted", func() bool {
+		open, opens := a.Tunnels()
+		return open && opens["websocket"] == 2
+	})
+	a.Pause()
+	waitUntil(t, "the paused agent to have no tunnel", func() bool {
+		open, _ := a.Tunnels()
+		return !open
+	})
+}
+
+func waitUntil(t *testing.T, what string, done func() bool) {
+	t.Helper()
+	for deadline := time.Now().Add(5 * time.Second); !done(); time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("gave up waiting for %s", what)
+		}
+	}
+}

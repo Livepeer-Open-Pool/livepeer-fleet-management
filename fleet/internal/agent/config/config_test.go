@@ -247,3 +247,24 @@ func TestAnAgentStartedByTheCommandTrustsTheRelaysQUICByTheCertificatesItCarries
 		}
 	}
 }
+
+// An agent serves its metrics only where whoever runs the server says: the
+// command a credential comes with names no listener, and it opens none.
+func TestAnAgentServesMetricsOnlyWhereItIsTold(t *testing.T) {
+	env := map[string]string{
+		"FLEET_SERVER_ID": "gpu-1", "FLEET_CREDENTIAL": "c0ffee", "FLEET_RELAY_URL": "wss://relay.example/tunnel",
+		"FLEET_OPERATOR_KEY": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+	}
+	getenv := func(name string) string { return env[name] }
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.MetricsListen != "" {
+		t.Fatalf("as the command starts it: %q, %v", cfg.MetricsListen, err)
+	}
+	env["FLEET_METRICS_LISTEN"] = "127.0.0.1:9104"
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.MetricsListen != "127.0.0.1:9104" {
+		t.Fatalf("told where: %q, %v", cfg.MetricsListen, err)
+	}
+	env["FLEET_METRICS_LISTEN"] = "everywhere"
+	if _, err := config.FromEnv(getenv); err == nil || !strings.Contains(err.Error(), "metrics_listen") {
+		t.Fatalf("told nowhere one can listen: %v", err)
+	}
+}

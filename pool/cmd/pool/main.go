@@ -35,6 +35,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -66,6 +67,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/cors"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/metrics"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
 	publicruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/public/runtime"
 	publicservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/public/service"
@@ -256,7 +258,22 @@ func run(ctx context.Context, path string) error {
 		},
 		Fleet: publicruntime.Fleet{API: cfg.ControlAPI, Token: cfg.ControlToken, HTTP: &http.Client{Timeout: 10 * time.Second}},
 	}, Now: now, Log: log}.Register(mux)
-	srv := &http.Server{Addr: cfg.Listen, Handler: cors.Wrap(origins, mux), ReadHeaderTimeout: 10 * time.Second}
+	handler := cors.Wrap(origins, mux)
+	if cfg.MetricsListen != "" {
+		// The pool's metrics, on a listener of their own: its API is public.
+		reg := metrics.New()
+		poolMetrics(reg, people.Members, func(ctx context.Context) (int, error) {
+			waiting, err := people.Applications(ctx, peopletypes.Pending, "")
+			return len(waiting), err
+		}, payoutsStore.Payouts)
+		handler = reg.HTTP("pool_api", handler)
+		l, err := net.Listen("tcp", cfg.MetricsListen)
+		if err != nil {
+			return err
+		}
+		go func() { _ = reg.Serve(ctx, l, log) }()
+	}
+	srv := &http.Server{Addr: cfg.Listen, Handler: handler, ReadHeaderTimeout: 10 * time.Second}
 	served := make(chan error, 1)
 	go func() { served <- srv.ListenAndServe() }()
 	log.Info("listening", "event", "start", "listen", cfg.Listen, "region", region.Region,
