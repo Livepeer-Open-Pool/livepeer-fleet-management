@@ -147,6 +147,17 @@ const (
 	AgentUpgrading    = "upgrading"     // told the new image; not back with it yet
 )
 
+// AgentMove is fleet control moving a server's agent to an image.
+type AgentMove struct {
+	ServerID string
+	Image    string    // the image the agent is to run
+	Since    time.Time // when its server was held out; then when it was offered; then when it was released
+	Revision int64     // the revision that held its instances out
+	Offered  bool      // whether its signed desired state names the image
+	Released bool      // whether its agent came back with the image, and its instances were let go to be tested
+	GaveUpAt time.Time // when fleet control stopped waiting for it; zero while it moves
+}
+
 // Agent is a server's fleet agent, as fleet control knows it.
 type Agent struct {
 	ServerID string

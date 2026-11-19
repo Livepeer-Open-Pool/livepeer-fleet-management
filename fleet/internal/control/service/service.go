@@ -77,7 +77,7 @@ func (c *Control) RelayView(ctx context.Context) (types.RelayView, error) {
 	if err != nil {
 		return view, err
 	}
-	return view, c.signDesiredStates(&view)
+	return view, c.signDesiredStates(ctx, &view)
 }
 
 // newCredential makes a credential and its SHA-256, the only form kept.

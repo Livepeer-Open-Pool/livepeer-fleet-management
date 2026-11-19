@@ -114,6 +114,81 @@ func TestAnOperatorInstallsFromTheExample(t *testing.T) {
 		strings.TrimSpace(out) != "livepeer 600\n"+`{"a keystore":"stands here"}` {
 		t.Errorf("the file put among the node's keys: want it the node's alone (livepeer 600) and read by the node, got %q, %v", out, err)
 	}
+
+	in.upgrade(gpu1, gpu2)
+}
+
+// upgrade moves the install to its next release, as the guide says: a new
+// FLEET_VERSION and docker compose up. The release is this one's images under
+// another tag. Fleet control then moves each server's agent to it, one at a
+// time and only once its server is idle, while the other serves; no one goes
+// to either server.
+func (in *installed) upgrade(agents ...string) {
+	t := in.t
+	t.Helper()
+	next := in.version + "-next"
+	for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent"} {
+		from, to := "ghcr.io/livepeer-open-pool/"+image+":"+in.version, "ghcr.io/livepeer-open-pool/"+image+":"+next
+		if out, err := exec.Command("docker", "tag", from, to).CombinedOutput(); err != nil {
+			t.Fatalf("tagging %s as the next release: %v\n%s", from, err, out)
+		}
+		t.Cleanup(func() { _ = exec.Command("docker", "rmi", to).Run() })
+	}
+	for _, agent := range agents {
+		t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", agent+"-old").Run() })
+	}
+	env, err := os.ReadFile(filepath.Join(in.dir, ".env"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(in.dir, ".env"), strings.Replace(string(env), "FLEET_VERSION="+in.version, "FLEET_VERSION="+next, 1))
+	in.must(5*time.Minute, "up", "--detach", "--wait", "--wait-timeout", "120")
+
+	app := "https://node.fleet.test:" + in.https + "/apps/relay-1-echo/app/v1/echo"
+	waitFor(t, "the upgraded relay to serve with both servers again", 3*time.Minute, func() bool {
+		_, err := in.get(app)
+		return err == nil && strings.Count(in.cli("servers"), "echo:in") == 2
+	})
+	// A customer keeps asking while the agents move.
+	stop, failed := make(chan struct{}), make(chan string, 1)
+	go func() {
+		defer close(failed)
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(250 * time.Millisecond):
+			}
+			if body, err := in.get(app); err != nil {
+				failed <- fmt.Sprintf("%v %s", err, body)
+				return
+			}
+		}
+	}()
+	want := "ghcr.io/livepeer-open-pool/fleet-agent:" + next
+	waitFor(t, "fleet control to move both agents to the next release, and their servers back into rotation", 8*time.Minute, func() bool {
+		return strings.Count(in.cli("agents"), want+"  current") == 2 && strings.Count(in.cli("servers"), "echo:in") == 2
+	})
+	close(stop)
+	if why, ok := <-failed; ok {
+		t.Errorf("a customer's request failed while the agents moved, one server at a time: %s", why)
+	}
+	for _, agent := range agents {
+		image, err := exec.Command("docker", "inspect", "--format", "{{.Config.Image}} {{.State.Running}}", agent).CombinedOutput()
+		if err != nil || strings.TrimSpace(string(image)) != want+" true" {
+			t.Errorf("agent %s after the upgrade: %s, %v; want it running %s", agent, image, err, want)
+		}
+		if out, err := exec.Command("docker", "inspect", agent+"-old").CombinedOutput(); err == nil {
+			t.Errorf("agent %s's old container is still there: %s", agent, out)
+		}
+		logs, _ := exec.Command("docker", "logs", agent).CombinedOutput()
+		if !hasField(string(logs), "agent_image", "image", want) || !hasEvent(string(logs), "desired_state_applied") {
+			t.Errorf("the new agent %s did not say its image and apply its state:\n%s", agent, logs)
+		}
+	}
+	if out := in.cli("--json", "audit"); strings.Contains(out, "agent") {
+		t.Errorf("fleet control's own moves are no operator's change, yet the audit log has: %s", out)
+	}
 }
 
 // installed is a stack installed from deploy/, and how a test reaches it.

@@ -95,7 +95,16 @@ does not want to keep a static list of them in the node's configuration.
    `TestTheOperatorReadsHowFarARolloutHasGot`; console: 'shows a rollout
    moving an instance to a new spec: finishing its session, waiting for its
    test, done'.
-10. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
+10. **Upgrade.** Dana sets the new version on the orchestrator's host and
+    starts it again. Fleet control, the relay and the console move at once;
+    then fleet control moves each server's agent, a few at a time and only
+    once its server is idle, and Dana goes to no server. `fleet agents`
+    shows how far it has got. `TestAgentsMoveAFewServersAtATimeIdleFirst`,
+    `TestAnAgentIsToldItsNewImageOnceItsServerIsIdle`,
+    `TestAServerThatAloneServesADeploymentWaitsForAnother`,
+    `TestAnAgentReplacesItselfWithTheImageItsStateNames`,
+    `TestAnOperatorInstallsFromTheExample`.
+11. **Retire a server.** It leaves rotation, finishes the sessions it is serving,
     and is removed; its credential stops working. Contract test: 'a retired
     server finishes its session and is then refused'.
 

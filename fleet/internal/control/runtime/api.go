@@ -405,41 +405,6 @@ func (a *api) logRetired(ids []string) {
 	}
 }
 
-// Maintain, every interval until ctx ends, moves rollouts on, and removes
-// the retiring servers and the instances taken off their servers once they
-// have finished their sessions.
-func (x API) Maintain(ctx context.Context, every time.Duration) {
-	a := &api{c: x.Control, log: x.Log}
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-		moved, err := a.c.RunRollouts(ctx)
-		for _, m := range moved {
-			a.log.Info("a rollout moved an instance", "event", "rollout_"+m.Action, "server_id", m.ServerID, "deployment_id", m.DeploymentID)
-		}
-		if err != nil && ctx.Err() == nil {
-			a.log.Error("a rollout pass failed", "event", "rollout_failed", "error", err)
-		}
-		removed, err := a.c.FinishRetirements(ctx)
-		a.logRetired(removed)
-		if err != nil && ctx.Err() == nil {
-			a.log.Error("finishing retirements failed", "event", "retirements_failed", "error", err)
-		}
-		left, err := a.c.FinishLeaving(ctx)
-		for _, instance := range left {
-			a.log.Info("an instance taken off its server left it", "event", "instance_left", "instance", instance)
-		}
-		if err != nil && ctx.Err() == nil {
-			a.log.Error("finishing instances leaving failed", "event", "leaving_failed", "error", err)
-		}
-	}
-}
-
 // parse decodes the body strictly, as its contract says, answering 400 with
 // the reason when it does not hold.
 func parse(w http.ResponseWriter, r *http.Request, into any) bool {

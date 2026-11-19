@@ -103,6 +103,10 @@ func TestAnAgentsContainerIsReplacedAgainstRealDocker(t *testing.T) {
 	if err := self.Pull(ctx, name+":no-such-tag"); err == nil {
 		t.Fatal("pulled an image there is none of")
 	}
+	// An image the server already has is not asked of a registry.
+	if err := self.Pull(ctx, v2); err != nil {
+		t.Fatalf("an image already here: %v", err)
+	}
 
 	// A container that exits is not running, and one Docker had to start again is not settled.
 	docker("stop", "-t", "0", agent)
