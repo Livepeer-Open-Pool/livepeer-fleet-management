@@ -118,6 +118,11 @@ test('shows the image each server’s agent runs, and which are behind the one f
   for (const id of ['agents-gpu-1', 'agents-gpu-2', 'agents-gpu-3']) {
     await operator(request, 'POST', '/v1/servers', { id, owner_id: 'operator', deployments: ['agents-chat'] });
   }
+  // Fleet control moves an agent that is behind, a pass every five seconds,
+  // and the server then shows as on its way. An instance the operator holds
+  // keeps its server's agent where it is, so what shows here does not depend
+  // on when a pass runs.
+  await operator(request, 'PUT', '/v1/servers/agents-gpu-1/instances/agents-chat/hold', { rotation: 'out', reason: 'kept for this test' });
   // The tests' fleet control wants v0.1.0.
   await relayHas(request, 'agents-gpu-1', 'agents-chat', 0, 'registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.0.9');
   await signIn(page);
