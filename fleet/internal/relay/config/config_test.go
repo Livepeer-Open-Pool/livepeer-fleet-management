@@ -219,3 +219,19 @@ func TestTheRelaysOwnMetricsAreServedWhereTheConfigSays(t *testing.T) {
 		t.Fatalf("an address with no port: %v", err)
 	}
 }
+
+// A relay sends its traces to the collector its config names, and none
+// without one.
+func TestTheRelaysTracesGoWhereTheConfigSays(t *testing.T) {
+	cfg, err := config.Parse([]byte(strings.Replace(valid, `"relay_id"`, `"otlp_endpoint": "http://jaeger:4318", "relay_id"`, 1)), secretFile)
+	if err != nil || cfg.OTLPEndpoint != "http://jaeger:4318" {
+		t.Fatalf("got %q, %v", cfg.OTLPEndpoint, err)
+	}
+	if cfg, err := config.Parse([]byte(valid), secretFile); err != nil || cfg.OTLPEndpoint != "" {
+		t.Fatalf("without it: %q, %v", cfg.OTLPEndpoint, err)
+	}
+	if _, err := config.Parse([]byte(strings.Replace(valid, `"relay_id"`, `"otlp_endpoint": "jaeger:4318", "relay_id"`, 1)), secretFile); err == nil ||
+		!strings.Contains(err.Error(), "otlp_endpoint") {
+		t.Fatalf("what is no address: %v", err)
+	}
+}

@@ -33,7 +33,11 @@ type Config struct {
 	// MetricsListen is where the agent serves its metrics, such as :9104, for
 	// whoever runs the server to scrape; optional, and none by default. The
 	// agent opens no other listener of its own.
-	MetricsListen   string `json:"metrics_listen"`
+	MetricsListen string `json:"metrics_listen"`
+	// OTLPEndpoint is the collector the agent sends its traces to, over
+	// OTLP/HTTP; optional, and none by default: a member's machine sends
+	// nothing anywhere unless whoever runs it says so.
+	OTLPEndpoint    string `json:"otlp_endpoint"`
 	OperatorKeyFile string `json:"operator_key_file"` // holds fleet control's public key, which desired state is signed with
 	StateDir        string `json:"state_dir"`         // where the agent keeps the last desired state it accepted
 	// ComposeProject, when set, is the Docker Compose project the agent runs
@@ -106,6 +110,8 @@ func (c Config) validate() error {
 		return errors.New("agent_container is empty; name the agent's own container, which joins its apps' networks")
 	case c.RelayQUIC != "" && !hostPort(c.RelayQUIC):
 		return fmt.Errorf("relay_quic %q must be the relay's QUIC address as host:port", c.RelayQUIC)
+	case c.OTLPEndpoint != "" && !collector(c.OTLPEndpoint):
+		return fmt.Errorf("otlp_endpoint %q must be a collector's absolute http or https URL, such as http://collector.example:4318", c.OTLPEndpoint)
 	case c.MetricsListen != "" && !listenAddr(c.MetricsListen):
 		return fmt.Errorf("metrics_listen %q must be an address to listen on, such as :9104", c.MetricsListen)
 	case c.NodeFallbackListen != "" && !listenAddr(c.NodeFallbackListen):
@@ -156,8 +162,8 @@ func FromEnv(getenv func(string) string) (Config, error) {
 	cfg := Config{ServerID: or("FLEET_SERVER_ID", ""), RelayURL: or("FLEET_RELAY_URL", ""), RelayQUIC: or("FLEET_RELAY_QUIC", ""),
 		StateDir: or("FLEET_STATE_DIR", "/var/lib/fleet-agent"), ComposeProject: or("FLEET_COMPOSE_PROJECT", "fleet"),
 		AgentContainer: or("FLEET_AGENT_CONTAINER", "fleet-agent"), NodeFallbackListen: or("FLEET_NODE_FALLBACK_LISTEN", ""),
-		MetricsListen: or("FLEET_METRICS_LISTEN", ""),
-		Credential:    or("FLEET_CREDENTIAL", "")}
+		MetricsListen: or("FLEET_METRICS_LISTEN", ""), OTLPEndpoint: or("FLEET_OTLP_ENDPOINT", ""),
+		Credential: or("FLEET_CREDENTIAL", "")}
 	if cfg.RelayURL == "" {
 		return Config{}, errors.New("agent environment: FLEET_RELAY_URL is empty; give the relay's wss:// tunnel address")
 	}
@@ -199,4 +205,10 @@ func certificates(list string) (*x509.CertPool, error) {
 		pool.AddCert(cert)
 	}
 	return pool, nil
+}
+
+// collector says s is a collector's address: an absolute http or https URL.
+func collector(s string) bool {
+	u, err := url.Parse(s)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }

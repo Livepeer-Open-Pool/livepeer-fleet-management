@@ -21,6 +21,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/tracing"
 )
 
 // Forward is the pool's forwarding of the operator's fleet calls.
@@ -86,6 +87,8 @@ func (f Forward) Register(mux *http.ServeMux) {
 			pr.Out.URL.RawPath = ""
 			pr.Out.URL.RawQuery = pr.In.URL.RawQuery
 			pr.Out.Header.Set("Authorization", "Bearer "+f.Token)
+			// Fleet control continues the trace from the pool's span.
+			tracing.Inject(pr.Out.Header, pr.In.Context())
 			for _, h := range []string{"Cookie", "Origin", "Referer"} {
 				pr.Out.Header.Del(h)
 			}

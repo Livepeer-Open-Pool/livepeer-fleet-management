@@ -268,3 +268,23 @@ func TestAnAgentServesMetricsOnlyWhereItIsTold(t *testing.T) {
 		t.Fatalf("told nowhere one can listen: %v", err)
 	}
 }
+
+// An agent sends traces only where whoever runs the server says.
+func TestAnAgentSendsTracesOnlyWhereItIsTold(t *testing.T) {
+	env := map[string]string{
+		"FLEET_SERVER_ID": "gpu-1", "FLEET_CREDENTIAL": "c0ffee", "FLEET_RELAY_URL": "wss://relay.example/tunnel",
+		"FLEET_OPERATOR_KEY": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+	}
+	getenv := func(name string) string { return env[name] }
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.OTLPEndpoint != "" {
+		t.Fatalf("as the command starts it: %q, %v", cfg.OTLPEndpoint, err)
+	}
+	env["FLEET_OTLP_ENDPOINT"] = "http://collector.example:4318"
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.OTLPEndpoint != "http://collector.example:4318" {
+		t.Fatalf("told where: %q, %v", cfg.OTLPEndpoint, err)
+	}
+	env["FLEET_OTLP_ENDPOINT"] = "collector"
+	if _, err := config.FromEnv(getenv); err == nil || !strings.Contains(err.Error(), "otlp_endpoint") {
+		t.Fatalf("told what is no address: %v", err)
+	}
+}

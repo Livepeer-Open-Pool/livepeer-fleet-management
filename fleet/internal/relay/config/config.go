@@ -38,7 +38,11 @@ type Config struct {
 	// MetricsListen is where the relay serves its own metrics, such as
 	// :9101; optional. It is a listener of its own, so the address the node
 	// reaches the relay at never answers /metrics.
-	MetricsListen    string `json:"metrics_listen"`
+	MetricsListen string `json:"metrics_listen"`
+	// OTLPEndpoint is the collector the relay sends its traces to, over
+	// OTLP/HTTP, such as http://jaeger:4318; optional. Without it the relay
+	// records none, and passes a customer's trace on untouched.
+	OTLPEndpoint     string `json:"otlp_endpoint"`
 	SecretFile       string `json:"node_bootstrap_secret_file"` // holds the node's bootstrap secret
 	StateDir         string `json:"state_dir"`                  // what the relay keeps across restarts
 	Version          string `json:"version"`                    // what the relay tells the node it is; the install names its release
@@ -122,6 +126,8 @@ func (c Config) validate() error {
 		return errors.New("tunnel_listen is empty; servers need an address to dial, such as :7443")
 	case !types.AbsoluteHTTP(c.ControlURL):
 		return fmt.Errorf("control_url %q must be fleet control's absolute http or https URL", c.ControlURL)
+	case c.OTLPEndpoint != "" && !types.AbsoluteHTTP(c.OTLPEndpoint):
+		return fmt.Errorf("otlp_endpoint %q must be a collector's absolute http or https URL, such as http://jaeger:4318", c.OTLPEndpoint)
 	case c.MetricsListen != "" && !listenAddress(c.MetricsListen):
 		return fmt.Errorf("metrics_listen %q must be an address to serve the relay's metrics at, such as :9101", c.MetricsListen)
 	case c.NodeMetricsURL != "" && !types.AbsoluteHTTP(c.NodeMetricsURL):

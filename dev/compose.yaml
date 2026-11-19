@@ -458,6 +458,7 @@ configs:
       {
         "listen": ":8080",
         "metrics_listen": ":9100",
+        "otlp_endpoint": "http://jaeger:4318",
         "database": "/var/lib/fleet-control/fleet.db",
         "api_token_file": "/run/secrets/api_token",
         "relay_token_file": "/run/secrets/relay_token",
@@ -472,6 +473,7 @@ configs:
         "relay_id": "relay-1",
         "listen": ":7000",
         "metrics_listen": ":9101",
+        "otlp_endpoint": "http://jaeger:4318",
         "tunnel_listen": ":7443",
         "quic_listen": ":7443",
         "tls_cert_file": "/etc/fleet/relay-tls.crt",
@@ -494,6 +496,7 @@ configs:
       {
         "listen": ":8090",
         "metrics_listen": ":9102",
+        "otlp_endpoint": "http://jaeger:4318",
         "database": "/var/lib/pool/pool.db",
         "control_api": "http://fleet-control:8080",
         "control_token_file": "/run/secrets/api_token",
@@ -549,6 +552,7 @@ configs:
         "compose_project": "${LFM_PROJECT}-gpu-3",
         "agent_container": "${LFM_PROJECT}-agent3-1",
         "metrics_listen": ":9104",
+        "otlp_endpoint": "http://jaeger:4318",
         "apps": []
       }
   agent-tcp:

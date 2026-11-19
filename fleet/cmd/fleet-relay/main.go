@@ -29,6 +29,7 @@ import (
 	nodetypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/node/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/metrics"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tracing"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/runtime"
@@ -106,6 +107,10 @@ func run(ctx context.Context, path string) error {
 	// the first heartbeat, and servers should be connected by then.
 	runCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	// Traces, to the collector the config names; none without one.
+	tracer := tracing.New("fleet-relay", cfg.OTLPEndpoint, log)
+	handler = tracer.Handler(handler)
+	go tracer.Run(runCtx, 2*time.Second)
 	if cfg.MetricsListen != "" {
 		// The relay's own metrics, on a listener of their own.
 		reg := metrics.New()

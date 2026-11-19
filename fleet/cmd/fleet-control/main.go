@@ -25,6 +25,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/logging"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/metrics"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tracing"
 )
 
 // relayWait is how long a relay's request for its config waits for a change.
@@ -64,7 +65,10 @@ func run(ctx context.Context, path string) error {
 	control.Key = key
 	api := runtime.API{Control: control, OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
 		RelayWait: relayWait, ConsoleOrigins: cfg.ConsoleOrigins, Agent: types.AgentSetup{Image: cfg.Agent.Image, RelayURL: cfg.Agent.RelayURL, RelayQUIC: cfg.Agent.RelayQUIC, RelayCA: cfg.Agent.RelayCA}, Log: log}
-	handler := api.Handler()
+	// Traces, to the collector the config names; none without one.
+	tracer := tracing.New("fleet-control", cfg.OTLPEndpoint, log)
+	handler := tracer.Handler(api.Handler())
+	go tracer.Run(ctx, 2*time.Second)
 	if cfg.MetricsListen != "" {
 		// Fleet control's metrics, on a listener of their own.
 		reg := metrics.New()

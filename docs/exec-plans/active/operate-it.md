@@ -180,4 +180,24 @@ tables.
 
 ## Surprises
 
+- **2026-11-18. OpenTelemetry's exporter is heavier than what it sends.**
+  The decision above named OpenTelemetry's SDK and its OTLP/HTTP exporter.
+  Adding them brought gRPC, grpc-gateway and Google's API protobufs into
+  the module, to post what is a small JSON document, and the first `go get`
+  did not resolve without pinning them by hand. OTLP over HTTP has a JSON
+  encoding, and trace context is one header. So the tracer is ours: a
+  provider of under three hundred lines that records a span per request,
+  reads and writes `traceparent`, and posts OTLP's JSON. It changed
+  `lfm-eu8.14` only. What we give up: sampling rules, spans inside a
+  request, and whatever the SDK would have added later. Jaeger 2.22 took a
+  span in the tracer's shape by hand and gave it back whole.
+- **2026-11-18. A quarter of one server is the only server.** The install
+  test's first upgrade lost a customer's request: after the relay started
+  again its servers came back one by one, and fleet control took out the
+  first one back. The plan of agent moves now never takes a server that
+  alone serves a deployment others run (`lfm-eu8.3`).
+- **2026-11-18. A test of mine failed under load.** One test of the
+  session-event retry waited on the wrong thing, and failed once in about
+  twelve runs of `make check` (`lfm-eu8.16`).
+
 ## Outcome

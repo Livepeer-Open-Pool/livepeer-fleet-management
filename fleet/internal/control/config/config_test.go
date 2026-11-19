@@ -178,3 +178,16 @@ func TestMetricsAreServedWhereTheConfigSays(t *testing.T) {
 		t.Fatalf("what is no address: %v", err)
 	}
 }
+
+// Fleet control sends its traces to the collector its config names, and none
+// without one.
+func TestTracesGoWhereTheConfigSays(t *testing.T) {
+	cfg, err := config.Parse([]byte(strings.Replace(valid, `"listen"`, `"otlp_endpoint": "http://jaeger:4318", "listen"`, 1)), read)
+	if err != nil || cfg.OTLPEndpoint != "http://jaeger:4318" {
+		t.Fatalf("got %q, %v", cfg.OTLPEndpoint, err)
+	}
+	if _, err := config.Parse([]byte(strings.Replace(valid, `"listen"`, `"otlp_endpoint": "jaeger:4318", "listen"`, 1)), read); err == nil ||
+		!strings.Contains(err.Error(), "otlp_endpoint") {
+		t.Fatalf("what is no address: %v", err)
+	}
+}

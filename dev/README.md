@@ -49,7 +49,7 @@ dev/q node /discovery        # GET any path on the node
 dev/q metrics 'up'           # MetricsQL, e.g. 'livepeer_runners', 'fleet_relay_capacity' or 'fleet_control_servers'
 dev/q logs 'container_name:~"node" _time:10m'   # LogsQL; JSON fields too: 'event:request'
 dev/q logs 'event:session_released'            # the sessions the relay saw end
-dev/q traces fleet-relay     # the last hour of a service's traces; none of ours sends any yet
+dev/q traces fleet-relay     # the last hour of a service's traces: fleet-relay, fleet-control, fleet-agent or pool
 make down                    # stop and delete the data
 ```
 

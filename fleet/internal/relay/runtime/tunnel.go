@@ -9,6 +9,7 @@ import (
 	"net/http/httputil"
 	"strings"
 
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tracing"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
@@ -122,6 +123,8 @@ func tunneled(fleet *service.Fleet, sessions *service.Sessions, log *slog.Logger
 			for _, name := range paymentHeaders {
 				req.Out.Header.Del(name)
 			}
+			// The agent continues the trace from the relay's span.
+			tracing.Inject(req.Out.Header, req.In.Context())
 		},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {
 			log.Warn("the server did not answer", "event", "proxy_failed", "deployment_id", r.PathValue("deployment"),
