@@ -85,14 +85,14 @@ func TestTheOperatorReadsWhoChangedWhat(t *testing.T) {
 // The operator reads which image each server's agent runs, and which are
 // behind the one fleet control wants.
 func TestTheOperatorReadsWhichImageEachAgentRuns(t *testing.T) {
-	const wanted = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	const wanted = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1"
 	term := newTerminalWith(t, func(api *controlruntime.API) {
 		api.Agent = types.AgentSetup{Image: wanted, RelayURL: "wss://relay.example/tunnel"}
 	})
 	term.ok("server", "add", "gpu-1")
 	term.ok("server", "add", "gpu-2")
 	report := `{"relay_id":"relay-1","revision":1,"servers":[{"server_id":"gpu-1","sessions":0,"instances":[],` +
-		`"agent_image":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"}]}`
+		`"agent_image":"registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0"}]}`
 	req, _ := http.NewRequest(http.MethodPost, term.control+"/v1/relay/status", strings.NewReader(report))
 	req.Header.Set("Authorization", "Bearer "+relayToken)
 	if resp, err := http.DefaultClient.Do(req); err != nil || resp.StatusCode != http.StatusNoContent {

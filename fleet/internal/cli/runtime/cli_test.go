@@ -244,12 +244,12 @@ func TestARefusalIsShownWithItsReason(t *testing.T) {
 // the server; a new credential comes with its own.
 func TestANewCredentialComesWithTheCommandThatStartsTheAgent(t *testing.T) {
 	term := newTerminalWith(t, func(api *controlruntime.API) {
-		api.Agent = types.AgentSetup{Image: "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0", RelayURL: "wss://relay.example.com/tunnel"}
+		api.Agent = types.AgentSetup{Image: "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0", RelayURL: "wss://relay.example.com/tunnel"}
 	})
 	added := term.ok("server", "add", "gpu-1")
 	command := regexp.MustCompile(`(?m)^  (docker run .*)$`).FindStringSubmatch(added)
 	if command == nil || !strings.Contains(command[1], " -e FLEET_SERVER_ID=gpu-1 ") ||
-		!strings.HasSuffix(command[1], " ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0") {
+		!strings.HasSuffix(command[1], " registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0") {
 		t.Fatalf("server add: want the agent's command on a line of its own:\n%s", added)
 	}
 	credential := regexp.MustCompile(`credential: ([0-9a-f]{64})\n`).FindStringSubmatch(added)

@@ -1,1 +1,1 @@
-{"wanted":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1","agents":[{"server_id":"gpu-1","image":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1","state":"current"},{"server_id":"gpu-2","image":"ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0","state":"draining"}]}
+{"wanted":"registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1","agents":[{"server_id":"gpu-1","image":"registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1","state":"current"},{"server_id":"gpu-2","image":"registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0","state":"draining"}]}

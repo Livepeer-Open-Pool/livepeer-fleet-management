@@ -1,6 +1,6 @@
 # The fleet agent, built from fleet/cmd/fleet-agent: for the local stack and
 # the contract test, and published, on each version tag, as
-# ghcr.io/livepeer-open-pool/fleet-agent (.github/workflows/release.yml).
+# registry.livepeer.tools/livepeer-open-pool/fleet-agent (.github/workflows/release.yml).
 # It listens on no port, so it has no health check. Without -config it reads
 # its settings from its environment, as the command fleet control gives with
 # each credential starts it, as root, with the Docker socket.

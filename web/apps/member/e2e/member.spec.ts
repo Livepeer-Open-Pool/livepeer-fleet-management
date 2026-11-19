@@ -102,7 +102,7 @@ test('takes a new credential for a server, and shows it and the command that sta
   await expect(fresh.locator('code.secret')).toHaveText(/^[0-9a-f]{64}$/);
   const credential = (await fresh.locator('code.secret').textContent()) ?? '';
   await expect(fresh.locator('code.command')).toContainText(`-e FLEET_CREDENTIAL=${credential} `);
-  await expect(fresh.locator('code.command')).toContainText('ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0');
+  await expect(fresh.locator('code.command')).toContainText('registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0');
   await fresh.getByRole('button', { name: 'I have saved it' }).click();
   await expect(fresh).toHaveCount(0);
   await page.reload();

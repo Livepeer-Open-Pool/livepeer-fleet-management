@@ -86,9 +86,9 @@ func TestTheAgentsImageAndRelaysAreWhatACommandCanCarry(t *testing.T) {
 	with := func(agent string) string {
 		return strings.Replace(valid, `"listen"`, `"agent": `+agent+`, "listen"`, 1)
 	}
-	cfg, err := config.Parse([]byte(with(`{"image": "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0",
+	cfg, err := config.Parse([]byte(with(`{"image": "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0",
 		"relay_url": "wss://relay.us-east.open-pool.com/tunnel", "relay_quic": "relay.us-east.open-pool.com:443"}`)), read)
-	if err != nil || cfg.Agent.Image != "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0" ||
+	if err != nil || cfg.Agent.Image != "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0" ||
 		cfg.Agent.RelayURL != "wss://relay.us-east.open-pool.com/tunnel" || cfg.Agent.RelayQUIC != "relay.us-east.open-pool.com:443" {
 		t.Fatalf("got %+v, %v", cfg.Agent, err)
 	}

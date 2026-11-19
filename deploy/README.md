@@ -20,11 +20,11 @@ says is what runs.
 | Where | What | Image |
 | --- | --- | --- |
 | The orchestrator's host | `livepeer/node`, unchanged | `ghcr.io/livepeer/node`, at the release this repository pins |
-| | Fleet control: servers, credentials, deployments, prices, usage | `ghcr.io/livepeer-open-pool/fleet-control` |
-| | The relay: the node's runner, and the end of every server's tunnel | `ghcr.io/livepeer-open-pool/fleet-relay` |
-| | The fleet console, the operator's pages | `ghcr.io/livepeer-open-pool/fleet-console` |
+| | Fleet control: servers, credentials, deployments, prices, usage | `registry.livepeer.tools/livepeer-open-pool/fleet-control` |
+| | The relay: the node's runner, and the end of every server's tunnel | `registry.livepeer.tools/livepeer-open-pool/fleet-relay` |
+| | The fleet console, the operator's pages | `registry.livepeer.tools/livepeer-open-pool/fleet-console` |
 | | Caddy: TLS, with certificates from Let's Encrypt | `caddy` |
-| Each GPU server | The fleet agent, and the apps it runs for the deployments fleet control gives it | `ghcr.io/livepeer-open-pool/fleet-agent` |
+| Each GPU server | The fleet agent, and the apps it runs for the deployments fleet control gives it | `registry.livepeer.tools/livepeer-open-pool/fleet-agent` |
 
 The node is pinned to `livepeer/node` v1.0.7, the release the contract tests
 run against. `NODE_IMAGE` in `.env` overrides it.

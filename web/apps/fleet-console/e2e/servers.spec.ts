@@ -19,7 +19,7 @@ test('signs in, adds a server and shows its credential once, holds an instance, 
   await expect(page.locator('code.secret')).toHaveText(/^[0-9a-f]{64}$/);
   const credential = await page.locator('code.secret').textContent();
   await expect(page.locator('code.command')).toHaveText(
-    new RegExp(`^docker run .* -e FLEET_SERVER_ID=servers-gpu-1 -e FLEET_CREDENTIAL=${credential ?? ''} .* ghcr\\.io/livepeer-open-pool/fleet-agent:v0\\.1\\.0$`),
+    new RegExp(`^docker run .* -e FLEET_SERVER_ID=servers-gpu-1 -e FLEET_CREDENTIAL=${credential ?? ''} .* registry\\.livepeer\\.tools/livepeer-open-pool/fleet-agent:v0\\.1\\.0$`),
   );
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.locator('code.secret')).toHaveCount(0);
@@ -119,12 +119,12 @@ test('shows the image each server’s agent runs, and which are behind the one f
     await operator(request, 'POST', '/v1/servers', { id, owner_id: 'operator', deployments: ['agents-chat'] });
   }
   // The tests' fleet control wants v0.1.0.
-  await relayHas(request, 'agents-gpu-1', 'agents-chat', 0, 'ghcr.io/livepeer-open-pool/fleet-agent:v0.0.9');
+  await relayHas(request, 'agents-gpu-1', 'agents-chat', 0, 'registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.0.9');
   await signIn(page);
   await expect(page.getByRole('row', { name: /agents-gpu-1/ }).locator('.agent')).toHaveText('v0.0.9, behind v0.1.0');
   await expect(page.getByRole('row', { name: /agents-gpu-2/ }).locator('.agent')).toHaveText('not connected');
 
-  await relayHas(request, 'agents-gpu-1', 'agents-chat', 0, 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0');
+  await relayHas(request, 'agents-gpu-1', 'agents-chat', 0, 'registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0');
   await page.getByRole('button', { name: 'Refresh' }).click();
   await expect(page.getByRole('row', { name: /agents-gpu-1/ }).locator('.agent')).toHaveText('v0.1.0');
 });

@@ -81,7 +81,7 @@ func TestAMemberSeesTheirServersAndTakesEachCredentialOnce(t *testing.T) {
 	var first, second contracts.MemberCredential
 	if code := call(t, http.MethodPost, credential, alice.session, "", &first); code != http.StatusOK ||
 		first.ServerID != hers.Servers[0].ID || !regexp.MustCompile(`^[0-9a-f]{64}$`).MatchString(first.Credential) ||
-		first.AgentCommand != "docker run -e FLEET_CREDENTIAL="+first.Credential+" ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0" {
+		first.AgentCommand != "docker run -e FLEET_CREDENTIAL="+first.Credential+" registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0" {
 		t.Fatalf("%d %+v", code, first)
 	}
 	if code := call(t, http.MethodPost, credential, alice.session, "", &second); code != http.StatusOK || second.Credential == first.Credential {

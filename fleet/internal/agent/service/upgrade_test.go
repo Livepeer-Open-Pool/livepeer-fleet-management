@@ -49,8 +49,8 @@ func TestAPausedAgentLetsGoOfItsTunnelAndOpensNoOtherUntilResumed(t *testing.T) 
 }
 
 const (
-	oldImage = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"
-	newImage = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	oldImage = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0"
+	newImage = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1"
 )
 
 // self is the agent's own container, as a test's Docker has it: it records

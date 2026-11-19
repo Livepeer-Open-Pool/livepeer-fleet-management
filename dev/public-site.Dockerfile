@@ -3,7 +3,7 @@
 # own origin, which canonical addresses and the sitemap name. So the image
 # holds the client build and the code that renders the pages, and prerenders
 # when it starts, from POOL_REGIONS, MEMBER_SITE and SITE_ORIGIN. Published
-# on each version tag as ghcr.io/livepeer-open-pool/pool-site. Its context
+# on each version tag as registry.livepeer.tools/livepeer-open-pool/pool-site. Its context
 # is the repository, narrowed by public-site.Dockerfile.dockerignore to what
 # the build reads.
 FROM node:24.22.1-alpine AS build

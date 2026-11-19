@@ -3,7 +3,7 @@
 # page at each of the site's addresses, and the Content-Security-Policy with
 # every region's pool, all from POOL_REGIONS. SITE chooses the site: admin or
 # member. Published on each version tag as
-# ghcr.io/livepeer-open-pool/pool-admin and pool-member. Its context is the
+# registry.livepeer.tools/livepeer-open-pool/pool-admin and pool-member. Its context is the
 # repository, narrowed by site.Dockerfile.dockerignore to what the build
 # reads.
 FROM node:24.22.1-alpine AS build

@@ -19,12 +19,12 @@ server serves a request through the node.
 | Where | What | Image |
 | --- | --- | --- |
 | The orchestrator's host | Everything [the Fleet Manager's guide](README.md#what-runs-where) lists | |
-| | The pool: applications, members and terms, the ledger, payouts | `ghcr.io/livepeer-open-pool/pool` |
+| | The pool: applications, members and terms, the ledger, payouts | `registry.livepeer.tools/livepeer-open-pool/pool` |
 | | The redemption reader: what the node redeemed, read from its payments database | the same image |
-| One region's host | The admin site, for the operator | `ghcr.io/livepeer-open-pool/pool-admin` |
-| | The member site, for applicants and members | `ghcr.io/livepeer-open-pool/pool-member` |
-| | The public site | `ghcr.io/livepeer-open-pool/pool-site` |
-| Each member's server | The fleet agent, started with the command the member site shows | `ghcr.io/livepeer-open-pool/fleet-agent` |
+| One region's host | The admin site, for the operator | `registry.livepeer.tools/livepeer-open-pool/pool-admin` |
+| | The member site, for applicants and members | `registry.livepeer.tools/livepeer-open-pool/pool-member` |
+| | The public site | `registry.livepeer.tools/livepeer-open-pool/pool-site` |
+| Each member's server | The fleet agent, started with the command the member site shows | `registry.livepeer.tools/livepeer-open-pool/fleet-agent` |
 
 The sites are pages that call each region's pool from the visitor's browser,
 so one host serves them for the whole pool, however many regions it has.

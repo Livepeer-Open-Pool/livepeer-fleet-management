@@ -5,7 +5,7 @@ import "strings"
 // AgentSetup is how a server's owner starts the fleet agent: the image to
 // run, and the relay addresses it dials. Fleet control's config names it.
 type AgentSetup struct {
-	Image     string // such as ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0
+	Image     string // such as registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0
 	RelayURL  string // the relay's tunnel endpoint, ws:// or wss://
 	RelayQUIC string // the relay's QUIC address, host:port; empty when it takes none
 	// RelayCA is the certificates the agent trusts the relay's QUIC by, each

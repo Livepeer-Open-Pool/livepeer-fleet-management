@@ -14,8 +14,8 @@ import (
 )
 
 const (
-	agentV1 = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"
-	agentV2 = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	agentV1 = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0"
+	agentV2 = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1"
 )
 
 // behind is gpu-<n>, connected, its agent running v1, with sessions, as a
@@ -184,7 +184,7 @@ func TestAnAgentThatDoesNotMoveIsLeftAndTriedAgainLater(t *testing.T) {
 	}
 	// The image wanted changed while it moved: it is let go, to start over.
 	changed := stuck
-	changed.Wanted = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.2-rc1"
+	changed.Wanted = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.2-rc1"
 	if got := agentSteps(service.PlanAgents(agentV2, []service.AgentOf{changed}, t0)); !slices.Equal(got, []string{"done gpu-1"}) {
 		t.Fatalf("the wanted image changed: %v", got)
 	}

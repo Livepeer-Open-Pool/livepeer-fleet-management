@@ -9,8 +9,8 @@ import (
 )
 
 const (
-	agentV1 = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0"
-	agentV2 = "ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1"
+	agentV1 = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0"
+	agentV2 = "registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1"
 )
 
 // Each agent says what image it runs, through its relay; fleet control sets

@@ -114,7 +114,7 @@ export function serveRegions(stack: Stack, options: Options): void {
         api_token_file: file('control_token', CONTROL_TOKEN),
         relay_token_file: file('relay_token', RELAY_TOKEN),
         signing_key_file: join(dir, `${r.id}-signing.key`),
-        agent: { image: 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0', relay_url: `wss://relay.${r.id}.example/tunnel` },
+        agent: { image: 'registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0', relay_url: `wss://relay.${r.id}.example/tunnel` },
       }),
     );
     start(`${r.id}-control`, controlBinary, config);

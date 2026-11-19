@@ -100,8 +100,8 @@ describe('servers', () => {
 });
 
 describe("each server's agent", () => {
-  const v1 = 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0';
-  const v2 = 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.1';
+  const v1 = 'registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0';
+  const v2 = 'registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1';
 
   it('is asked for with the servers', () => {
     expect(requests(initial(spec, props).commands).map((r) => r.url)).toEqual([`${api}/v1/servers`, `${api}/v1/agents`]);

@@ -28,7 +28,7 @@ const config = file(
     relay_token_file: file('relay_token', RELAY_TOKEN),
     signing_key_file: join(dir, 'signing.key'),
     console_origins: [CONSOLE_ORIGIN],
-    agent: { image: 'ghcr.io/livepeer-open-pool/fleet-agent:v0.1.0', relay_url: 'wss://relay.example/tunnel' },
+    agent: { image: 'registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.0', relay_url: 'wss://relay.example/tunnel' },
   }),
 );
 
