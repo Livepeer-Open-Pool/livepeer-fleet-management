@@ -250,23 +250,31 @@ func (t *Tracer) post(ctx context.Context, body []byte) error {
 	return nil
 }
 
+// sendWithin is how long one post to the collector may take.
+const sendWithin = 5 * time.Second
+
 // Run sends what has gathered every interval until ctx ends, and then what
-// is left.
+// is left. A post is bounded by sendWithin and not by ctx: one cut off when
+// the service stops may have reached the collector, and its spans would be
+// sent again with what is left.
 func (t *Tracer) Run(ctx context.Context, every time.Duration) {
 	if t == nil {
 		return
+	}
+	send := func() {
+		within, cancel := context.WithTimeout(context.WithoutCancel(ctx), sendWithin)
+		defer cancel()
+		t.Flush(within)
 	}
 	ticker := time.NewTicker(every)
 	defer ticker.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			last, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-			t.Flush(last)
-			cancel()
+			send()
 			return
 		case <-ticker.C:
-			t.Flush(ctx)
+			send()
 		}
 	}
 }
