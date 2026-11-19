@@ -152,6 +152,13 @@ service nothing else: up to 2,048 spans wait, the oldest going first, and
 the service logs `traces_unsent` once, and `traces_sent_again` when the
 collector is back.
 
+A post to the collector has five seconds, whatever else the service does: a
+service that stops lets a post on its way finish, since one cut off may
+have arrived, and would be sent again. Spans a collector took and did not
+answer for within the five seconds are sent again, so a collector can see a
+span twice. No service waits for its last spans when it stops: those of its
+last two seconds may never be sent.
+
 ### Usage against what the node charged
 
 A relay set beside a node that charges reads the node's charges for its own

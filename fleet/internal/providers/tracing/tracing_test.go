@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -263,5 +264,36 @@ func TestSpansAreSentAsTheServiceRunsAndWhenItStops(t *testing.T) {
 	<-done
 	if n := len(c.got()); n != 2 {
 		t.Fatalf("the collector has %d spans after the service stopped; want both", n)
+	}
+}
+
+// A service that stops while spans are on their way to the collector lets
+// that post finish. Cut off, it would not know the collector took them, and
+// would send them again.
+func TestAServiceThatStopsWhileSpansAreOnTheirWaySendsThemOnce(t *testing.T) {
+	var posts atomic.Int32
+	arrived, release := make(chan struct{}), make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		if posts.Add(1) == 1 {
+			close(arrived)
+			<-release // the collector has the span, and has not answered yet
+		}
+	}))
+	defer srv.Close()
+	tr := tracing.New("fleet-agent", srv.URL, quiet())
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { tr.Run(ctx, 10*time.Millisecond); close(done) }()
+	h := tr.Handler(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	<-arrived
+	cancel()
+	// Long enough for a post cut off by the stop to be sent again.
+	time.Sleep(200 * time.Millisecond)
+	close(release)
+	<-done
+	if n := posts.Load(); n != 1 {
+		t.Fatalf("the collector was sent the span %d times", n)
 	}
 }
