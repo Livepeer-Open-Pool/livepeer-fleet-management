@@ -166,6 +166,15 @@ func (in *installed) upgrade(agents ...string) {
 		}
 	}()
 	want := "registry.livepeer.tools/livepeer-open-pool/fleet-agent:" + next
+	// What fleet control knew, when the move does not finish.
+	defer func() {
+		if t.Failed() {
+			t.Logf("fleet control's agents:\n%s\nits servers:\n%s", in.cli("agents"), in.cli("servers"))
+			for _, server := range []string{"gpu-1", "gpu-2"} {
+				t.Logf("%s:\n%s", server, in.cli("--json", "server", "show", server))
+			}
+		}
+	}()
 	waitFor(t, "fleet control to move both agents to the next release, and their servers back into rotation", 8*time.Minute, func() bool {
 		return strings.Count(in.cli("agents"), want+"  current") == 2 && strings.Count(in.cli("servers"), "echo:in") == 2
 	})
