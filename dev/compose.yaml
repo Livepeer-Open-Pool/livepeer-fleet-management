@@ -295,7 +295,9 @@ services:
       dockerfile: dev/agent.Dockerfile
     command: ["-config", "/etc/fleet/agent.json"]
     user: "0:0"
-    networks: [wan]
+    # observe is how its metrics are scraped and its traces sent: it reaches
+    # nothing else of the stack there.
+    networks: [wan, observe]
     volumes:
       - ${LFM_DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
     configs:
@@ -361,6 +363,7 @@ services:
     image: victoriametrics/victoria-metrics:v1.154.1
     # latencyOffset: show what was just scraped, so a change can be checked at once.
     command: ["-promscrape.config=/etc/vm/scrape.yaml", "-retentionPeriod=7d", "-httpListenAddr=:8428", "-search.latencyOffset=1s"]
+    networks: [default, observe]
     volumes:
       - ./victoria-metrics-scrape.yaml:/etc/vm/scrape.yaml:ro
       - metrics:/victoria-metrics-data
@@ -394,6 +397,7 @@ services:
   jaeger:
     profiles: [observability]
     image: jaegertracing/jaeger:2.22.0
+    networks: [default, observe]
     ports:
       - 127.0.0.1:${LFM_TRACES_PORT}:16686
       - 127.0.0.1:${LFM_OTLP_PORT}:4318
@@ -401,6 +405,9 @@ services:
 networks:
   default: {}
   wan: {}
+  # Where a server's agent meets the metrics and traces services, and nothing
+  # else: a GPU server is not on the node's private network.
+  observe: {}
   server: {}
   server2: {}
   public: {}
