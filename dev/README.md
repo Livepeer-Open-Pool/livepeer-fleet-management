@@ -255,6 +255,42 @@ back when it ends, even when stopped. `-each` sets how long each
 measurement runs, 10 s by default:
 `go run ./tools/cmd/load -each 30s`.
 
+## A real runner
+
+Everything else here serves the fake app. `make real-runner` serves a
+session from a real live runner: the live-transcode runner of the operator's
+`livepeer-mux-concept` repository, which reads a live source from a Trickle
+channel and writes an H.264 ladder to others
+(`TestARealLiveTranscodeRunnerServesASession`). Its image is that
+repository's, and private, so the test runs only where you give it one this
+machine's Docker has; `make check` and CI skip it.
+
+Build the image from a checkout of that repository, or pull the published
+one if your Docker Hub login may:
+
+```bash
+docker build --build-arg RUNNER=live-transcode -f deploy/production/runner.Dockerfile \
+  -t live-transcode:local ~/git-repos/livepeer-mux-concept
+LFM_LIVE_TRANSCODE_IMAGE=live-transcode:local make real-runner
+```
+
+The test lays `dev/real-runner/compose.yaml` over the stack: the runner as
+an app `gpu-1`'s operator started, on the server's network and the one that
+reaches the node's public address, encoding on the CPU; and a customer,
+`dev/real-runner/customer.py`, which is the runner's own SDK run from the
+runner's image. The customer reserves a session on the node, starts the
+runner through the relay and the tunnel, feeds sixteen seconds of 1080p
+MPEG-TS, reads four renditions and the events back, drains and releases.
+The test wants the session whole, a 1080p segment that is H.264 with AAC,
+and the session's time in fleet control's usage. It says how far behind its
+source a segment came and does not judge it: that is the encoder's doing on
+a machine doing other things. It takes about two minutes.
+
+Nothing in the runner is changed for it. The runner makes its session's
+channels at the node's public address, from the session's headers, so the
+app's network must reach that address and trust its certificate: here the
+stack's own, named in `SSL_CERT_FILE`.
+
 ## Requirements and known differences
 
 - Docker with Compose 2.23 or later. Rootless Docker works: the scripts take

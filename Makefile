@@ -2,7 +2,7 @@
 # runs. README.md lists every target; the docs check holds it to this file.
 
 .DEFAULT_GOAL := help
-.PHONY: help check fmt fmt-check vet tidy-check lint test contract generate generate-check web-deps web-check web-browser journey load devnet cli-binaries docs up down prime ready
+.PHONY: help check fmt fmt-check vet tidy-check lint test contract real-runner generate generate-check web-deps web-check web-browser journey load devnet cli-binaries docs up down prime ready
 
 GO_DIRS := contracts fleet pool tools
 GO_PKGS := $(foreach d,$(GO_DIRS),./$(d)/...)
@@ -37,6 +37,12 @@ test: ## Unit, schema and structure tests; no Docker needed
 # have taken 14 on a slow CI runner.
 contract: ## Run fleet components and the redemption reader against the pinned livepeer/node image, the pool's ledger against fleet control, the pool's payout wallet against a dev chain, and the agent's Docker driver against Docker (needs Docker)
 	@go test -tags contract -count=1 -timeout 25m ./fleet/contracttest/ ./fleet/internal/agent/store/ ./pool/contracttest/
+
+# The runner's image is another repository's: build or pull it first
+# (dev/README.md#a-real-runner).
+real-runner: ## Serve a session from a real live runner, the image LFM_LIVE_TRANSCODE_IMAGE names (needs Docker, and that image)
+	@test -n "$(LFM_LIVE_TRANSCODE_IMAGE)" || { echo "set LFM_LIVE_TRANSCODE_IMAGE to the live-transcode runner's image: dev/README.md#a-real-runner" >&2; exit 1; }
+	@go test -tags contract -count=1 -timeout 20m -run 'ARealLive' -v ./fleet/contracttest/
 
 tidy-check: ## Fail if a module's go.mod or go.sum is not what go mod tidy writes for it alone, as its image builds it
 	@for d in $(GO_DIRS); do \
