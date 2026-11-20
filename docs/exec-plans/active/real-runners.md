@@ -1,0 +1,136 @@
+# Real runners
+
+Epic: `lfm-14l`.
+
+## Purpose
+
+Everything the Fleet Manager has served is a fake app, written here to
+answer as an app would. This plan proves it with real ones. When it is done:
+
+- **A real live runner serves sessions through it**, and a test anyone with
+  the runner's image can run says so: mux-concept's live-transcode runner,
+  one ffmpeg per session, reading a live source from a Trickle channel and
+  writing an H.264 ladder to others.
+- **A member's server serves that session too**: from the container its
+  agent started from signed desired state, on its GPU, whether or not its
+  network lets it reach the node.
+- **vLLM answers chat completions through it on a real GPU host**, installed
+  from `deploy/` at a release, as an operator would.
+- **The guide says how**, with the runner as its worked example.
+
+The operator chose the two runners and their order on 2026-11-19.
+
+## Context
+
+- [The Fleet Manager design](../../design-docs/fleet-manager.md): the relay
+  is the runner the node knows; the app is a container on a GPU server, which
+  the agent reaches for it.
+- [The media path](../../design-docs/media-path.md): a live session's media
+  goes straight from the app to the node's public address, and through the
+  server's tunnel only when the server cannot reach it.
+- [The live runner standard](../../references/live-runner-standard/SPEC.md),
+  pinned at v0.2.0. v0.3.0 is out (`lfm-ale`).
+- [Quality score](../../QUALITY_SCORE.md): live sessions are "contract-tested
+  with a fake live app; no real live runner tested yet".
+- The runners, which are not in this repository:
+  - **live-transcode**, in the operator's `livepeer-mux-concept`
+    (`runners/live-transcode`; image `tztcloud/livepeer-runner-live-transcode`,
+    private on Docker Hub, built by `deploy/production/runner.Dockerfile`).
+    Capability `live-transcode`, persistent, priced by the hour. It is a
+    plain HTTP app: it registers with nothing, and makes each session's
+    channels on the node from the session's headers, with the Python SDK
+    (`livepeer-python-gateway`). `/healthz` answers 503 until a test encode
+    passes. It encodes with NVENC, or with libx264 where there is no GPU.
+  - **vLLM**, as `inference-gateway`'s live-runner bundle runs it: upstream
+    `vllm/vllm-openai`, capability `chat`, single requests, streamed. Its
+    supported configuration is a 27B model on a 32 GB card.
+- No runner on this machine does `live-video-to-video`.
+
+### What a trial showed, 2026-11-20
+
+Before this plan was written, the live-transcode runner was run on the local
+stack, built from mux-concept at its head, unchanged.
+
+- **As an app the server's operator started** (beside `gpu-1`'s agent, on
+  networks that reach the node): fleet control's test of `/healthz` put it in
+  rotation, the node listed `relay-1-transcode`, and a customer using the
+  runner's own SDK ran a whole session through the node, the relay and the
+  tunnel. Start answered 201 with six channels; four renditions came back
+  with nine segments each, a 1080p segment was H.264 with AAC, and each
+  segment was on its channel 0.3 to 0.4 s after its source was fed. The relay
+  metered 13.085 s, and fleet control showed it at the deployment's price.
+  Nothing in the Fleet Manager had to change.
+- **From signed desired state** (`gpu-3`, whose agent runs what fleet control
+  signs): the agent pulled the image, started it with the GPU
+  (`gpus: all`), and it passed its test encoding with NVENC on this
+  machine's GTX 1650. A session then failed at its start, as expected there:
+  the app's own network does not resolve the test stack's name for the node.
+  On a real server that name is in public DNS; in a test, and on a server
+  whose network blocks the node, there is nothing to carry it (`lfm-ltz`).
+
+## Approach
+
+Each row is one pull request.
+
+| Pull request | Bead | Needs |
+| --- | --- | --- |
+| This plan | `lfm-14l.1` | — |
+| A contract test serves a session from the real runner | `lfm-14l.2` | — |
+| The fallback media path reaches apps run from desired state | `lfm-ltz` | — |
+| The install's test serves a real session from desired state | `lfm-14l.3` | `lfm-ltz` |
+| The guide says how to run a real runner | `lfm-14l.4` | `.2` |
+| The local stack's third agent reaches the trace collector | `lfm-14l.5` | — |
+| The live runner standard at v0.3.0 | `lfm-ale` | — |
+| vLLM on a real GPU host | `lfm-14l.6` | `lfm-ale`, a host |
+| The outcome | `lfm-14l.7` | all above |
+
+**The test of a real session** is a contract test that needs an image this
+repository cannot build or pull in CI: the runner's source is in another
+repository and its image is private. So it is opt-in. It runs when
+`LFM_LIVE_TRANSCODE_IMAGE` names an image the machine's Docker has, and is
+skipped otherwise, saying how to run it; a make target of its own runs it,
+and `make check` does not. The customer in it is the runner's own SDK, run from
+the runner's image, which also holds ffmpeg to make the source and to read a
+rendition back: what a gateway uses, and nothing more to install.
+
+**The fallback for desired-state apps** is what `lfm-ltz` asks for and the
+design already describes: the agent answers for the node's name on the
+networks of the apps it runs, and carries what they send through its tunnel.
+It is here because the member's path cannot be tested without it. It is
+also the one step the operator did not name; it can be cut, and then the
+install's test of a real session goes with it.
+
+**The install's test** then runs the same session from `deploy/`, with the
+runner as a deployment a server's agent starts. A test stack's certificate
+is signed by no public authority, and a deployment has no way to mount a
+file, so the test puts the authority in the deployment's cache volume and
+names it in the app's environment. Where the machine has an NVIDIA GPU the
+deployment asks for it, and the test wants NVENC.
+
+**vLLM** needs a host with a card that holds its model, which this machine's
+4 GB is not. It is installed from `deploy/` at a release, by hand, with what
+was run and seen kept in the repository: a record, not a repeatable test.
+The standard's v0.3.0 comes first, since the bundle declares its chat
+profiles.
+
+## Decision log
+
+- **2026-11-19. Live-transcode first, then vLLM on a real GPU host.** The
+  operator's choice, over a chat engine on a CPU in CI.
+- **2026-11-20. The runner is not changed, and not copied here.** It is the
+  operator's product in another repository. A fault found in it is reported
+  there.
+- **2026-11-20. The real-runner tests are opt-in.** CI has neither the image
+  nor a GPU. A test that is skipped in CI proves nothing by itself, so the
+  quality score will say when it was last run, on what, and by whom.
+- **2026-11-20. The customer in the tests is the runner's SDK.** Writing a
+  Trickle client of our own would test our client against the runner, not
+  the system against what gateways run.
+
+## Surprises
+
+- **2026-11-20. It worked unchanged.** The fake app had been written to do
+  what the standard asks of a live runner, and the real one, on the SDK,
+  asked nothing more of the relay, the tunnel or the node.
+
+## Outcome
