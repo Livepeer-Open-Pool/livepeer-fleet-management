@@ -26,13 +26,16 @@ agents, can run at once.
 | `reader` | The redemption reader (`pool/cmd/pool-redemption-reader`), delivering what the node settled to the pool. The node is off-chain and settles nothing, so it delivers nothing | — |
 | `payments-db` | Runs once: the pinned node creates its payments database, with its own migrations, in the `payments` volume the reader reads | — |
 
-Four networks stand for where each part runs. `default` is the node's
+Five networks stand for where each part runs. `default` is the node's
 private network, which the relay shares; `wan` is the internet between the
 relay's tunnel endpoint and the agents that dial it; `public` is the internet
 between servers and the node's public HTTPS address; `server` is a GPU
 server's own network. The relay is on neither `public` nor `server`, so it
 cannot reach the fake app except through the agent's tunnel. A second server's
-network, `server2`, reaches neither the node nor the internet.
+network, `server2`, reaches neither the node nor the internet. `observe`
+joins `gpu-3`'s agent to the metrics and traces services alone, so its
+metrics are scraped and its traces arrive without it being on the node's
+network.
 
 Logs, metrics and traces are the Compose profile `observability`, which the dev
 scripts always turn on. The contract tests (`make contract`) start the node
