@@ -88,8 +88,8 @@ Each row is one pull request.
 repository cannot build or pull in CI: the runner's source is in another
 repository and its image is private. So it is opt-in. It runs when
 `LFM_LIVE_TRANSCODE_IMAGE` names an image the machine's Docker has, and is
-skipped otherwise, saying how to run it; a make target of its own runs it,
-and `make check` does not. The customer in it is the runner's own SDK, run from
+skipped otherwise, saying how to run it; `make real-runner` runs it, and
+`make check` does not. The customer in it is the runner's own SDK, run from
 the runner's image, which also holds ffmpeg to make the source and to read a
 rendition back: what a gateway uses, and nothing more to install.
 

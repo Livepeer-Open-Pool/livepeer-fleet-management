@@ -1,0 +1,63 @@
+# Laid over dev/compose.yaml by the test of a real live runner
+# (fleet/contracttest/realrunner_test.go, make real-runner): mux-concept's
+# live-transcode runner, as an app gpu-1's operator started beside its agent,
+# and a customer of it. The runner's image is not built here: the test is
+# given one this machine's Docker has (dev/README.md#a-real-runner).
+services:
+  # The runner, unchanged. Like the fake app it is on the server's own
+  # network, where the agent reaches it, and on the internet between servers
+  # and the node's public address, where it makes its session's channels.
+  # A test stack's certificate is its own, so the runner is told to trust it.
+  transcode:
+    image: ${LFM_LIVE_TRANSCODE_IMAGE:?name the live-transcode runner's image}
+    environment:
+      ZIO_RUNNER_HOST: 0.0.0.0
+      ZIO_RUNNER_PORT: "9200"
+      # A test stack has no claim on the machine's GPU.
+      ZIO_RUNNER_ENCODER: libx264
+      SSL_CERT_FILE: /etc/fleet/node-ca.pem
+    networks: [server, public]
+    configs:
+      - source: node_public_tls_cert
+        target: /etc/fleet/node-ca.pem
+
+  # gpu-1's agent, with the runner among the apps its config names.
+  agent:
+    configs:
+      - source: agent_with_runner
+        target: /etc/fleet/agent.json
+    depends_on:
+      transcode: {condition: service_started}
+
+  # A customer: the runner's own SDK, from the runner's image, which also
+  # holds the ffmpeg that makes its source. It reaches the node as a gateway
+  # on the internet would, at the address the node gives out, which inside
+  # the stack is the node's own (customer.py carries it there).
+  customer:
+    profiles: [customer]
+    image: ${LFM_LIVE_TRANSCODE_IMAGE:?name the live-transcode runner's image}
+    entrypoint: ["python", "/customer.py"]
+    environment:
+      NODE: http://127.0.0.1:${LFM_NODE_PORT}
+      NODE_FROM_HERE: node:8935
+    volumes:
+      - ./real-runner/customer.py:/customer.py:ro
+
+configs:
+  agent_with_runner:
+    content: |
+      {
+        "server_id": "gpu-1",
+        "relay_url": "ws://relay:7443/tunnel",
+        "relay_quic": "relay:7443",
+        "relay_ca_file": "/etc/fleet/relay-ca.pem",
+        "credential_file": "/run/secrets/server_credential",
+        "operator_key_file": "/etc/fleet/operator.key",
+        "state_dir": "/var/lib/fleet-agent",
+        "apps": [
+          {"deployment": "broken", "url": "http://fakeapp:9000"},
+          {"deployment": "echo", "url": "http://fakeapp:9000"},
+          {"deployment": "live", "url": "http://fakeapp:9000"},
+          {"deployment": "transcode", "url": "http://transcode:9200"}
+        ]
+      }

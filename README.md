@@ -84,6 +84,7 @@ runs.
 | `make docs` | ✓ | Checks links, indexes, statuses, plans, `AGENTS.md`, and the make commands the docs give | |
 | `make devnet` | | Builds the devnet, Livepeer's contracts on anvil, and runs the node paid on it, end to end. The nightly run | Docker |
 | `make load` | | Measures what the local stack carries | `make up` |
+| `make real-runner` | | Serves a session from a real live runner, mux-concept's live-transcode, through the node, the relay and a tunnel | Docker, and the runner's image in `LFM_LIVE_TRANSCODE_IMAGE` |
 | `make up` | | Starts this worktree's local stack | Docker |
 | `make down` | | Stops this worktree's local stack and deletes its data | Docker |
 | `make prime` | | Prints the beads workflow and the project's memories | `bd` |
