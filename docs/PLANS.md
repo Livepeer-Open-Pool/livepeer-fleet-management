@@ -45,6 +45,10 @@ What an operator who ran it still lacked came after the roadmap, in
 and traces, the console's gaps, retry for session events, agent upgrades,
 and two references held to the code.
 
+In progress: [real runners](exec-plans/active/real-runners.md), epic
+`lfm-14l`, which proves the system with a real live-transcode runner and
+then with vLLM on a GPU host.
+
 | Step | Work | Done when | Epic |
 | --- | --- | --- | --- |
 | 0 | Repository scaffold | Knowledge base, enforcement, contracts, per-worktree boot | `lfm-mha` |
