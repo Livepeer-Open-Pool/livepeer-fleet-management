@@ -104,6 +104,9 @@ func read(t *testing.T, path, url string, deliveries *atomic.Int64) {
 	}
 	defer payments.Close()
 	pool := readerruntime.Pool{API: url, Token: "reader-token", NodeID: "us-east-1", HTTP: &http.Client{Timeout: 10 * time.Second}}
+	// Counted before the reader starts: one that delivers at once is not
+	// taken for a delivery that was already there.
+	before := deliveries.Load()
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
@@ -115,7 +118,6 @@ func read(t *testing.T, path, url string, deliveries *atomic.Int64) {
 			t.Errorf("the reader stopped: %v", err)
 		}
 	}()
-	before := deliveries.Load()
 	for deadline := time.Now().Add(10 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
 		if deliveries.Load() > before {
 			return
