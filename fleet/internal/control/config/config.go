@@ -17,6 +17,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
 )
 
 // Config is fleet control's settings.
@@ -41,6 +43,12 @@ type Config struct {
 	// as https://console.example.com, which may call the operator's API from
 	// a browser. None by default.
 	ConsoleOrigins []string `json:"console_origins"`
+	// NodeAddress is the node's public address, host:port, where live apps
+	// make their sessions' channels: RunnerServiceURL's. Every server's
+	// signed state names it, and an agent whose server cannot reach it
+	// answers for its name on its apps' networks and carries what they send
+	// there through its tunnel. Empty, no agent does.
+	NodeAddress string `json:"node_address"`
 	// Agent is how servers' owners start the fleet agent, so each new
 	// credential comes with the command that does: the image, and the relay
 	// addresses it dials. None by default: credentials then come alone.
@@ -92,6 +100,11 @@ func Parse(data []byte, read func(string) ([]byte, error)) (Config, error) {
 		u, err := url.Parse(o)
 		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.User != nil {
 			return Config{}, fmt.Errorf("fleet control config: console_origins %q must be an origin, as https://console.example.com", o)
+		}
+	}
+	if cfg.NodeAddress != "" {
+		if _, _, err := desired.SplitNodeAddress(cfg.NodeAddress); err != nil {
+			return Config{}, fmt.Errorf("fleet control config: node_address: %w", err)
 		}
 	}
 	if cfg.Agent != (Agent{}) {

@@ -160,6 +160,42 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		}
 	})
 
+	t.Run("an app its agent started, on a server with no route to the node, sends its media through its agent's tunnel", func(t *testing.T) {
+		// gpu-3's agent runs what fleet control signs for it, and is on no
+		// network that resolves the node's name. Fleet control's states name
+		// the node's address, so the agent answers for it on its apps'
+		// networks. The app is told to trust the stack's own certificate as
+		// text, since nothing mounts a file into it.
+		ca, err := os.ReadFile(filepath.Join(stack.state, "node-public-tls.crt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		command, _ := json.Marshal([]string{"-name", "live-applied", "-ca-pem", string(ca)})
+		stack.operator(t, http.MethodPut, "/v1/deployments/live-applied", `{"id":"live-applied","capability":"live-echo","image":"`+stack.fakeappImage+
+			`","command":`+string(command)+`,"env":[],"port":9000,"gpus":"none","shm_size":"","cache_path":"","mode":"persistent",`+
+			`"capacity":2,"price_usd":"0.60","price_unit":"hour","events_path":"","envelope":""}`, nil)
+		stack.operator(t, http.MethodPut, "/v1/deployments/live-applied/test", `{"method":"GET","path":"/healthz","headers":[],"body_kind":"none",`+
+			`"body":"","parts":[],"expect_status":200,"expect_content_type":"","expect_contains":[],"expect_json":[],"expect_min_bytes":0,`+
+			`"expect_stream":{"min_events":0,"last_contains":""},"timeout_ms":5000}`, nil)
+		stack.operator(t, http.MethodPut, "/v1/servers/gpu-3/deployments", `{"deployments":["applied","live-applied"]}`, nil)
+		waitFor(t, "gpu-3's agent to start the live app and the node to offer it", 3*time.Minute, func() bool {
+			body, err := get(stack.node + "/discovery")
+			return err == nil && strings.Contains(body, "/apps/relay-1-live-applied/session")
+		})
+		session, appURL := reserve(t, stack, "relay-1-live-applied")
+		defer stop(t, stack, "relay-1-live-applied", session)
+		if segment := startLive(t, appURL); segment != "hello from "+session {
+			t.Fatalf("reading the app's segment from the node: %q", segment)
+		}
+		agent := stack.logs("agent3", time.Time{})
+		if !hasField(agent, "node_fallback_on", "node_address", "node-public:8443") || !hasEvent(agent, "node_fallback") {
+			t.Error("gpu-3's agent did not say it answers for the node, or carried nothing there")
+		}
+		if !hasField(stack.logs("relay", time.Time{}), "node_passthrough", "server_id", "gpu-3") {
+			t.Error("the app's connection to the node did not pass through the relay")
+		}
+	})
+
 	t.Run("the relay and fleet control serve their metrics on listeners of their own", func(t *testing.T) {
 		for service, c := range map[string]struct{ port, has string }{
 			"relay":         {"9101", `(?m)^fleet_relay_servers_connected [1-9]`},

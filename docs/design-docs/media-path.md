@@ -37,9 +37,22 @@ cannot reach it, that hostname resolves, on the app's network, to the agent's
 fallback listener (`node_fallback_listen`); the agent carries every connection
 it accepts there through the tunnel, and the relay forwards raw TCP to the
 node's TLS proxy and nowhere else, so TLS stays end to end between app and
-node. Whoever starts the app points the name at the agent: the local stack
-does it with a network alias. Apps the agent runs from desired state have no
-way to yet, so the fallback serves operator-run apps only (`lfm-ltz`).
+node.
+
+Who points the name at the agent depends on who started the app:
+
+- **An app the agent started**, from its signed desired state. Fleet control
+  is told the node's public address (`node_address`) and names it in every
+  server's state. With each state, the agent tries the address itself: its
+  container is on the server's own network, as its apps' are. Where the
+  node takes the connection, the agent does nothing, and its apps go there
+  themselves. Where it does not, the agent listens on the node's port in
+  its own container and joins each app's network under the node's name as
+  well as its own, so that the name leads to it there. So the choice is the
+  server's network's, made again with each state, and nobody configures it.
+- **An app the server's operator started.** The operator names the listener
+  (`node_fallback_listen`) and points the name at the agent, as the local
+  stack does with a network alias.
 
 D stays in reserve for an operator who wants maximum throughput and accepts the
 network exposure.

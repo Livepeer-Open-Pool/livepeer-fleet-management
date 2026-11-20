@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -265,6 +266,43 @@ func TestTheFileNamesTheAgentsImageWhenItShouldMove(t *testing.T) {
 		_, parseErr := desired.Parse([]byte(`{"name":"fleet","services":{},"x-fleet-agent-image":"` + image + `"}`))
 		if (genErr == nil) != ok || (parseErr == nil) != ok {
 			t.Errorf("the agent image %q: generated %v, parsed %v; want accepted %t", image, genErr, parseErr, ok)
+		}
+	}
+}
+
+// The signed file names the node's public address, when fleet control knows
+// it: an agent that cannot reach it answers for its name on its apps'
+// networks. Compose reads the key as an extension and does nothing with it.
+func TestTheFileNamesTheNodesAddress(t *testing.T) {
+	const node = "node.example.com:443"
+	data, err := desired.Generate(desired.Spec{NodeAddress: node})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), `"x-fleet-node-address": "`+node+`"`) {
+		t.Fatalf("the file: %s", data)
+	}
+	if file, err := desired.Parse(data); err != nil || file.NodeAddress != node {
+		t.Fatalf("the agent reads it back: %+v, %v", file, err)
+	}
+	none, _ := desired.Generate(desired.Spec{})
+	if strings.Contains(string(none), "x-fleet-node-address") {
+		t.Fatalf("a file with no address names none: %s", none)
+	}
+	// A name and a port, and nothing an agent would pass to Docker as more.
+	// A name, since an agent answers for the node by name: an app that
+	// asks for an IP address asks no one where it is.
+	for address, ok := range map[string]bool{"node.example.com:443": true, "node-public:8443": true, "10.0.0.7:8935": false,
+		"node.example.com": false, "node.example.com:0": false, "node.example.com:70000": false, "https://node.example.com:443": false,
+		"node example.com:443": false, "--alias evil:443": false, "node.example.com:443 --privileged": false, ":443": false,
+		"-node.example.com:443": false, strings.Repeat("a", 254) + ":443": false} {
+		_, err := desired.Generate(desired.Spec{NodeAddress: address})
+		if (err == nil) != ok {
+			t.Errorf("fleet control signing %q: %v", address, err)
+		}
+		raw := strings.Replace(string(none), `"name": "fleet"`, `"name": "fleet", "x-fleet-node-address": `+strconv.Quote(address), 1)
+		if _, err := desired.Parse([]byte(raw)); (err == nil) != ok {
+			t.Errorf("an agent reading %q: %v", address, err)
 		}
 	}
 }

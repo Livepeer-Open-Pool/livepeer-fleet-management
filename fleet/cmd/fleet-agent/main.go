@@ -62,6 +62,7 @@ func run(ctx context.Context, path string) error {
 	keeper := &service.Keeper{Key: cfg.OperatorKey, ServerID: cfg.ServerID, Store: store.NewStateFile(cfg.StateDir), Log: log}
 	var runs func(string) (*url.URL, bool)
 	var upgrader *service.Upgrader
+	var nodePath *runtime.NodePath
 	image := ""
 	if cfg.ComposeProject != "" {
 		// What image this agent runs, for fleet control to set beside the one
@@ -80,7 +81,11 @@ func run(ctx context.Context, path string) error {
 			}
 		}
 		// Run the desired state with Docker Compose, and route to its apps.
-		applier := &service.Applier{Docker: store.Compose{Project: cfg.ComposeProject}, Container: cfg.AgentContainer, Log: log}
+		// The server's way to the node, for a state that names its address:
+		// where the server does not reach it, the agent answers for its name
+		// on its apps' networks and carries what arrives through the tunnel.
+		nodePath = &runtime.NodePath{Log: log}
+		applier := &service.Applier{Docker: store.Compose{Project: cfg.ComposeProject}, Container: cfg.AgentContainer, Node: nodePath, Log: log}
 		keeper.OnChange = applier.Want
 		if image != "" {
 			// And replace this agent with the image the state names for it.
@@ -109,6 +114,9 @@ func run(ctx context.Context, path string) error {
 		served = reg.HTTP("fleet_agent", served)
 	}
 	agent := service.New(dialers(cfg), served, log)
+	if nodePath != nil {
+		nodePath.Use(agent.OpenToNode)
+	}
 	if reg != nil {
 		// The agent's metrics, for whoever runs the server to scrape.
 		reg.Gauge("fleet_agent_tunnel_open", "Whether the agent's tunnel to its relay is open: 1 or 0.", nil, func(emit metrics.Emit) {

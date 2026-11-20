@@ -163,6 +163,7 @@ configs:
         "relay_token_file": "/run/secrets/relay_token",
         "signing_key_file": "/var/lib/fleet-control/signing.key",
         "console_origins": ["http://127.0.0.1:${CONSOLE_PORT:-8081}"],
+        "node_address": "${NODE_HOST}:${HTTPS_PORT:-443}",
         "agent": {
           "image": "registry.livepeer.tools/livepeer-open-pool/fleet-agent:${FLEET_VERSION}",
           "relay_url": "wss://${RELAY_HOST}:${HTTPS_PORT:-443}/tunnel",

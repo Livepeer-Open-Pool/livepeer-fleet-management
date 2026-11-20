@@ -309,3 +309,32 @@ func TestAnOperatorsHoldOutlastsAnAgentsMove(t *testing.T) {
 		t.Fatalf("the operator's hold: %+v", in)
 	}
 }
+
+// Every server's signed state names the node's public address, when fleet
+// control is told it: an agent that cannot reach it carries its apps there.
+func TestEveryServersStateNamesTheNodesAddress(t *testing.T) {
+	c, _ := control(t)
+	_, c.Key, _ = ed25519.GenerateKey(rand.Reader)
+	ctx := context.Background()
+	_ = c.PutDeployment(ctx, echoDeployment("v1"))
+	_, _, _ = c.AddServer(ctx, "gpu-1", "operator", []string{"echo"})
+	names := func() string {
+		t.Helper()
+		view, err := c.RelayView(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		file, err := desired.Parse([]byte(view.Servers[0].DesiredState.Compose))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return file.NodeAddress
+	}
+	if got := names(); got != "" {
+		t.Fatalf("told no address, it names none: %q", got)
+	}
+	c.NodeAddress = "node.example.com:443"
+	if got := names(); got != "node.example.com:443" {
+		t.Fatalf("got %q", got)
+	}
+}

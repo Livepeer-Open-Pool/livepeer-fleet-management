@@ -28,7 +28,10 @@ type Control struct {
 	Now   func() time.Time
 	Rules Rules              // decide rotation from test results
 	Key   ed25519.PrivateKey // signs each server's desired state
-	store *store.Store
+	// NodeAddress is the node's public address, host:port, which every
+	// server's desired state names; empty to name none.
+	NodeAddress string
+	store       *store.Store
 
 	mu      sync.Mutex
 	changed chan struct{} // closed, and replaced, at every change

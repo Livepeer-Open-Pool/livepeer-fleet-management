@@ -32,8 +32,12 @@ func (d *docker) Up(_ context.Context, file []byte) error {
 	d.calls = append(d.calls, "up "+joined(services))
 	return nil
 }
-func (d *docker) Join(_ context.Context, network, container string) error {
-	d.calls = append(d.calls, "join "+network+" "+container)
+func (d *docker) Join(_ context.Context, network, container, alias string) error {
+	call := "join " + network + " " + container
+	if alias != "" {
+		call += " as " + alias
+	}
+	d.calls = append(d.calls, call)
 	return nil
 }
 func (d *docker) Leave(_ context.Context, network, container string) error {

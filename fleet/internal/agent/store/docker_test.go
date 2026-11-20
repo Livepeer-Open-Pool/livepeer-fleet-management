@@ -77,10 +77,36 @@ func TestComposeAgainstRealDocker(t *testing.T) {
 	docker("run", "--detach", "--name", project+"-agent", image, "sleep", "300")
 	for range 2 {
 		for _, net := range []string{"net-a", "net-b"} {
-			if err := compose.Join(ctx, net, project+"-agent"); err != nil {
+			if err := compose.Join(ctx, net, project+"-agent", ""); err != nil {
 				t.Fatal(err)
 			}
 		}
+	}
+	docker("exec", project+"-agent", "ping", "-c", "1", "-W", "2", "app-a")
+
+	// Asked to be known on a network by the node's name too, the agent is:
+	// an app there finds it under that name, and an app on another network
+	// does not. Asked again without the name, it is known by its own alone,
+	// and still reaches the app.
+	finds := func(app string) bool {
+		return exec.Command("docker", "exec", project+"-"+app+"-1", "ping", "-c", "1", "-W", "2", "node.fleet.test").Run() == nil
+	}
+	if finds("app-a") {
+		t.Fatal("before it is asked, nothing answers for the node's name")
+	}
+	for range 2 {
+		if err := compose.Join(ctx, "net-a", project+"-agent", "node.fleet.test"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !finds("app-a") || finds("app-b") {
+		t.Fatalf("app-a finds the agent under the node's name: %v; app-b, on another network: %v", finds("app-a"), finds("app-b"))
+	}
+	if err := compose.Join(ctx, "net-a", project+"-agent", ""); err != nil {
+		t.Fatal(err)
+	}
+	if finds("app-a") {
+		t.Fatal("asked to be known by its own name alone, the agent still answers for the node's")
 	}
 	docker("exec", project+"-agent", "ping", "-c", "1", "-W", "2", "app-a")
 

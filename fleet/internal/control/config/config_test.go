@@ -191,3 +191,22 @@ func TestTracesGoWhereTheConfigSays(t *testing.T) {
 		t.Fatalf("what is no address: %v", err)
 	}
 }
+
+// The node's public address is what agents are told in their signed state,
+// and what an agent that cannot reach it answers for on its apps' networks.
+func TestTheNodesAddressIsANameAndAPort(t *testing.T) {
+	with := func(address string) string {
+		return strings.Replace(valid, `"listen"`, `"node_address": "`+address+`", "listen"`, 1)
+	}
+	if cfg, err := config.Parse([]byte(with("node.example.com:443")), read); err != nil || cfg.NodeAddress != "node.example.com:443" {
+		t.Fatalf("got %q, %v", cfg.NodeAddress, err)
+	}
+	if cfg, err := config.Parse([]byte(valid), read); err != nil || cfg.NodeAddress != "" {
+		t.Fatalf("none by default: %q, %v", cfg.NodeAddress, err)
+	}
+	for _, bad := range []string{"node.example.com", "https://node.example.com:443", "node.example.com:0", "--alias x:443"} {
+		if _, err := config.Parse([]byte(with(bad)), read); err == nil || !strings.Contains(err.Error(), "node_address") {
+			t.Errorf("%q: want an error naming node_address, got %v", bad, err)
+		}
+	}
+}
