@@ -202,6 +202,66 @@ deployment, at the capacity of every instance in rotation. An instance that
 stays on probation is failing its test: `./fleet server tests gpu-1` shows
 what each test found, as does Tests on the server's row in the console.
 
+### A live runner, for example
+
+A live runner serves sessions, not single requests: the customer's gateway
+reserves one on the node, and for as long as it lasts the app reads and
+writes the session's channels on the node. The node knows the relay as the
+runner; your app is the same container it would be beside a node of its own,
+with nothing to register and no secret of the node's.
+
+Take the live transcoder of `livepeer-mux-concept`, which reads a live source
+from one channel and writes an H.264 ladder to others. `transcode.json`:
+
+```json
+{"id": "transcode", "capability": "live-transcode",
+ "image": "tztcloud/livepeer-runner-live-transcode@sha256:<digest>", "command": [],
+ "env": [{"name": "ZIO_RUNNER_HOST", "value": "0.0.0.0"}, {"name": "ZIO_RUNNER_ENCODER", "value": "h264_nvenc"}],
+ "port": 9200, "gpus": "all", "shm_size": "", "cache_path": "", "mode": "persistent",
+ "capacity": 1, "price_usd": "0.7125", "price_unit": "hour", "events_path": "", "envelope": ""}
+```
+
+- **`mode` is `persistent`**, and the price is by the hour: the relay meters
+  each session from when the node reserves it to when it is released.
+- **`capacity` is the sessions one server takes at once**: one, for an
+  encoder that fills a GPU.
+- **`gpus`** gives the container the server's GPUs, or as many as you name.
+  That was enough for NVENC on the card it was tried on. On a server with no
+  GPU, say `"gpus": "none"` and `libx264`: the same ladder, far slower.
+- **`envelope`** comes from the runner's own registration tool, which
+  computes its `deployment_revision` from the image's digest: leave it empty
+  until you have run that.
+
+Its test asks what the node's health check would. This runner answers 503
+until a test encode has passed, so an instance enters rotation only once it
+can encode. `transcode-test.json`:
+
+```json
+{"method": "GET", "path": "/healthz", "headers": [], "body_kind": "none", "body": "",
+ "parts": [], "expect_status": 200, "expect_content_type": "application/json", "expect_contains": ["ready"],
+ "expect_json": [], "expect_min_bytes": 0, "expect_stream": {"min_events": 0, "last_contains": ""},
+ "timeout_ms": 5000}
+```
+
+Two things a live runner needs of a server that a single-request app does
+not:
+
+- **It must reach the node's public address.** The app makes its session's
+  channels there and sends its media there, straight, not through the relay.
+  A server that reaches `https://node.example.com` from inside a container
+  needs nothing more. One whose network blocks it cannot serve sessions from
+  an app its agent started (`lfm-ltz`).
+- **Its image must be one the server can pull without a login**, or one
+  already on it. The agent pulls with no registry credentials (`lfm-zuy`),
+  and this runner's image is private: run `docker pull` on the server, by the
+  same digest, before you assign the deployment.
+
+What has been seen, and what has not: this runner, started beside an agent
+by hand, serves whole sessions through the node, the relay and a tunnel, in
+a test (`make real-runner`, [the developer guide](../dev/README.md#a-real-runner)).
+Started by an agent from the deployment above, it ran on a GPU and passed
+its test. A session from an agent-started one has not yet been run.
+
 ## 6. Open the console
 
 The console listens on the host's 127.0.0.1:8081 and calls the API on
