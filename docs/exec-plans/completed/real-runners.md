@@ -228,3 +228,53 @@ profiles.
   defect for the hours between.
 
 ## Outcome
+
+Done on 2026-11-20, in one day, in ten pull requests: #160, #161, #163,
+#164, #166, #168, #169, #170, #171 and this outcome's.
+Each thing the purpose names is true, with the limits below:
+
+- **A real live runner serves sessions through the Fleet Manager.**
+  mux-concept's live-transcode runner, unchanged, ran whole sessions in two
+  tests anyone with its image can run (`make real-runner`): as an app a
+  server's operator started (#161), and from a server's signed desired state
+  in an install from `deploy/`, on a GPU with NVENC, through the agent's
+  tunnel (#171).
+- **A member's server serves it too, whether or not it reaches the node.**
+  An agent whose server does not reach the node's public address answers for
+  its name on its apps' networks and carries their connections there (#168,
+  fixed in #170). It was the one change the Fleet Manager itself needed: the
+  runner asked nothing of the relay, the tunnel or the node that the fake app
+  had not.
+- **vLLM answered chat completions through it on a real GPU host**, a 27B
+  model on an RTX 5090 on another machine, streamed and plain, with capacity
+  held and usage booked (#169). It parted from the plan: the operator's own
+  running vLLM, named as an app its operator started, and main's images, not
+  a release.
+- **The guide says how**, with the live transcoder as its example (#166).
+
+What went wrong on the way, and stays written in Surprises: #168 was merged
+with a defect its own CI run had found, because the fix was committed and not
+yet pushed; main ran with it for half an hour until #170. Several tests
+written before this plan proved to depend on the machine's speed, and failed
+here under other projects' load; five were fixed (#156, #157, #158, #162,
+#165) and the rest are beads.
+
+Open threads, each a bead or noted here:
+
+- **The real-runner tests run only where someone has the runner's image**,
+  which is private, so CI never runs them. The quality score says when each
+  last ran, on what, and by whom; nothing makes anyone run them again.
+- **A private image cannot be pulled by an agent** (`lfm-zuy`): it has to be
+  on the server already.
+- **An agent that carries goes on carrying** until its container is made
+  again or it runs no app, even if its server comes to reach the node.
+- **No release has any of this.** `v0.2.0` is named in the install and not
+  tagged.
+- **vLLM has not been started from desired state on a GPU**, and no server
+  across the internet has served a session.
+- **The registry takes pushes from anyone** (`docs/SECURITY.md`).
+- Tests that fail on a loaded machine: the relay's crash tests when a restart
+  outlasts the node's window (`lfm-eg1`), the public site's image (`lfm-kgx`),
+  a site image's port (`lfm-a0j`); and the install's agent move that once
+  stalled (`lfm-42n`).
+

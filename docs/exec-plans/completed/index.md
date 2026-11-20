@@ -5,6 +5,7 @@ first.
 
 | Plan | Epic | Closed |
 | --- | --- | --- |
+| [Real runners](real-runners.md) | `lfm-14l` | 2026-11-20 |
 | [Operate it](operate-it.md) | `lfm-eu8` | 2026-11-18 |
 | [A pool operator installs Open Pool](pool-install.md) | `lfm-1qx` | 2026-11-16 |
 | [An operator installs the Fleet Manager](operator-install.md) | `lfm-yp9` | 2026-11-08 |
