@@ -45,9 +45,9 @@ What an operator who ran it still lacked came after the roadmap, in
 and traces, the console's gaps, retry for session events, agent upgrades,
 and two references held to the code.
 
-In progress: [real runners](exec-plans/active/real-runners.md), epic
-`lfm-14l`, which proves the system with a real live-transcode runner and
-then with vLLM on a GPU host.
+Then [real runners](exec-plans/completed/real-runners.md), epic `lfm-14l`:
+the system proved with a real live-transcode runner, from a server's
+desired state on a GPU, and with vLLM on a GPU host.
 
 | Step | Work | Done when | Epic |
 | --- | --- | --- | --- |
