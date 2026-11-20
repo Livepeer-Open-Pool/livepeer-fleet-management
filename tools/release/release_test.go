@@ -47,8 +47,11 @@ func valid() map[string]string {
 		"Makefile":                      makefile,
 		// A layer over the install, and a guide: both are read too.
 		"deploy/sites.yaml": "services:\n  admin:\n    image: registry.livepeer.tools/livepeer-open-pool/pool-admin:${FLEET_VERSION}\n",
-		"deploy/README.md":  "curl -fsSL --remote-name-all \"$release/fleet-linux-amd64\" \"$release/SHA256SUMS\"\n",
-		"deploy/POOL.md":    "curl -fsSL --remote-name-all \"$release/openpool-linux-amd64\" \"$release/SHA256SUMS\"\n",
+		"deploy/README.md": "git clone --depth 1 --branch v0.3.0 https://github.com/Livepeer-Open-Pool/livepeer-fleet-management.git\n" +
+			"release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.3.0\n" +
+			"curl -fsSL --remote-name-all \"$release/fleet-linux-amd64\" \"$release/SHA256SUMS\"\n",
+		"deploy/.env.example": "NODE_IMAGE=ghcr.io/livepeer/node:v1.0.7\nFLEET_VERSION=v0.3.0\n",
+		"deploy/POOL.md":      "curl -fsSL --remote-name-all \"$release/openpool-linux-amd64\" \"$release/SHA256SUMS\"\n",
 		"deploy/compose.yaml": "services:\n  fleet-control:\n    image: registry.livepeer.tools/livepeer-open-pool/fleet-control:${FLEET_VERSION}\n" +
 			"configs:\n  control:\n    content: |\n      {\"agent\": {\"image\": \"registry.livepeer.tools/livepeer-open-pool/fleet-agent:${FLEET_VERSION}\"}}\n",
 	}
@@ -57,8 +60,9 @@ func valid() map[string]string {
 // Every image of ours the operator's install names, in any of its Compose
 // files, the agent's in fleet control's config included, is at the
 // operator's registry, where the release pushes it, and is one the release
-// publishes, from a Dockerfile that is there; and every CLI a guide fetches
-// from the release is one make cli-binaries builds.
+// publishes, from a Dockerfile that is there; every CLI a guide fetches from
+// the release is one make cli-binaries builds; and the install's files name
+// one release, so that the tree a tag marks installs that tag.
 func TestTheReleasePublishesWhatTheInstallNames(t *testing.T) {
 	if problems, err := release.Check(tree(t, valid())); err != nil || len(problems) != 0 {
 		t.Fatalf("want none, got %v, %v", problems, err)
@@ -89,6 +93,15 @@ func TestEachGapIsReported(t *testing.T) {
 		"a release that pushes nowhere": {func(f map[string]string) {
 			f[".github/workflows/release.yml"] = strings.ReplaceAll(workflow, "registry.livepeer.tools/livepeer-open-pool/", "")
 		}, ".github/workflows/release.yml does not push to registry.livepeer.tools/livepeer-open-pool"},
+		"a guide that clones another release than the settings run": {func(f map[string]string) {
+			f["deploy/.env.example"] = "FLEET_VERSION=v0.3.1\n"
+		}, "deploy names more than one release: v0.3.0 (deploy/README.md), v0.3.1 (deploy/.env.example)"},
+		"a guide that fetches the CLIs of another release": {func(f map[string]string) {
+			f["deploy/POOL.md"] += "release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.2.9\n"
+		}, "deploy names more than one release: v0.2.9 (deploy/POOL.md), v0.3.0 (deploy/.env.example, deploy/README.md)"},
+		"an example image of another release": {func(f map[string]string) {
+			f["deploy/CONFIG.md"] = "such as `registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.1.1`\n"
+		}, "deploy names more than one release: v0.1.1 (deploy/CONFIG.md), v0.3.0 (deploy/.env.example, deploy/README.md)"},
 		"a CLI a guide fetches that the release does not attach": {func(f map[string]string) { f["Makefile"] = "CLIS := fleet\n" },
 			"deploy/POOL.md fetches openpool-linux-amd64, which make cli-binaries does not build: Makefile's CLIS are fleet"},
 	} {

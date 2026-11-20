@@ -34,6 +34,10 @@ var (
 	built = regexp.MustCompile(`(?m)^\s*-\s*\{image:\s*([a-z0-9-]+),\s*dockerfile:\s*([^\s,}]+)\s*[,}]`)
 	// A CLI a guide fetches from the release, as "$release/<name>-linux-amd64".
 	fetched = regexp.MustCompile(`\$release/([a-z0-9]+)-linux-amd64`)
+	// A release of ours the install names: the one its settings run, the tag
+	// a guide clones, the release a guide fetches the CLIs from, and an
+	// image of ours a guide gives as an example.
+	versioned = regexp.MustCompile(`(?:FLEET_VERSION=|--branch |/releases/download/|/` + ours + `/[a-z0-9-]+:)(v[0-9]+\.[0-9]+\.[0-9]+)`)
 	// The CLIs make cli-binaries builds, as the Makefile lists them.
 	clis = regexp.MustCompile(`(?m)^CLIS\s*:=\s*(.+)$`)
 )
@@ -103,7 +107,37 @@ func Check(root string) ([]string, error) {
 			}
 		}
 	}
+	settings, err := read(root, ".env.example")
+	if err != nil {
+		return nil, err
+	}
+	if p := oneRelease(layers, guides, settings); p != "" {
+		problems = append(problems, p)
+	}
 	return problems, nil
+}
+
+// oneRelease answers nothing when the install's files name one release of
+// ours, or none; otherwise, which files name which.
+func oneRelease(sets ...map[string]string) string {
+	where := map[string][]string{}
+	for _, files := range sets {
+		for _, file := range sorted(files) {
+			for _, version := range names(versioned, 1, files[file]) {
+				where[version] = append(where[version], file)
+			}
+		}
+	}
+	if len(where) < 2 {
+		return ""
+	}
+	var each []string
+	for version, files := range where {
+		sort.Strings(files)
+		each = append(each, fmt.Sprintf("%s (%s)", version, strings.Join(files, ", ")))
+	}
+	sort.Strings(each)
+	return fmt.Sprintf("%s names more than one release: %s", install, strings.Join(each, ", "))
 }
 
 // read answers the install's files that match pattern, by their path from root.
