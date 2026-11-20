@@ -8,7 +8,7 @@ over it and change its pin below in the same pull request.
 | Reference | Source | Pinned at | Why we need it |
 | --- | --- | --- | --- |
 | [`livepeer-node/`](livepeer-node/) | github.com/livepeer/node, `docs/` and `configs/orchestrator/` | v1.0.7, `eee09c4` | The orchestrator relays register with: its HTTP API, runner callbacks, configuration, metrics, payments database |
-| [`live-runner-standard/`](live-runner-standard/) | github.com/NE-Build-Track/live-runner-standard: `SPEC.md`, `capabilities.json`, `schemas/` | v0.2.0, `6eb406e09bc4` | The envelope relays pass through, and the capability names deployments use |
+| [`live-runner-standard/`](live-runner-standard/) | github.com/NE-Build-Track/live-runner-standard: `SPEC.md`, `capabilities.json`, `schemas/` | v0.3.0, `1b1914725913` | The envelope relays pass through, and the capability names deployments use |
 
 Both are MIT-licensed; each folder carries its source's `LICENSE`.
 
