@@ -29,6 +29,9 @@ func Parse(data []byte) (*File, error) {
 	if file.Name != Project {
 		return nil, fmt.Errorf("the project must be named %q, not %q", Project, file.Name)
 	}
+	if _, _, err := SplitNodeAddress(file.NodeAddress); file.NodeAddress != "" && err != nil {
+		return nil, err
+	}
 	if file.AgentImage != "" && !agentImage.MatchString(file.AgentImage) {
 		return nil, fmt.Errorf("%q is not an image for the agent", file.AgentImage)
 	}

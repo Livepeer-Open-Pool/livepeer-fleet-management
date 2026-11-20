@@ -127,6 +127,22 @@ profiles.
   Trickle client of our own would test our client against the runner, not
   the system against what gateways run.
 
+- **2026-11-20. The agent decides whether to carry, by trying the node.**
+  The design said the fallback is per server and did not say who chooses.
+  An operator would have to know each member's network; a member would
+  have to be asked. The agent tries the node's address with each state and
+  carries only where the node does not take the connection. The cost: a
+  server whose network changes between states stays as it was until the
+  next one.
+- **2026-11-20. The node's address comes in the signed state, not in the
+  command that starts an agent.** Agents already running get it at their
+  next state, and it is the operator's key that says which name an agent
+  may answer for.
+- **2026-11-20. The agent answers for the name by joining the app's network
+  under it.** Docker names a container on a network only as it connects, so
+  an agent that begins or stops carrying leaves each network and joins it
+  again, and loses its connections to that app for a moment.
+
 ## Surprises
 
 - **2026-11-20. It worked unchanged.** The fake app had been written to do

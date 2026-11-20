@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
@@ -110,9 +111,13 @@ func (c Compose) Down(ctx context.Context) error {
 }
 
 // Join connects container, the agent's own, to one of the project's
-// networks, so the agent reaches the apps on it by their service names. A
-// container already on the network stays on it.
-func (c Compose) Join(ctx context.Context, network, container string) error {
+// networks, so the agent reaches the apps on it by their service names. With
+// alias, the container is known there by that name too, which is how an app
+// finds the agent under the node's name; with none, by its own name alone.
+// A container already on the network as asked stays on it; one known there
+// by other names is taken off and put on again, since Docker names a
+// container on a network only as it connects.
+func (c Compose) Join(ctx context.Context, network, container, alias string) error {
 	ctx, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
 	full := c.Project + "_" + network
@@ -121,13 +126,46 @@ func (c Compose) Join(ctx context.Context, network, container string) error {
 	if err != nil {
 		return err
 	}
-	for _, name := range strings.Fields(string(out)) {
-		if name == container {
+	if slices.Contains(strings.Fields(string(out)), container) {
+		given, err := c.aliases(ctx, full, container)
+		if err != nil {
+			return err
+		}
+		if (alias == "" && len(given) == 0) || (alias != "" && slices.Equal(given, []string{alias})) {
 			return nil
 		}
+		if _, err := docker(ctx, "docker network disconnect", nil, "network", "disconnect", "--force", full, container); err != nil {
+			return err
+		}
 	}
-	_, err = docker(ctx, "docker network connect", nil, "network", "connect", full, container)
+	args := []string{"network", "connect"}
+	if alias != "" {
+		args = append(args, "--alias", alias)
+	}
+	_, err = docker(ctx, "docker network connect", nil, append(args, full, container)...)
 	return err
+}
+
+// aliases are the names container was given on network when it connected,
+// beyond those Docker gives every container: its id and its hostname.
+func (c Compose) aliases(ctx context.Context, network, container string) ([]string, error) {
+	out, err := docker(ctx, "docker inspect", nil, "inspect", "--type", "container", "--format",
+		`{{.Id}} {{.Config.Hostname}}{{with index .NetworkSettings.Networks "`+network+`"}}{{range .Aliases}} {{.}}{{end}}{{end}}`, container)
+	if err != nil {
+		return nil, err
+	}
+	fields := strings.Fields(string(out))
+	if len(fields) < 2 {
+		return nil, fmt.Errorf("docker inspect %s: %q", container, out)
+	}
+	id, hostname := fields[0], fields[1]
+	var given []string
+	for _, name := range fields[2:] {
+		if name != hostname && !strings.HasPrefix(id, name) {
+			given = append(given, name)
+		}
+	}
+	return given, nil
 }
 
 // Leave disconnects container from one of the project's networks, so the

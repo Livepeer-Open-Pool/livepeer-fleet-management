@@ -217,8 +217,10 @@ From these:
   second here at 1.5 cores, not its sessions or its memory.
 - **Media through tunnels is a relay's bandwidth.** Option C sends media
   straight to the node by default, so a relay carries requests only. Each
-  server tunnelled for media (`node_fallback_listen`) adds its media to its
-  relay's bandwidth, both ways.
+  server tunnelled for media, because it does not reach the node or its
+  operator said so (`node_fallback_listen`), adds its media to its relay's
+  bandwidth, both ways. An agent says which it is with each state:
+  `node_fallback_on` or `node_fallback_off`.
 - **QUIC holds where TCP collapses.** At 5% loss QUIC lost nothing
   measurable, while TCP carried a seventh as much with a p99 40 times
   QUIC's, which is why QUIC is the default and TCP the fallback.

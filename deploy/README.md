@@ -249,8 +249,11 @@ not:
 - **It must reach the node's public address.** The app makes its session's
   channels there and sends its media there, straight, not through the relay.
   A server that reaches `https://node.example.com` from inside a container
-  needs nothing more. One whose network blocks it cannot serve sessions from
-  an app its agent started (`lfm-ltz`).
+  needs nothing more. On one whose network blocks it, the agent answers for
+  the node's name on the app's network and carries what the app sends
+  through its tunnel, so the session works and its media costs the relay's
+  bandwidth; the agent's log says which, `node_fallback_on` or
+  `node_fallback_off`.
 - **Its image must be one the server can pull without a login**, or one
   already on it. The agent pulls with no registry credentials (`lfm-zuy`),
   and this runner's image is private: run `docker pull` on the server, by the

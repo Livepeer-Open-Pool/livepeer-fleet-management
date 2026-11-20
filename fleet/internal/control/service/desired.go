@@ -27,7 +27,7 @@ func (c *Control) signDesiredStates(ctx context.Context, view *types.RelayView) 
 	}
 	now := c.Now()
 	for i, s := range view.Servers {
-		var spec desired.Spec
+		spec := desired.Spec{NodeAddress: c.NodeAddress}
 		// A server found idle is told the image its agent is to run.
 		if m, ok := moves[s.ID]; ok && m.Offered && m.GaveUpAt.IsZero() {
 			spec.AgentImage = m.Image

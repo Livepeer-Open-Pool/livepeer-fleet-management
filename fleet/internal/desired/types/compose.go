@@ -47,6 +47,9 @@ type Spec struct {
 	// AgentImage is the image the server's fleet agent should run; empty to
 	// leave the agent as it is.
 	AgentImage string
+	// NodeAddress is the node's public address, host:port, where a live
+	// app makes its session's channels; empty when fleet control names none.
+	NodeAddress string
 }
 
 // File is a Compose file restricted to what fleet control may ask of a
@@ -61,6 +64,11 @@ type File struct {
 	// as it is. Compose reads the key as an extension, and does nothing
 	// with it.
 	AgentImage string `json:"x-fleet-agent-image,omitempty"`
+	// NodeAddress is the node's public address, host:port. An agent that
+	// cannot reach it answers for its name on its apps' networks, and
+	// carries what they send there through its tunnel. Empty, the agent
+	// does neither. An extension to Compose, as the image is.
+	NodeAddress string `json:"x-fleet-node-address,omitempty"`
 }
 
 // Service is one container.
@@ -110,7 +118,13 @@ var (
 	// begins with a letter or digit, so that it is never read as a flag.
 	agentImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._:/@-]{0,254}$`)
 	identifier = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
-	shmSize    = regexp.MustCompile(`^[0-9]+(b|k|m|g|kb|mb|gb)?$`)
+	// nodeHost is a DNS name: one word of at most 253 characters that
+	// begins with a letter or digit, so that an agent never passes Docker a
+	// flag in its place. An IP address is no name to answer for: it has no
+	// letter, and is refused.
+	nodeHost = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{0,252}$`)
+	letter   = regexp.MustCompile(`[a-z]`)
+	shmSize  = regexp.MustCompile(`^[0-9]+(b|k|m|g|kb|mb|gb)?$`)
 )
 
 // literal makes s safe from Compose's variable interpolation.
@@ -130,7 +144,10 @@ func literals(in []string) []string {
 // Generate returns the Compose file for spec. The same spec always gives the
 // same bytes, so a file changes only when what the server runs does.
 func Generate(spec Spec) ([]byte, error) {
-	file := File{Name: Project, Services: map[string]Service{}, AgentImage: spec.AgentImage}
+	file := File{Name: Project, Services: map[string]Service{}, AgentImage: spec.AgentImage, NodeAddress: spec.NodeAddress}
+	if _, _, err := SplitNodeAddress(spec.NodeAddress); spec.NodeAddress != "" && err != nil {
+		return nil, fmt.Errorf("desired state: %w", err)
+	}
 	if spec.AgentImage != "" && !agentImage.MatchString(spec.AgentImage) {
 		return nil, fmt.Errorf("desired state: %q is not an image for the agent", spec.AgentImage)
 	}
@@ -198,4 +215,16 @@ func (f *File) Routes() map[string]Route {
 		out[s.Labels[DeploymentLabel]] = Route{Service: name, Network: s.Networks[0], Port: port}
 	}
 	return out
+}
+
+// SplitNodeAddress reads the node's public address, host:port, as fleet
+// control signs it and an agent accepts it: a DNS name, and a port from 1 to
+// 65535.
+func SplitNodeAddress(address string) (host string, port int, err error) {
+	host, digits, found := strings.Cut(address, ":")
+	port, convErr := strconv.Atoi(digits)
+	if !found || !nodeHost.MatchString(host) || !letter.MatchString(host) || convErr != nil || port < 1 || port > 65535 || strconv.Itoa(port) != digits {
+		return "", 0, fmt.Errorf("%q is not the node's address: want a name and a port, such as node.example.com:443", address)
+	}
+	return host, port, nil
 }

@@ -471,6 +471,7 @@ configs:
         "relay_token_file": "/run/secrets/relay_token",
         "signing_key_file": "/var/lib/fleet-control/signing.key",
         "console_origins": ["http://127.0.0.1:5173", "http://localhost:5173"],
+        "node_address": "node-public:8443",
         "agent": {"image": "${LFM_PROJECT}-agent3", "relay_url": "ws://relay:7443/tunnel", "relay_quic": "relay:7443",
                   "relay_ca_file": "/etc/fleet/relay-ca.pem"}
       }

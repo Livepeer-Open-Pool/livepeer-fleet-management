@@ -62,7 +62,7 @@ func run(ctx context.Context, path string) error {
 		return err
 	}
 	control := service.New(s)
-	control.Key = key
+	control.Key, control.NodeAddress = key, cfg.NodeAddress
 	api := runtime.API{Control: control, OperatorSHA256: cfg.APITokenSHA256, RelaySHA256: cfg.RelayTokenSHA256,
 		RelayWait: relayWait, ConsoleOrigins: cfg.ConsoleOrigins, Agent: types.AgentSetup{Image: cfg.Agent.Image, RelayURL: cfg.Agent.RelayURL, RelayQUIC: cfg.Agent.RelayQUIC, RelayCA: cfg.Agent.RelayCA}, Log: log}
 	// Traces, to the collector the config names; none without one.
