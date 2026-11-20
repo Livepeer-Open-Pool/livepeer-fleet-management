@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -26,7 +27,10 @@ type NodePath struct {
 	// Listen listens on a port of the agent's container; nil listens on
 	// every address of it.
 	Listen func(port int) (net.Listener, error)
-	Log    *slog.Logger
+	// Own answers this container's own addresses; nil reads them from its
+	// network interfaces.
+	Own func() []net.IP
+	Log *slog.Logger
 
 	mu   sync.Mutex
 	port int
@@ -36,15 +40,53 @@ type NodePath struct {
 // Reaches says whether the node takes a connection from here at address
 // within reachWithin. An agent's container is on the server's own network,
 // as its apps' are.
+//
+// On a network where the agent answers for the node, the node's name is the
+// agent's own, and a connection to it is one to itself. So an address of
+// this container's is never the node's: an agent that carries cannot ask
+// where the node is, and goes on carrying until it is on those networks no
+// longer, when its container is made again or it runs no app.
 func (n *NodePath) Reaches(ctx context.Context, address string) bool {
-	ctx, cancel := context.WithTimeout(ctx, reachWithin)
-	defer cancel()
-	c, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
+	host, port, err := net.SplitHostPort(address)
 	if err != nil {
 		return false
 	}
-	c.Close()
-	return true
+	ctx, cancel := context.WithTimeout(ctx, reachWithin)
+	defer cancel()
+	found, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return false
+	}
+	own := n.own()
+	for _, ip := range found {
+		if slices.ContainsFunc(own, ip.IP.Equal) {
+			continue
+		}
+		c, err := (&net.Dialer{}).DialContext(ctx, "tcp", net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			c.Close()
+			return true
+		}
+	}
+	return false
+}
+
+// own is this container's own addresses, loopback among them.
+func (n *NodePath) own() []net.IP {
+	if n.Own != nil {
+		return n.Own()
+	}
+	addrs, err := net.InterfaceAddrs()
+	if err != nil {
+		return nil
+	}
+	var out []net.IP
+	for _, a := range addrs {
+		if ipnet, ok := a.(*net.IPNet); ok {
+			out = append(out, ipnet.IP)
+		}
+	}
+	return out
 }
 
 // Carry listens on port and carries each connection to the node through the

@@ -187,9 +187,12 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		if segment := startLive(t, appURL); segment != "hello from "+session {
 			t.Fatalf("reading the app's segment from the node: %q", segment)
 		}
+		// The agent has run several states by now, and with each it looked
+		// again whether it reaches the node. It must not take its own
+		// answer for the node's, and stop.
 		agent := stack.logs("agent3", time.Time{})
-		if !hasField(agent, "node_fallback_on", "node_address", "node-public:8443") || !hasEvent(agent, "node_fallback") {
-			t.Error("gpu-3's agent did not say it answers for the node, or carried nothing there")
+		if !hasField(agent, "node_fallback_on", "node_address", "node-public:8443") || hasEvent(agent, "node_fallback_off") {
+			t.Error("gpu-3's agent did not say it answers for the node, or stopped answering for it")
 		}
 		if !hasField(stack.logs("relay", time.Time{}), "node_passthrough", "server_id", "gpu-3") {
 			t.Error("the app's connection to the node did not pass through the relay")

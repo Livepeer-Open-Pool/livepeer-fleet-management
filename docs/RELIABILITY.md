@@ -219,8 +219,9 @@ From these:
   straight to the node by default, so a relay carries requests only. Each
   server tunnelled for media, because it does not reach the node or its
   operator said so (`node_fallback_listen`), adds its media to its relay's
-  bandwidth, both ways. An agent says which it is with each state:
-  `node_fallback_on` or `node_fallback_off`.
+  bandwidth, both ways. An agent says so when it begins,
+  `node_fallback_on`, and goes on until its container is made again or it
+  runs no app, even if the server comes to reach the node meanwhile.
 - **QUIC holds where TCP collapses.** At 5% loss QUIC lost nothing
   measurable, while TCP carried a seventh as much with a p99 40 times
   QUIC's, which is why QUIC is the default and TCP the fallback.

@@ -252,8 +252,7 @@ not:
   needs nothing more. On one whose network blocks it, the agent answers for
   the node's name on the app's network and carries what the app sends
   through its tunnel, so the session works and its media costs the relay's
-  bandwidth; the agent's log says which, `node_fallback_on` or
-  `node_fallback_off`.
+  bandwidth; the agent's log says so, `node_fallback_on`.
 - **Its image must be one the server can pull without a login**, or one
   already on it. The agent pulls with no registry credentials (`lfm-zuy`),
   and this runner's image is private: run `docker pull` on the server, by the
