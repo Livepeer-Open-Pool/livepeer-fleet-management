@@ -68,6 +68,54 @@ stack, built from mux-concept at its head, unchanged.
   On a real server that name is in public DNS; in a test, and on a server
   whose network blocks the node, there is nothing to carry it (`lfm-ltz`).
 
+### The vLLM run, 2026-11-20
+
+A record of one run by hand, not a test anyone can repeat.
+
+**What ran where.** The orchestrator's side was installed from `deploy/` on
+one machine, as the guide says, with main's images (`9ff6d94`) built there
+under the release's names and Caddy's own authority for certificates: the
+pinned node, fleet control, the relay. The GPU server was another machine on
+the same network, with an RTX 5090, where the operator's own vLLM already
+served `Qwen3.8-27B-AWQ-INT4` to other users: upstream
+`vllm/vllm-openai`, the configuration inference-gateway supports. That
+container was not touched. One container was added beside it, on its Docker
+network: the fleet agent, as a user of no privilege, with no Docker socket
+and no published port, its config naming the vLLM as an app the server's
+operator started. It was removed afterwards, with its image and its files.
+
+**What was seen.**
+
+- The agent opened its tunnel over QUIC across the network. Fleet control's
+  test of `/health` passed through it in 15 ms and put the instance in
+  rotation, and the node offered `relay-1-chat`.
+- A chat completion came back in 108 ms, from a new TLS connection to the
+  node each time. Ten in a row all answered, rightly, in 91 to 109 ms each.
+  The same request made inside the vLLM's own container took 42 ms.
+- A streamed completion arrived as it was generated: 113 events from 87 ms
+  to 1.5 s, and a longer one 584 events over 7.1 s, 582 tokens, with never
+  more than 38 ms between two events, each ending in `[DONE]` with its
+  usage. Nothing on the way held the stream back.
+- With the deployment's capacity at two, four requests at once got two
+  answers and two refusals from the node, `runner at capacity`, in 42 ms.
+- The relay saw every session reserved and released, and fleet control's
+  usage showed the requests at the deployment's price within a minute:
+  fourteen, 0.028 USD, when it was read.
+- The relay logged one warning, for a probe of mine that carried no
+  credential; the agent logged none. The other services' logs were not
+  read for warnings.
+
+**What it does not show.**
+
+- vLLM started by an agent from desired state on that card: the running
+  one held it. The runner that was started that way, on a GPU, is the
+  live transcoder above.
+- A release: the images were main's, built by hand. No tag after `v0.1.0`
+  exists yet.
+- A server across the internet, a private image pulled by an agent
+  (`lfm-zuy`), a paid session, tool calls, or reasoning: the requests
+  turned thinking off, to be light on a model others were using.
+
 ## Approach
 
 Each row is one pull request.
@@ -81,7 +129,7 @@ Each row is one pull request.
 | The guide says how to run a real runner | `lfm-14l.4` | `.2` |
 | The local stack's third agent reaches the trace collector | `lfm-14l.5` | — |
 | The live runner standard at v0.3.0 | `lfm-ale` | — |
-| vLLM on a real GPU host | `lfm-14l.6` | `lfm-ale`, a host |
+| vLLM on a real GPU host: the record of the run | `lfm-14l.6` | `lfm-ale`, a host |
 | The outcome | `lfm-14l.7` | all above |
 
 **The test of a real session** is a contract test that needs an image this
@@ -143,10 +191,19 @@ profiles.
   an agent that begins or stops carrying leaves each network and joins it
   again, and loses its connections to that app for a moment.
 
+- **2026-11-20. The vLLM run used the operator's running vLLM, as an app
+  its operator started.** The plan said vLLM installed from `deploy/` at a
+  release. The host the operator named had its card full of a model in
+  use, and stopping that to start our own would have proved less than it
+  cost. So the orchestrator's side was installed from `deploy/` and the
+  GPU server got an agent beside the model that was there.
+
 ## Surprises
 
 - **2026-11-20. It worked unchanged.** The fake app had been written to do
   what the standard asks of a live runner, and the real one, on the SDK,
   asked nothing more of the relay, the tunnel or the node.
+- **2026-11-20. So did vLLM.** Streamed and plain, through a tunnel between
+  two machines, with nothing changed for it.
 
 ## Outcome
