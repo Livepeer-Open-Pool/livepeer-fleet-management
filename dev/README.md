@@ -260,13 +260,25 @@ measurement runs, 10 s by default:
 
 ## A real runner
 
-Everything else here serves the fake app. `make real-runner` serves a
-session from a real live runner: the live-transcode runner of the operator's
-`livepeer-mux-concept` repository, which reads a live source from a Trickle
-channel and writes an H.264 ladder to others
-(`TestARealLiveTranscodeRunnerServesASession`). Its image is that
-repository's, and private, so the test runs only where you give it one this
-machine's Docker has; `make check` and CI skip it.
+Everything else here serves the fake app. `make real-runner` serves
+sessions from a real live runner: the live-transcode runner of the
+operator's `livepeer-mux-concept` repository, which reads a live source from
+a Trickle channel and writes an H.264 ladder to others. Its image is that
+repository's, and private, so the tests run only where you give it one this
+machine's Docker has; `make check` and CI skip them. There are two:
+
+- **On the local stack** (`TestARealLiveTranscodeRunnerServesASession`):
+  the runner as an app a server's operator started, encoding on the CPU.
+- **In an install** (`TestARealLiveTranscodeRunnerServesASessionFromAnAgentsDesiredState`):
+  `deploy/` installed as the install's test does, a server added with the
+  command its credential comes with, and the runner as a deployment that
+  server's agent starts from its signed desired state, on the machine's
+  NVIDIA GPU with NVENC when it has one and Docker's NVIDIA runtime. The
+  server's network does not lead to the node, so the agent carries the
+  session's channels and media through its tunnel. The stack's certificate
+  is signed by no public authority, and a deployment mounts no file, so the
+  test copies the authority into the runner's cache volume and names it in
+  the runner's environment. It takes about three and a half minutes.
 
 Build the image from a checkout of that repository, or pull the published
 one if your Docker Hub login may:
@@ -277,17 +289,17 @@ docker build --build-arg RUNNER=live-transcode -f deploy/production/runner.Docke
 LFM_LIVE_TRANSCODE_IMAGE=live-transcode:local make real-runner
 ```
 
-The test lays `dev/real-runner/compose.yaml` over the stack: the runner as
+The first lays `dev/real-runner/compose.yaml` over the stack: the runner as
 an app `gpu-1`'s operator started, on the server's network and the one that
 reaches the node's public address, encoding on the CPU; and a customer,
 `dev/real-runner/customer.py`, which is the runner's own SDK run from the
 runner's image. The customer reserves a session on the node, starts the
 runner through the relay and the tunnel, feeds sixteen seconds of 1080p
 MPEG-TS, reads four renditions and the events back, drains and releases.
-The test wants the session whole, a 1080p segment that is H.264 with AAC,
-and the session's time in fleet control's usage. It says how far behind its
-source a segment came and does not judge it: that is the encoder's doing on
-a machine doing other things. It takes about two minutes.
+Both want the session whole, a 1080p segment that is H.264 with AAC, and
+the session in fleet control's usage. Each says how far behind its source a
+segment came and does not judge it: that is the encoder's doing on a
+machine doing other things. The first takes about two minutes.
 
 Nothing in the runner is changed for it. The runner makes its session's
 channels at the node's public address, from the session's headers, so the
