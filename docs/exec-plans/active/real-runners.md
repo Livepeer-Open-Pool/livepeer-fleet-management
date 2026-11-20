@@ -29,7 +29,7 @@ The operator chose the two runners and their order on 2026-11-19.
   goes straight from the app to the node's public address, and through the
   server's tunnel only when the server cannot reach it.
 - [The live runner standard](../../references/live-runner-standard/SPEC.md),
-  pinned at v0.2.0. v0.3.0 is out (`lfm-ale`).
+  pinned at v0.3.0.
 - [Quality score](../../QUALITY_SCORE.md): live sessions are "contract-tested
   with a fake live app; no real live runner tested yet".
 - The runners, which are not in this repository:

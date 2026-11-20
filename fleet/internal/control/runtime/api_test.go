@@ -104,11 +104,13 @@ func withEnvelope(id, envelope string) string {
 
 // A deployment's envelope is the live runner standard's: fleet control keeps
 // it and gives it to relays exactly as the operator wrote it, since the
-// standard counts its bytes as registered.
+// standard counts its bytes as registered. It reads none of its keys, so one
+// the standard adds, as v0.3.0 added reasoning, needs nothing here.
 func TestADeploymentsEnvelopeReachesRelaysAsItWasGiven(t *testing.T) {
 	a := controlAPI(t)
 	const envelope = `{"runner_contract":1,"deployment_revision":"sha256:` +
-		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" + `","endpoints":{"chat_completions":{"profile":"openai.chat.v1"}}}`
+		"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" + `","endpoints":{"chat_completions":{"profile":"openai.chat.v2"}},` +
+		`"reasoning":{"default":"off"}}`
 	var got contracts.Deployment
 	if status, body := a.call("PUT", "/v1/deployments/chat", withEnvelope("chat", envelope), &got); status != 200 || got.Envelope != envelope {
 		t.Fatalf("put: %d %s", status, body)

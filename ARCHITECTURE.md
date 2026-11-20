@@ -235,7 +235,7 @@ request.
 | Dependency | Pinned at | Why |
 | --- | --- | --- |
 | `livepeer/node` | v1.0.7, image `ghcr.io/livepeer/node:v1.0.7` | The orchestrator. The first release with multi-app registration |
-| Live runner standard | v0.2.0 (`6eb406e09bc4`) | The envelope relays pass through |
+| Live runner standard | v0.3.0 (`1b1914725913`) | The envelope relays pass through |
 | Gyral | 0.3.10 | The web framework |
 | `gorilla/websocket`, `hashicorp/yamux` | v1.5.3, v0.1.2 | The TCP 443 tunnel, as the go-livepeer pool ran it |
 | `quic-go/quic-go` | v0.64.1 | The QUIC tunnel |
