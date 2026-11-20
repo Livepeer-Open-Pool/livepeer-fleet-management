@@ -20,8 +20,15 @@ serveRegions(STACK, {
         { id: (r.id === 'us-east' ? 'e1' : 'f1').repeat(16), server_id: server, deployment_id: 'chat', at: new Date().toISOString(), ok: true, latency_ms: 41, detail: '' },
       ],
     });
-    await api(control, 'POST', '/v1/relay/status', RELAY_TOKEN, {
-      relay_id: 'relay-1', revision: 1, servers: [{ server_id: server, sessions: 1, instances: [{ deployment_id: 'chat', sessions: 1 }], agent_image: '' }],
-    });
+    // As a relay does, every few seconds for as long as the regions run:
+    // fleet control forgets a status no relay has confirmed for twenty
+    // seconds, and a test may read it later than that.
+    const report = () =>
+      api(control, 'POST', '/v1/relay/status', RELAY_TOKEN, {
+        relay_id: 'relay-1', revision: 1, servers: [{ server_id: server, sessions: 1, instances: [{ deployment_id: 'chat', sessions: 1 }], agent_image: '' }],
+      });
+    await report();
+    // A stopped region refuses the report; the tests that stop one say what they expect then.
+    setInterval(() => void report().catch(() => undefined), 5_000).unref();
   },
 });
