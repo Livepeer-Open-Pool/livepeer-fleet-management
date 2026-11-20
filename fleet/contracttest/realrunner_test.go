@@ -62,7 +62,7 @@ func TestARealLiveTranscodeRunnerServesASession(t *testing.T) {
 	stack.operator(t, http.MethodPut, "/v1/deployments/transcode", fmt.Sprintf(`{"id":"transcode","capability":"live-transcode",`+
 		`"image":%q,"command":[],"env":[{"name":"ZIO_RUNNER_HOST","value":"0.0.0.0"},{"name":"ZIO_RUNNER_ENCODER","value":"libx264"}],`+
 		`"port":9200,"gpus":"none","shm_size":"","cache_path":"","mode":"persistent","capacity":1,"price_usd":"0.7125","price_unit":"hour",`+
-		`"events_path":"","envelope":""}`, pushed(t, stack, image)), nil)
+		`"events_path":"","envelope":""}`, pushed(t, stack.registry, image)), nil)
 	stack.operator(t, http.MethodPut, "/v1/deployments/transcode/test", `{"method":"GET","path":"/healthz","headers":[],"body_kind":"none",`+
 		`"body":"","parts":[],"expect_status":200,"expect_content_type":"application/json","expect_contains":["ready"],"expect_json":[],`+
 		`"expect_min_bytes":0,"expect_stream":{"min_events":0,"last_contains":""},"timeout_ms":5000}`, nil)
@@ -77,42 +77,8 @@ func TestARealLiveTranscodeRunnerServesASession(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the customer: %v\n%s", err, out)
 	}
-	var got seen
-	said := out[max(0, strings.LastIndex(out, "\n{")):] // its last line; Compose says its own before
-	if err := json.Unmarshal([]byte(strings.TrimSpace(said)), &got); err != nil {
-		t.Fatalf("the customer did not say what it saw: %v\n%s", err, out)
-	}
-	if got.StartStatus != http.StatusCreated || got.StopStatus != http.StatusOK || got.ReleaseStatus != http.StatusOK {
-		t.Fatalf("start, stop and release answered %d, %d and %d; want 201, 200 and 200: %s",
-			got.StartStatus, got.StopStatus, got.ReleaseStatus, got.StartBody)
-	}
-	if got.Encoder != "libx264" {
-		t.Errorf("the runner encoded with %q; the stack gives it no GPU", got.Encoder)
-	}
-
-	// What the runner says of the session, on its events channel.
-	if len(got.Events) < 2 || got.Events[0] != "ladder" || got.Events[len(got.Events)-1] != "drained" {
-		t.Errorf("the events run %v; want from ladder to drained", got.Events)
-	}
-	rungs := []string{"1080p", "720p", "480p", "360p"}
-	if !slices.Equal(got.Ladder, rungs) {
-		t.Errorf("the ladder is %v, want %v", got.Ladder, rungs)
-	}
-	// Every rendition carries the same span: as many segments each, and
-	// about one for every two seconds of source.
-	for _, rung := range rungs {
-		if n := got.RenditionSegments[rung]; n != got.RenditionSegments["1080p"] || n < source/2-1 {
-			t.Errorf("rendition %s has %d segments, 1080p %d, of %d s of source: %v", rung, n, got.RenditionSegments["1080p"], source, got.RenditionSegments)
-		}
-	}
-	if s := got.Streams1080p; len(s) != 2 || s[0].Codec != "aac" || s[1].Codec != "h264" || s[1].Height != 1080 {
-		t.Errorf("a 1080p segment holds %+v; want AAC, and H.264 at 1080", s)
-	}
-	// How far behind its source a segment came is the encoder's doing and
-	// this machine's, with four rungs on its CPU beside whatever else runs:
-	// said, not judged. The runner's own test wants it under two seconds.
-	t.Logf("%d s of source in %d pieces; each rendition %d segments; a 1080p segment at most %d ms after its source",
-		source, got.SourceSegments, got.RenditionSegments["1080p"], got.MaxLagMs)
+	got := said(t, out)
+	got.whole(t, source, "libx264")
 
 	// What the Fleet Manager says of it: the relay saw the session through,
 	// and fleet control holds its time at the deployment's price.
@@ -140,11 +106,11 @@ func TestARealLiveTranscodeRunnerServesASession(t *testing.T) {
 	}
 }
 
-// pushed pushes image to the stack's registry and answers its reference
+// pushed pushes image to a stack's registry and answers its reference
 // pinned by digest, as a deployment names an image.
-func pushed(t *testing.T, s *stack, image string) string {
+func pushed(t *testing.T, registry, image string) string {
 	t.Helper()
-	ref := s.registry + "/live-transcode:real"
+	ref := registry + "/live-transcode:real"
 	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", ref).Run() })
 	for _, args := range [][]string{{"tag", image, ref}, {"push", "--quiet", ref}} {
 		if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
@@ -156,10 +122,60 @@ func pushed(t *testing.T, s *stack, image string) string {
 		t.Fatal(err)
 	}
 	for _, digest := range strings.Fields(string(out)) {
-		if strings.HasPrefix(digest, s.registry+"/live-transcode@") {
+		if strings.HasPrefix(digest, registry+"/live-transcode@") {
 			return digest
 		}
 	}
-	t.Fatalf("the pushed runner has no digest from %s: %s", s.registry, out)
+	t.Fatalf("the pushed runner has no digest from %s: %s", registry, out)
 	return ""
+}
+
+// said reads what the customer saw from what it printed: its last line,
+// after whatever started it said of its own.
+func said(t *testing.T, out string) seen {
+	t.Helper()
+	var got seen
+	last := out[max(0, strings.LastIndex(out, "\n{")):]
+	if err := json.Unmarshal([]byte(strings.TrimSpace(last)), &got); err != nil {
+		t.Fatalf("the customer did not say what it saw: %v\n%s", err, out)
+	}
+	return got
+}
+
+// whole checks that the customer saw a whole session of source seconds,
+// encoded by encoder: started, drained and released; the runner's events from
+// ladder to drained; four renditions carrying the same span; and a 1080p
+// segment that is H.264 with AAC.
+func (got seen) whole(t *testing.T, source int, encoder string) {
+	t.Helper()
+	if got.StartStatus != http.StatusCreated || got.StopStatus != http.StatusOK || got.ReleaseStatus != http.StatusOK {
+		t.Fatalf("start, stop and release answered %d, %d and %d; want 201, 200 and 200: %s",
+			got.StartStatus, got.StopStatus, got.ReleaseStatus, got.StartBody)
+	}
+	if got.Encoder != encoder {
+		t.Errorf("the runner encoded with %q, want %s", got.Encoder, encoder)
+	}
+	// What the runner says of the session, on its events channel.
+	if len(got.Events) < 2 || got.Events[0] != "ladder" || got.Events[len(got.Events)-1] != "drained" {
+		t.Errorf("the events run %v; want from ladder to drained", got.Events)
+	}
+	rungs := []string{"1080p", "720p", "480p", "360p"}
+	if !slices.Equal(got.Ladder, rungs) {
+		t.Errorf("the ladder is %v, want %v", got.Ladder, rungs)
+	}
+	// Every rendition carries the same span: as many segments each, and
+	// about one for every two seconds of source.
+	for _, rung := range rungs {
+		if n := got.RenditionSegments[rung]; n != got.RenditionSegments["1080p"] || n < source/2-1 {
+			t.Errorf("rendition %s has %d segments, 1080p %d, of %d s of source: %v", rung, n, got.RenditionSegments["1080p"], source, got.RenditionSegments)
+		}
+	}
+	if s := got.Streams1080p; len(s) != 2 || s[0].Codec != "aac" || s[1].Codec != "h264" || s[1].Height != 1080 {
+		t.Errorf("a 1080p segment holds %+v; want AAC, and H.264 at 1080", s)
+	}
+	// How far behind its source a segment came is the encoder's doing and
+	// this machine's, beside whatever else runs: said, not judged. The
+	// runner's own test wants it under two seconds.
+	t.Logf("%d s of source in %d pieces, encoded by %s; each rendition %d segments; a 1080p segment at most %d ms after its source",
+		source, got.SourceSegments, got.Encoder, got.RenditionSegments["1080p"], got.MaxLagMs)
 }

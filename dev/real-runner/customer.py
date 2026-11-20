@@ -22,10 +22,12 @@ import aiohttp
 from livepeer_gateway.trickle_publisher import TricklePublisher
 from livepeer_gateway.trickle_subscriber import TrickleSubscriber
 
-# The node as it names itself to customers, and where that is from here: the
-# node answers only under the first, and gives it in every URL.
+# The node as it names itself to customers, and, where that name does not
+# lead to it from here, where it is: the node answers only under the first,
+# and gives it in every URL. The local stack's node names itself by a port
+# on the host's loopback; an install's, by a name that leads to it.
 NODE = os.environ["NODE"]
-NODE_FROM_HERE = os.environ["NODE_FROM_HERE"]
+NODE_FROM_HERE = os.environ.get("NODE_FROM_HERE", "")
 SEGMENT_S = 2.0
 
 
@@ -94,8 +96,9 @@ def streams(segment: bytes) -> list[dict[str, object]]:
 
 
 async def session(app: str, seconds: int) -> dict[str, object]:
-    host, port = NODE_FROM_HERE.rsplit(":", 1)
-    await carry(int(NODE.rsplit(":", 1)[1]), host, int(port))
+    if NODE_FROM_HERE:
+        host, port = NODE_FROM_HERE.rsplit(":", 1)
+        await carry(int(NODE.rsplit(":", 1)[1]), host, int(port))
     pieces = source(Path("/tmp/source"), seconds)
     seen: dict[str, object] = {"source_segments": len(pieces)}
     events: list[tuple[float, bytes]] = []

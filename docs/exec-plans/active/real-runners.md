@@ -125,7 +125,7 @@ Each row is one pull request.
 | This plan | `lfm-14l.1` | — |
 | A contract test serves a session from the real runner | `lfm-14l.2` | — |
 | The fallback media path reaches apps run from desired state | `lfm-ltz` | — |
-| The install's test serves a real session from desired state | `lfm-14l.3` | `lfm-ltz` |
+| A real session from desired state, in an install | `lfm-14l.3` | `lfm-ltz` |
 | The guide says how to run a real runner | `lfm-14l.4` | `.2` |
 | The local stack's third agent reaches the trace collector | `lfm-14l.5` | — |
 | The live runner standard at v0.3.0 | `lfm-ale` | — |
@@ -198,6 +198,14 @@ profiles.
   use, and stopping that to start our own would have proved less than it
   cost. So the orchestrator's side was installed from `deploy/` and the
   GPU server got an agent beside the model that was there.
+
+- **2026-11-20. The install's real session is a test of its own, and its
+  server cannot reach the node.** It runs only with the runner's image, so
+  it cannot be a part of the install's test that `make check` runs. Its
+  server's agent is told the node's name leads to the server itself, which
+  no app answers, so the session goes through the agent's tunnel: the path
+  a member whose network blocks the node depends on, and the one a test
+  could not take before `lfm-ltz`.
 
 ## Surprises
 
