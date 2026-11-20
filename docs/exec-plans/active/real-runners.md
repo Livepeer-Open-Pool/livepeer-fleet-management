@@ -180,8 +180,9 @@ profiles.
   An operator would have to know each member's network; a member would
   have to be asked. The agent tries the node's address with each state and
   carries only where the node does not take the connection. The cost: a
-  server whose network changes between states stays as it was until the
-  next one.
+  server that begins to reach the node goes on being carried, since an
+  agent that answers for the node's name cannot ask where the node is,
+  until its container is made again or it runs no app.
 - **2026-11-20. The node's address comes in the signed state, not in the
   command that starts an agent.** Agents already running get it at their
   next state, and it is the operator's key that says which name an agent
@@ -205,5 +206,17 @@ profiles.
   asked nothing more of the relay, the tunnel or the node.
 - **2026-11-20. So did vLLM.** Streamed and plain, through a tunnel between
   two machines, with nothing changed for it.
+- **2026-11-20. An agent that answered for the node took itself for the
+  node.** The first version tried the node's address with each state. Once
+  the agent had joined an app's network under the node's name, that name
+  led to the agent's own listener, the try succeeded, and the agent stopped
+  carrying; at the state after, it started again. Every run here happened
+  to end on a state that carried, so `make check` passed; CI caught it,
+  because there the test also read a log line the agent writes only when a
+  connection closes. The agent now never takes an address of its own for
+  the node's, and the contract test fails if an agent that carries stops.
+  The first version was merged before the fix was pushed (#168), so the
+  fix is a pull request of its own (`lfm-cxu`), and main ran with the
+  defect for the hours between.
 
 ## Outcome

@@ -37,7 +37,9 @@ func TestAServerReachesANodeThatAnswersAndNotOneThatDoesNot(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer answering.Close()
-	path := &runtime.NodePath{Log: quiet()}
+	// The tests' node is on this host's loopback, which is not the agent's
+	// own address here.
+	path := &runtime.NodePath{Log: quiet(), Own: func() []net.IP { return nil }}
 	ctx := context.Background()
 	if !path.Reaches(ctx, answering.Addr().String()) {
 		t.Error("a node that takes the connection is reached")
@@ -47,6 +49,26 @@ func TestAServerReachesANodeThatAnswersAndNotOneThatDoesNot(t *testing.T) {
 	}
 	if path.Reaches(ctx, "no-such-node.invalid:443") {
 		t.Error("a name that does not resolve is not reached")
+	}
+}
+
+// On a network where the agent answers for the node, the node's name is the
+// agent's own: a connection there is one to itself, and says nothing of the
+// node. An agent that took it for the node would stop carrying at its next
+// state, and start again at the one after.
+func TestAnAgentThatAnswersForTheNodeDoesNotTakeItselfForTheNode(t *testing.T) {
+	itself, err := net.Listen("tcp", "127.0.0.1:0") // the agent's own listener
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer itself.Close()
+	path := &runtime.NodePath{Log: quiet(), Own: func() []net.IP { return []net.IP{net.IPv4(127, 0, 0, 1)} }}
+	if path.Reaches(context.Background(), itself.Addr().String()) {
+		t.Fatal("the agent took its own listener for the node")
+	}
+	// By default the agent's own addresses are those of its container.
+	if (&runtime.NodePath{Log: quiet()}).Reaches(context.Background(), itself.Addr().String()) {
+		t.Fatal("this host's loopback is one of its own addresses")
 	}
 }
 

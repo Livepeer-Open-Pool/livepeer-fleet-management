@@ -49,7 +49,11 @@ Who points the name at the agent depends on who started the app:
   themselves. Where it does not, the agent listens on the node's port in
   its own container and joins each app's network under the node's name as
   well as its own, so that the name leads to it there. So the choice is the
-  server's network's, made again with each state, and nobody configures it.
+  server's network's, and nobody configures it. An agent that carries
+  cannot ask again where the node is, since on those networks the node's
+  name is now its own: an address of its own is never taken for the
+  node's, and it goes on carrying until it is on those networks no longer,
+  when its container is made again, as an upgrade does, or it runs no app.
 - **An app the server's operator started.** The operator names the listener
   (`node_fallback_listen`) and points the name at the agent, as the local
   stack does with a network alias.
