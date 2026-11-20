@@ -3,7 +3,6 @@
 package contracttest
 
 import (
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -143,18 +142,9 @@ func TestTheSiteImagesServeTheSitesAsFrontendSays(t *testing.T) {
 				`[{"id":"us-east","name":"US East","api":"https://pool.example.com","tx_url":"https://arbiscan.io/tx/"}]`,
 				`[{"id":"us-east","name":"US East","api":"https://pool.example.com","token":"x"}]`,
 			} {
-				// A site that starts instead would serve until stopped: it is
-				// given ten seconds to refuse, then removed.
-				refusing := image + "-refusing"
-				ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-				out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--name", refusing, "--env", "POOL_REGIONS="+value, image).CombinedOutput()
-				started := ctx.Err() != nil
-				cancel()
-				if started {
-					_ = exec.Command("docker", "rm", "--force", refusing).Run()
-				}
-				if started || err == nil || !strings.Contains(string(out), "POOL_REGIONS") {
-					t.Errorf("POOL_REGIONS=%q: want the site to refuse to start, naming it; got %v\n%s", value, err, out)
+				// nginx's image says this as it hands over to nginx.
+				if ok, said := refuses(t, image, []string{"POOL_REGIONS=" + value}, "POOL_REGIONS", "ready for start up"); !ok {
+					t.Errorf("POOL_REGIONS=%q: want the site to refuse to start, naming it; it said:\n%s", value, said)
 				}
 			}
 		})
@@ -269,20 +259,9 @@ func TestThePublicSiteImageRendersWithItsConfigAndServesIt(t *testing.T) {
 		{[]string{"POOL_REGIONS=" + regions, "MEMBER_SITE=https://members.pool.example.com"}, "SITE_ORIGIN"},
 		{[]string{"POOL_REGIONS=us-east", "MEMBER_SITE=https://members.pool.example.com", "SITE_ORIGIN=https://pool.example.com"}, "POOL_REGIONS"},
 	} {
-		refusing := image + "-refusing"
-		args := []string{"run", "--rm", "--name", refusing}
-		for _, e := range c.env {
-			args = append(args, "--env", e)
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-		out, err := exec.CommandContext(ctx, "docker", append(args, image)...).CombinedOutput()
-		started := ctx.Err() != nil
-		cancel()
-		if started {
-			_ = exec.Command("docker", "rm", "--force", refusing).Run()
-		}
-		if started || err == nil || !strings.Contains(string(out), c.says) {
-			t.Errorf("with %q: want the site to refuse to start, naming %s; got %v\n%s", c.env, c.says, err, out)
+		// The site says this once its pages are rendered and it serves them.
+		if ok, said := refuses(t, image, c.env, c.says, "the public site: http"); !ok {
+			t.Errorf("with %q: want the site to refuse to start, naming %s; it said:\n%s", c.env, c.says, said)
 		}
 	}
 }
