@@ -9,15 +9,22 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/types"
 )
 
-// rolloutTimeout is how long a rollout waits for a moved instance to pass
-// its test before it moves on to the next.
-const rolloutTimeout = 15 * time.Minute
+const (
+	// rolloutTimeout is how long a rollout waits for a moved instance to
+	// pass its test before it moves on to the next.
+	rolloutTimeout = 15 * time.Minute
+	// rolloutRetryAfter is how long an instance put back for not emptying in
+	// time is left before the rollout holds it again.
+	rolloutRetryAfter = time.Hour
+)
 
 // What a rollout does to an instance.
 const (
-	StepHold   = "hold"   // stop it taking new sessions, so it can be moved
-	StepDeploy = "deploy" // give its server the deployment's current spec
-	StepDone   = "done"   // it moved, or took too long; the next may go
+	StepHold   = "hold"    // stop it taking new sessions, so it can be moved
+	StepDeploy = "deploy"  // give its server the deployment's current spec
+	StepDone   = "done"    // it moved, or took too long; the next may go
+	StepGiveUp = "give_up" // it did not empty in time; put it back on the spec it runs, and leave it a while
+	StepSlow   = "slow"    // it has not emptied after slowDrain, and is waited for longer; say so, once
 )
 
 // Rolling is what a rollout knows of one instance of a deployment.
@@ -40,10 +47,16 @@ type Rolling struct {
 	// LastSeen is when a relay last reported its server, however long ago;
 	// zero if none ever did.
 	LastSeen time.Time
+	// Persistent says its deployment is persistent, whose sessions may be
+	// live streams of hours; Warned, that its move was said to be slow; and
+	// GaveUpAt, when a rollout last put it back for not emptying in time.
+	Persistent, Warned bool
+	GaveUpAt           time.Time
 }
 
-// Step is one thing a rollout pass does.
-type Step struct{ ServerID, Action string }
+// Step is one thing a rollout pass does. Why says, for an instance put back
+// or slow to empty, what it waited on.
+type Step struct{ ServerID, Action, Why string }
 
 // Plan is one pass of a rollout of a deployment to its current spec, ported
 // from the go-livepeer pool: at most a quarter of the instances whose servers
@@ -80,19 +93,31 @@ func Plan(current string, instances []Rolling, now time.Time) []Step {
 		switch {
 		case !in.UpgradingSince.IsZero() && in.Deployed != current:
 			drained := in.StatusRevision >= in.UpgradeRevision && in.Sessions == 0
-			if !in.Connected || drained {
-				plan = append(plan, Step{in.ServerID, StepDeploy})
+			held := now.Sub(in.UpgradingSince)
+			switch {
+			case !in.Connected || drained:
+				plan = append(plan, Step{ServerID: in.ServerID, Action: StepDeploy})
+			case held >= drainLimit(in.Persistent):
+				// Not empty in its time: back to work on the spec it runs,
+				// so that it is not out for good, and tried again later.
+				plan = append(plan, Step{ServerID: in.ServerID, Action: StepGiveUp,
+					Why: notEmpty(held, in.UpgradeRevision, in.StatusRevision, in.Sessions)})
+				continue
+			case held >= slowDrain && !in.Warned:
+				plan = append(plan, Step{ServerID: in.ServerID, Action: StepSlow,
+					Why: notEmpty(held, in.UpgradeRevision, in.StatusRevision, in.Sessions)})
 			}
 			moving++
 		case !in.UpgradingSince.IsZero():
 			if in.Rotation == "in" || now.Sub(in.UpgradingSince) >= rolloutTimeout {
-				plan = append(plan, Step{in.ServerID, StepDone})
+				plan = append(plan, Step{ServerID: in.ServerID, Action: StepDone})
 			} else {
 				moving++
 			}
 		case in.Deployed == current:
 		case !in.Connected || in.Deployed == "":
-			plan = append(plan, Step{in.ServerID, StepDeploy})
+			plan = append(plan, Step{ServerID: in.ServerID, Action: StepDeploy})
+		case !in.GaveUpAt.IsZero() && now.Sub(in.GaveUpAt) < rolloutRetryAfter:
 		case !in.Hold:
 			waiting = append(waiting, in)
 		}
@@ -113,7 +138,7 @@ func Plan(current string, instances []Rolling, now time.Time) []Step {
 			}
 			serving--
 		}
-		plan = append(plan, Step{in.ServerID, StepHold})
+		plan = append(plan, Step{ServerID: in.ServerID, Action: StepHold})
 		moving++
 	}
 	return plan
@@ -143,14 +168,16 @@ func (in Rolling) State(current string) string {
 	return types.RolloutWaiting
 }
 
-// Reasons a rollout gives an instance it moves.
+// Reasons a rollout gives an instance it moves, or puts back.
 const (
-	movingReason = "moving to a new version; finishing its sessions"
-	movedReason  = "moved to a new version"
+	movingReason  = "moving to a new version; finishing its sessions"
+	movedReason   = "moved to a new version"
+	putBackReason = "its sessions did not finish in time for a rollout; back on its version, and tried again in an hour"
 )
 
-// Moved is one step a rollout pass took.
-type Moved struct{ ServerID, DeploymentID, Action string }
+// Moved is one step a rollout pass took, and why, for an instance put back
+// or slow to empty.
+type Moved struct{ ServerID, DeploymentID, Action, Why string }
 
 // RunRollouts makes one pass of every deployment's rollout to its current
 // spec, and returns what it did.
@@ -167,12 +194,12 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 	var done []Moved
 	for _, d := range deployments {
 		current := d.Spec().Key()
-		instances := c.rolling(d.ID, servers)
+		instances := c.rolling(d, servers)
 		for _, step := range Plan(current, instances, now) {
 			if err := c.take(ctx, step, d.ID, current, moving(instances, step.ServerID), now); err != nil {
 				return done, err
 			}
-			done = append(done, Moved{ServerID: step.ServerID, DeploymentID: d.ID, Action: step.Action})
+			done = append(done, Moved{ServerID: step.ServerID, DeploymentID: d.ID, Action: step.Action, Why: step.Why})
 		}
 	}
 	return done, nil
@@ -182,17 +209,18 @@ func (c *Control) RunRollouts(ctx context.Context) ([]Moved, error) {
 // servers as the store has them: it goes by a status only while relays
 // confirm it, and remembers when each server was last reported. One leaving
 // its server only finishes its sessions, so it is no part of one.
-func (c *Control) rolling(deployment string, servers []types.Server) []Rolling {
+func (c *Control) rolling(d types.Deployment, servers []types.Server) []Rolling {
 	var instances []Rolling
 	for _, kept := range servers {
 		s := c.withFreshStatus(kept)
 		for _, in := range s.Instances {
-			if in.DeploymentID != deployment || in.Leaving() {
+			if in.DeploymentID != d.ID || in.Leaving() {
 				continue
 			}
 			instances = append(instances, Rolling{ServerID: s.ID, Deployed: in.Deployed, Rotation: in.Rotation, Hold: in.Hold,
 				UpgradingSince: in.UpgradingSince, UpgradeRevision: in.UpgradeRevision, Connected: s.Status.RelayID != "",
-				Sessions: s.Status.Instances[deployment], StatusRevision: s.Status.Revision, LastSeen: kept.LastSeenAt})
+				Sessions: s.Status.Instances[d.ID], StatusRevision: s.Status.Revision, LastSeen: kept.LastSeenAt,
+				Persistent: d.Mode == types.Persistent, Warned: in.DrainWarned, GaveUpAt: in.RolloutGaveUpAt})
 		}
 	}
 	return instances
@@ -215,7 +243,7 @@ func (c *Control) Rollouts(ctx context.Context) ([]types.Rollout, error) {
 	for _, d := range deployments {
 		current := d.Spec().Key()
 		r := types.Rollout{DeploymentID: d.ID, Instances: []types.RolloutInstance{}}
-		for _, in := range c.rolling(d.ID, servers) {
+		for _, in := range c.rolling(d, servers) {
 			at := types.RolloutInstance{ServerID: in.ServerID, State: in.State(current), Rotation: in.Rotation, Sessions: in.Sessions}
 			if !in.UpgradingSince.IsZero() {
 				at.MovingFor = max(0, now.Sub(in.UpgradingSince))
@@ -242,6 +270,10 @@ func (c *Control) take(ctx context.Context, step Step, deployment, spec string, 
 		return c.notify(c.store.HoldForRollout(ctx, step.ServerID, deployment, movingReason, now))
 	case StepDeploy:
 		return c.notify(c.store.DeploySpec(ctx, step.ServerID, deployment, spec, moving, movedReason))
+	case StepGiveUp:
+		return c.notify(c.store.PutBackFromRollout(ctx, step.ServerID, deployment, putBackReason, now))
+	case StepSlow:
+		return c.store.WarnRollout(ctx, step.ServerID, deployment)
 	default:
 		return c.store.FinishMove(ctx, step.ServerID, deployment)
 	}

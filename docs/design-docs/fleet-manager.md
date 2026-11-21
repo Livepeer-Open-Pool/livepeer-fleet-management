@@ -250,6 +250,12 @@ a quarter at a time, at least one, idle ones first: each is held out of
 rotation, given the new spec once its relay reports no session left on it,
 and is done when its test puts it back in rotation, or after 15 minutes. An
 instance nothing serves moves at once, and one the operator holds stays.
+One not found empty in time is put back on the spec it runs, on probation
+for its test to return it, and held again an hour later, so that no
+instance is out of rotation for good and no session is cut. In time is as
+for an agent's move: 15 minutes for a deployment of requests, and twelve
+hours for a persistent one, whose sessions may be live streams, which is
+said to be slow, once a hold, after 15 minutes.
 
 A rollout never takes the last instance serving a deployment while another
 is around: connected, or reported by a relay in the last 15 minutes. So a
@@ -308,7 +314,8 @@ the instances an agent's move holds.
 `GET /v1/rollouts` says where each instance of each deployment is on that
 way: waiting its turn, held by the operator, finishing its sessions, waiting
 for its test, done, or on the spec and out of rotation, which is where a
-rollout leaves an instance that did not come back. It keeps nothing of its
+rollout leaves an instance that did not come back. One put back for not
+emptying in time is waiting its turn again. It keeps nothing of its
 own: it reads what the rollout itself goes by.
 
 ### A paid live-video session

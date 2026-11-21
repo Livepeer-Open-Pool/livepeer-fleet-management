@@ -2,6 +2,7 @@ package service_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +78,80 @@ func TestAMovedInstanceIsDoneWhenItsTestPutsItBackOrItTakesTooLong(t *testing.T)
 	// stays, so a spec that fails its test does not take the deployment down.
 	if got := steps(service.Plan("v2", []service.Rolling{moved, on("2", 0)}, late)); !slices.Equal(got, []string{"done gpu-1"}) {
 		t.Fatalf("after 15 minutes it is done with gpu-1, and gpu-2, which alone serves, stays: %v", got)
+	}
+}
+
+// held is gpu-1 held for a rollout to "v2" at t0, at revision 11, with two
+// sessions its relay reported since; three others serve beside it.
+func held() []service.Rolling {
+	busy := on("1", 2)
+	busy.Rotation, busy.Hold, busy.UpgradingSince, busy.UpgradeRevision, busy.StatusRevision = types.OutOfIt, true, t0, 11, 11
+	return []service.Rolling{busy, on("2", 1), on("3", 1), on("4", 1)}
+}
+
+// An instance held for a rollout that has not emptied in fifteen minutes,
+// its deployment's sessions being requests, is put back on the spec it runs
+// so that it is not out for good, says why, and the next goes.
+func TestAHeldInstanceThatDoesNotEmptyIsPutBack(t *testing.T) {
+	if got := steps(service.Plan("v2", held(), t0.Add(14*time.Minute))); len(got) != 0 {
+		t.Fatalf("within its time: %v", got)
+	}
+	for _, c := range []struct {
+		name string
+		was  func(service.Rolling) service.Rolling
+		why  string
+	}{
+		{"still busy", func(in service.Rolling) service.Rolling { return in }, "2 sessions"},
+		{"its relay has not reported it since the hold", func(in service.Rolling) service.Rolling {
+			in.Sessions, in.StatusRevision = 0, 10
+			return in
+		}, "revision 11"},
+	} {
+		instances := held()
+		instances[0] = c.was(instances[0])
+		got := service.Plan("v2", instances, t0.Add(15*time.Minute))
+		if s := steps(got); !slices.Equal(s, []string{"give_up gpu-1", "hold gpu-2"}) || !strings.Contains(got[0].Why, c.why) {
+			t.Errorf("%s: got %v, %+v; want it put back, saying %q, and the next held", c.name, s, got, c.why)
+		}
+	}
+	// One that empties at the last moment gets the spec.
+	drained := held()
+	drained[0].Sessions = 0
+	if got := steps(service.Plan("v2", drained, t0.Add(15*time.Minute))); !slices.Equal(got, []string{"deploy gpu-1"}) {
+		t.Errorf("empty at fifteen minutes: %v", got)
+	}
+}
+
+// An instance of a persistent deployment may be serving live streams, which
+// last hours: it is waited for up to twelve, and said once to be slow at
+// fifteen minutes.
+func TestAHeldInstanceWithLongSessionsIsWaitedForLongerAndSaidOnceToBeSlow(t *testing.T) {
+	instances := held()
+	instances[0].Persistent = true
+	got := service.Plan("v2", instances, t0.Add(15*time.Minute))
+	if s := steps(got); !slices.Equal(s, []string{"slow gpu-1"}) || !strings.Contains(got[0].Why, "2 sessions") {
+		t.Fatalf("at fifteen minutes: %v, %+v; want it said to be slow, with its 2 sessions, and still moving", s, got)
+	}
+	instances[0].Warned = true
+	if got := steps(service.Plan("v2", instances, t0.Add(12*time.Hour-time.Minute))); len(got) != 0 {
+		t.Errorf("said once, within twelve hours: %v", got)
+	}
+	if got := steps(service.Plan("v2", instances, t0.Add(12*time.Hour))); !slices.Equal(got, []string{"give_up gpu-1", "hold gpu-2"}) {
+		t.Errorf("at twelve hours: %v", got)
+	}
+}
+
+// An instance put back is left for an hour, so that the rollout does not
+// hold the same busy instance again at once.
+func TestAnInstancePutBackIsTriedAgainAnHourLater(t *testing.T) {
+	back := on("1", 2)
+	back.GaveUpAt = t0
+	instances := []service.Rolling{back, on("2", 1), on("3", 1), on("4", 1)}
+	if got := steps(service.Plan("v2", instances, t0.Add(59*time.Minute))); !slices.Equal(got, []string{"hold gpu-2"}) {
+		t.Fatalf("within the hour, the next is held: %v", got)
+	}
+	if got := steps(service.Plan("v2", instances, t0.Add(time.Hour))); !slices.Equal(got, []string{"hold gpu-1"}) {
+		t.Fatalf("an hour on, it is tried again: %v", got)
 	}
 }
 
