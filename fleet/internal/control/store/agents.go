@@ -11,7 +11,7 @@ import (
 // AgentMoves are the moves of servers' agents to a new image, under way or
 // given up on, by server.
 func (s *Store) AgentMoves(ctx context.Context) (map[string]types.AgentMove, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT server_id, image, since, revision, offered, released, gave_up_at FROM agent_moves`)
+	rows, err := s.db.QueryContext(ctx, `SELECT server_id, image, since, revision, offered, released, gave_up_at, warned FROM agent_moves`)
 	if err != nil {
 		return nil, err
 	}
@@ -20,7 +20,7 @@ func (s *Store) AgentMoves(ctx context.Context) (map[string]types.AgentMove, err
 	for rows.Next() {
 		var m types.AgentMove
 		var since, gaveUp string
-		if err := rows.Scan(&m.ServerID, &m.Image, &since, &m.Revision, &m.Offered, &m.Released, &gaveUp); err != nil {
+		if err := rows.Scan(&m.ServerID, &m.Image, &since, &m.Revision, &m.Offered, &m.Released, &gaveUp, &m.Warned); err != nil {
 			return nil, err
 		}
 		if m.Since, err = parseOptional(since); err != nil {
@@ -44,9 +44,17 @@ func (s *Store) HoldForAgent(ctx context.Context, serverID, image, reason string
 			WHERE server_id = ? AND hold = 0 AND leaving_revision = 0`, types.OutOfIt, reason, serverID); err != nil {
 			return err
 		}
-		_, err := tx.Exec(`INSERT OR REPLACE INTO agent_moves (server_id, image, since, revision, offered, released, gave_up_at)
-			VALUES (?, ?, ?, (SELECT number + 1 FROM revision WHERE id = 1), 0, 0, '')`, serverID, image, at.UTC().Format(sortable))
+		_, err := tx.Exec(`INSERT OR REPLACE INTO agent_moves (server_id, image, since, revision, offered, released, gave_up_at, warned)
+			VALUES (?, ?, ?, (SELECT number + 1 FROM revision WHERE id = 1), 0, 0, '', 0)`, serverID, image, at.UTC().Format(sortable))
 		return err
+	})
+}
+
+// WarnAgentMove remembers that a server's move was said to be slow. Relays
+// need not hear of it, so the revision stays.
+func (s *Store) WarnAgentMove(ctx context.Context, serverID string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return affected(tx.Exec(`UPDATE agent_moves SET warned = 1 WHERE server_id = ?`, serverID))
 	})
 }
 

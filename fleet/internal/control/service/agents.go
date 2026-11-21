@@ -26,6 +26,7 @@ const (
 	AgentRelease = "release" // it runs the image; let its instances be tested
 	AgentDone    = "done"    // its instances are back, or it is to start over
 	AgentGiveUp  = "give_up" // it took too long; put its instances back, and leave it a while
+	AgentSlow    = "slow"    // it has not emptied after slowDrain, and is waited for longer; say so, once
 )
 
 // Reasons a held instance gives while its server's agent moves, and after.
@@ -60,6 +61,9 @@ type AgentOf struct {
 	MoveRevision int64
 	// GaveUpAt is when fleet control stopped waiting for it; zero if it never did.
 	GaveUpAt time.Time
+	// Persistent says it runs a persistent deployment, whose sessions may
+	// be live streams of hours; Warned, that its move was said to be slow.
+	Persistent, Warned bool
 	// Runs are the deployments it has an instance of; Serves, those whose
 	// instance here takes sessions now: in rotation, on a connected server.
 	Runs, Serves []string
@@ -91,11 +95,14 @@ type AgentStep struct{ ServerID, Action, Why string }
 // tested, and the move is done once they are back in rotation, so that the
 // next server is not taken out while this one serves nothing yet. An agent
 // that has not come back after agentTimeout is left as it is, and tried
-// again after agentRetryAfter; so is a server not found empty within
-// agentTimeout of its hold, whose sessions may be long or their count wrong,
-// so that no server stays out of rotation for good; and instances not back
-// after as long no longer hold the others up. A server is not taken out while it alone serves a
-// deployment that others run: after a relay starts again its servers come
+// again after agentRetryAfter; and instances not back after as long no
+// longer hold the others up. So is a server not found empty within its
+// drainLimit, so that one whose sessions do not end, or whose relay goes on
+// counting one that did, is not out of rotation for good: fifteen minutes
+// for requests, and twelve hours for a server that runs a persistent
+// deployment, whose sessions may be live streams; such a server is said to
+// be slow, once, after fifteen. A server is not taken out while it alone
+// serves a deployment that others run: after a relay starts again its servers come
 // back one by one, and the first back must not be the first to go. An
 // agent that does not say what it runs is never moved: it could not be seen
 // to arrive.
@@ -135,14 +142,17 @@ func PlanAgents(wanted string, agents []AgentOf, now time.Time) []AgentStep {
 			plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentGiveUp,
 				Why: fmt.Sprintf("its agent was told to run %s %s ago and has not come back with it", wanted, now.Sub(a.Since).Round(time.Minute))})
 		case a.Moving && !a.Offered:
+			held := now.Sub(a.Since)
 			switch {
 			case a.Connected && a.StatusRevision >= a.MoveRevision && a.Sessions == 0:
 				plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentOffer})
-			case now.Sub(a.Since) >= agentTimeout:
+			case held >= drainLimit(a.Persistent):
 				// Not empty in its time: put back to work, as an agent that
 				// did not come back is, so that it is not out for good.
 				plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentGiveUp, Why: notEmptied(a, now)})
 				continue
+			case held >= slowDrain && !a.Warned:
+				plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentSlow, Why: notEmptied(a, now)})
 			}
 			moving++
 		case a.Moving:
@@ -189,6 +199,14 @@ func (c *Control) agentsOf(ctx context.Context) ([]types.Server, []AgentOf, erro
 	if err != nil {
 		return nil, nil, err
 	}
+	deployments, err := c.store.Deployments(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	persistent := map[string]bool{}
+	for _, d := range deployments {
+		persistent[d.ID] = d.Mode == types.Persistent
+	}
 	agents := make([]AgentOf, 0, len(servers))
 	for _, s := range servers {
 		a := AgentOf{ServerID: s.ID, Image: s.Status.AgentImage, Connected: s.Status.RelayID != "", Sessions: s.Status.Sessions,
@@ -202,6 +220,7 @@ func (c *Control) agentsOf(ctx context.Context) ([]types.Server, []AgentOf, erro
 				continue
 			}
 			a.Runs = append(a.Runs, in.DeploymentID)
+			a.Persistent = a.Persistent || persistent[in.DeploymentID]
 			if in.Rotation != types.InRotation {
 				a.InRotation = false
 			} else if a.Connected {
@@ -210,7 +229,7 @@ func (c *Control) agentsOf(ctx context.Context) ([]types.Server, []AgentOf, erro
 		}
 		if m, ok := moves[s.ID]; ok {
 			a.Wanted, a.Since, a.MoveRevision, a.GaveUpAt = m.Image, m.Since, m.Revision, m.GaveUpAt
-			a.Moving, a.Offered, a.Released = m.GaveUpAt.IsZero(), m.Offered, m.Released
+			a.Moving, a.Offered, a.Released, a.Warned = m.GaveUpAt.IsZero(), m.Offered, m.Released, m.Warned
 		}
 		agents = append(agents, a)
 	}
@@ -241,6 +260,8 @@ func (c *Control) RunAgentMoves(ctx context.Context, wanted string) ([]AgentMove
 			err = c.store.FinishAgentMove(ctx, step.ServerID, agentMovingReason, agentMovedReason, time.Time{})
 		case AgentGiveUp:
 			err = c.store.FinishAgentMove(ctx, step.ServerID, agentMovingReason, agentMovedReason, now)
+		case AgentSlow:
+			err = c.store.WarnAgentMove(ctx, step.ServerID)
 		}
 		if err := c.notify(err); err != nil {
 			return done, err

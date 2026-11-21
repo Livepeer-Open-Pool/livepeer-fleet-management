@@ -159,6 +159,7 @@ type AgentMove struct {
 	Offered  bool      // whether its signed desired state names the image
 	Released bool      // whether its agent came back with the image, and its instances were let go to be tested
 	GaveUpAt time.Time // when fleet control stopped waiting for it; zero while it moves
+	Warned   bool      // whether it was said to be slow to empty, as it is once a hold
 }
 
 // Agent is a server's fleet agent, as fleet control knows it.
