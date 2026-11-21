@@ -187,8 +187,18 @@ func (in *installed) upgrade(agents ...string) {
 		if err != nil || strings.TrimSpace(string(image)) != want+" true" {
 			t.Errorf("agent %s after the upgrade: %s, %v; want it running %s", agent, image, err, want)
 		}
-		if out, err := exec.Command("docker", "inspect", agent+"-old").CombinedOutput(); err == nil {
-			t.Errorf("agent %s's old container is still there: %s", agent, out)
+		// The old agent removes itself once the new one has stayed up for
+		// twenty seconds, its settle: after fleet control may have seen the
+		// move done and the server back in rotation.
+		for gone := time.Now().Add(time.Minute); ; time.Sleep(time.Second) {
+			out, err := exec.Command("docker", "inspect", agent+"-old").CombinedOutput()
+			if err != nil {
+				break
+			}
+			if time.Now().After(gone) {
+				t.Errorf("agent %s's old container is still there a minute after the move: %s", agent, out)
+				break
+			}
 		}
 		logs, _ := exec.Command("docker", "logs", agent).CombinedOutput()
 		if !hasField(string(logs), "agent_image", "image", want) || !hasEvent(string(logs), "desired_state_applied") {
