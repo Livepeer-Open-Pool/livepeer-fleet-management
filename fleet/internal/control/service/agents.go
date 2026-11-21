@@ -74,14 +74,10 @@ type AgentOf struct {
 
 // notEmptied says why a server held for its agent's move was not found empty.
 func notEmptied(a AgentOf, now time.Time) string {
-	held := now.Sub(a.Since).Round(time.Minute)
-	switch {
-	case !a.Connected:
-		return fmt.Sprintf("held %s ago, and not connected since", held)
-	case a.StatusRevision < a.MoveRevision:
-		return fmt.Sprintf("held %s ago, at revision %d, and its relay has reported it only at revision %d since", held, a.MoveRevision, a.StatusRevision)
+	if !a.Connected {
+		return fmt.Sprintf("held %s ago, and not connected since", now.Sub(a.Since).Round(time.Minute))
 	}
-	return fmt.Sprintf("held %s ago, and its relay still reports %d sessions on it", held, a.Sessions)
+	return notEmpty(now.Sub(a.Since), a.MoveRevision, a.StatusRevision, a.Sessions)
 }
 
 // AgentStep is one thing a pass does. Why says, for a move given up, what it
