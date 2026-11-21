@@ -253,16 +253,37 @@ not:
   the node's name on the app's network and carries what the app sends
   through its tunnel, so the session works and its media costs the relay's
   bandwidth; the agent's log says so, `node_fallback_on`.
-- **Its image must be one the server can pull without a login**, or one
-  already on it. The agent pulls with no registry credentials (`lfm-zuy`),
-  and this runner's image is private: run `docker pull` on the server, by the
-  same digest, before you assign the deployment.
+- **Its image is private**, so the server needs a login to its registry
+  (below).
 
 What has been seen, and what has not: this runner, started beside an agent
 by hand, serves whole sessions through the node, the relay and a tunnel, in
 a test (`make real-runner`, [the developer guide](../dev/README.md#a-real-runner)).
 Started by an agent from the deployment above, it ran on a GPU and passed
 its test. A session from an agent-started one has not yet been run.
+
+### An image in a registry that wants a login
+
+The agent pulls apps' images with the logins in `/etc/fleet-agent/docker` on
+its server, which its command mounts read-only: a Docker client's config, kept
+there and nowhere else. Fleet control and the relay never see it. To add one,
+run `docker login` from the agent's own image, as root on the server, with a
+token that may only pull:
+
+```sh
+sudo install -d -m 700 /etc/fleet-agent/docker
+sudo docker run --rm -i --user 0 -v /var/run/docker.sock:/var/run/docker.sock \
+  -v /etc/fleet-agent/docker:/root/.docker --entrypoint docker <the agent's image> \
+  login --username <user> --password-stdin <registry> < pull-token.txt
+```
+
+`<registry>` is `docker.io` for Docker Hub. The agent needs no restart: its
+next try at the deployment, within 30 seconds, pulls with the login; until
+then its log says `desired_state_unapplied`, `no basic auth credentials`.
+Log in from the agent's image and not with the server's own `docker login`:
+the agent's image has no credential helper, so it writes the login where the
+agent can read it, and a login another helper keeps would stop the agent
+pulling anything.
 
 ## 6. Open the console
 

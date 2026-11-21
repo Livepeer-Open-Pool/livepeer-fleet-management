@@ -213,7 +213,9 @@ with the fleet CLI or on the admin site's fleet pages.
    They run it on the server, which needs Docker, and the NVIDIA Container
    Toolkit for apps that use GPUs. The agent dials the relay, the relay tests
    the instance, and it enters rotation once its test passes, as any server's
-   does.
+   does. If a deployment's image is private, give each member a token that
+   may only pull it, which they put on their server as the Fleet Manager's
+   guide says ([an image in a registry that wants a login](README.md#an-image-in-a-registry-that-wants-a-login)).
 
 A member's servers are their own in fleet control too: change what they run,
 cap them or retire them through the pool (`./openpool help`), which keeps its

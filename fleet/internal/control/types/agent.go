@@ -13,9 +13,18 @@ type AgentSetup struct {
 	RelayCA string
 }
 
+// AgentLogins is the folder on a server where the agent finds its registry
+// logins, a Docker client's config.json: what it pulls apps' images with. The
+// server's owner writes it; nothing of it leaves the server. A folder of its
+// own, and not root's ~/.docker, since a login kept by a credential helper the
+// agent's image has not would stop every pull, public images' too.
+const AgentLogins = "/etc/fleet-agent/docker"
+
 // AgentCommand is the one command that starts the fleet agent on a server:
 // the image, run as root with the Docker socket, so it can run the server's
-// apps, and a volume for the desired state it keeps; its credential, the
+// apps, a volume for the desired state it keeps, and the server's registry
+// logins, read-only (AgentLogins), which Docker makes empty if there are
+// none; its credential, the
 // relay's addresses, the certificates to trust its QUIC by when it names any,
 // and the operator's public key in its environment. Every part is checked
 // where it enters, so none needs quoting. Without an image there is no
@@ -25,7 +34,7 @@ func AgentCommand(s AgentSetup, serverID, credential, operatorKey string) string
 		return ""
 	}
 	parts := []string{"docker run -d --name fleet-agent --restart unless-stopped --user 0",
-		"-v /var/run/docker.sock:/var/run/docker.sock -v fleet-agent:/var/lib/fleet-agent",
+		"-v /var/run/docker.sock:/var/run/docker.sock -v fleet-agent:/var/lib/fleet-agent -v " + AgentLogins + ":/root/.docker:ro",
 		"-e FLEET_SERVER_ID=" + serverID, "-e FLEET_CREDENTIAL=" + credential, "-e FLEET_RELAY_URL=" + s.RelayURL}
 	if s.RelayQUIC != "" {
 		parts = append(parts, "-e FLEET_RELAY_QUIC="+s.RelayQUIC)
