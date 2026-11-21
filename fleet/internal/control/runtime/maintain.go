@@ -40,7 +40,16 @@ func (x API) Maintain(ctx context.Context, every time.Duration) {
 		}
 		moved, err := a.c.RunRollouts(ctx)
 		for _, m := range moved {
-			a.log.Info("a rollout moved an instance", "event", "rollout_"+m.Action, "server_id", m.ServerID, "deployment_id", m.DeploymentID)
+			switch m.Action {
+			case service.StepGiveUp:
+				a.log.Warn("a rollout put an instance back on its version, as its sessions did not finish in time; it is tried again in an hour",
+					"event", "rollout_give_up", "server_id", m.ServerID, "deployment_id", m.DeploymentID, "why", m.Why)
+			case service.StepSlow:
+				a.log.Warn("an instance a rollout holds has not emptied in fifteen minutes; its deployment is persistent, and it is waited for up to twelve hours",
+					"event", "rollout_slow", "server_id", m.ServerID, "deployment_id", m.DeploymentID, "why", m.Why)
+			default:
+				a.log.Info("a rollout moved an instance", "event", "rollout_"+m.Action, "server_id", m.ServerID, "deployment_id", m.DeploymentID)
+			}
 		}
 		if err != nil && ctx.Err() == nil {
 			a.log.Error("a rollout pass failed", "event", "rollout_failed", "error", err)

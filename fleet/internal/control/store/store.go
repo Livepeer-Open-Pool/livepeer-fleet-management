@@ -302,7 +302,7 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 		  coalesce(st.relay_id, ''), coalesce(st.sessions, 0), coalesce(st.revision, 0), coalesce(st.seen_at, ''),
 		  coalesce(st.instances, '{}'), coalesce(st.agent_image, ''), coalesce(st.seen_at, s.last_seen_at),
 		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes, a.deployed, a.upgrading_since, a.upgrade_revision,
-		  a.leaving_since, a.leaving_revision, a.capacity
+		  a.leaving_since, a.leaving_revision, a.capacity, a.drain_warned, a.rollout_gave_up_at
 		FROM servers s LEFT JOIN assignments a ON a.server_id = s.id LEFT JOIN server_status st ON st.server_id = s.id `+where+`
 		ORDER BY s.id, a.deployment_id`, args...)
 	if err != nil {
@@ -313,13 +313,13 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 	for rows.Next() {
 		var srv types.Server
 		var created, retiringAt, seenAt, lastSeen, instances string
-		var deployment, rotation, reason, deployed, since, leavingSince sql.NullString
-		var hold sql.NullBool
+		var deployment, rotation, reason, deployed, since, leavingSince, gaveUp sql.NullString
+		var hold, warned sql.NullBool
 		var failures, passes, upgradeRevision, leavingRevision, capacity sql.NullInt64
 		if err := rows.Scan(&srv.ID, &srv.OwnerID, &created, &srv.RetiringRevision, &retiringAt,
 			&srv.Status.RelayID, &srv.Status.Sessions, &srv.Status.Revision, &seenAt, &instances, &srv.Status.AgentImage, &lastSeen,
 			&deployment, &rotation, &hold, &reason, &failures, &passes, &deployed, &since, &upgradeRevision,
-			&leavingSince, &leavingRevision, &capacity); err != nil {
+			&leavingSince, &leavingRevision, &capacity, &warned, &gaveUp); err != nil {
 			return nil, err
 		}
 		if len(out) == 0 || out[len(out)-1].ID != srv.ID {
@@ -352,6 +352,10 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 			if err != nil {
 				return nil, err
 			}
+			putBack, err := parseOptional(gaveUp.String)
+			if err != nil {
+				return nil, err
+			}
 			// A leaving instance is still the server's, but no longer what it runs.
 			if leavingRevision.Int64 == 0 {
 				last.Deployments = append(last.Deployments, deployment.String)
@@ -359,6 +363,7 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 			last.Instances = append(last.Instances, types.Instance{DeploymentID: deployment.String, Rotation: rotation.String,
 				Hold: hold.Bool, Reason: reason.String, Failures: int(failures.Int64), Passes: int(passes.Int64),
 				Deployed: deployed.String, UpgradingSince: upgrading, UpgradeRevision: upgradeRevision.Int64,
+				DrainWarned: warned.Bool, RolloutGaveUpAt: putBack,
 				LeavingSince: leaving, LeavingRevision: leavingRevision.Int64, Capacity: int(capacity.Int64)})
 		}
 	}

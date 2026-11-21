@@ -137,3 +137,69 @@ func TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish(t *testing.T) 
 	}
 	wantProgress("gpu-1 done", 0)
 }
+
+// A rollout puts back an instance whose sessions do not finish in time, on
+// the spec it runs, and holds it again an hour later: at fifteen minutes for
+// a deployment of requests; at twelve hours for a persistent one, whose
+// sessions may be live streams, said once each hold to be slow.
+func TestARolloutPutsBackAnInstanceThatDoesNotEmptyAndHoldsItAgainLater(t *testing.T) {
+	for _, c := range []struct {
+		mode, unit string
+		steps      []struct {
+			after time.Duration
+			want  []string
+		}
+	}{
+		{types.SingleShot, types.PerRequest, []struct {
+			after time.Duration
+			want  []string
+		}{{0, []string{"hold gpu-1"}}, {15 * time.Minute, []string{"give_up gpu-1"}}, {59 * time.Minute, nil}, {time.Minute, []string{"hold gpu-1"}}}},
+		{types.Persistent, types.PerHour, []struct {
+			after time.Duration
+			want  []string
+		}{{0, []string{"hold gpu-1"}}, {15 * time.Minute, []string{"slow gpu-1"}}, {time.Minute, nil},
+			{12*time.Hour - 16*time.Minute, []string{"give_up gpu-1"}}, {time.Hour, []string{"hold gpu-1"}}, {15 * time.Minute, []string{"slow gpu-1"}}}},
+	} {
+		t.Run(c.mode, func(t *testing.T) {
+			control, s := control(t)
+			now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+			control.Now = func() time.Time { return now }
+			_, control.Key, _ = ed25519.GenerateKey(rand.Reader)
+			ctx := context.Background()
+			spec := func(name string) types.Deployment {
+				d := echoDeployment(name)
+				d.Mode, d.PriceUnit = c.mode, c.unit
+				return d
+			}
+			if err := control.PutDeployment(ctx, spec("v1")); err != nil {
+				t.Fatal(err)
+			}
+			_, _, _ = control.AddServer(ctx, "gpu-1", "operator", []string{"echo"})
+			_, _ = control.HoldInstance(ctx, "gpu-1", "echo", types.InRotation, "")
+			_, _ = control.ReleaseInstance(ctx, "gpu-1", "echo")
+			_ = control.PutDeployment(ctx, spec("v2"))
+			for _, step := range c.steps {
+				now = now.Add(step.after)
+				revision, _ := s.Revision(ctx)
+				_, _ = control.RecordStatus(ctx, "relay-1", revision, []types.ServerStatus{{ServerID: "gpu-1", Sessions: 1,
+					Instances: map[string]int{"echo": 1}}})
+				if got := pass(t, control); !slices.Equal(got, step.want) {
+					t.Fatalf("%v on: %v, want %v", step.after, got, step.want)
+				}
+				if !slices.Equal(step.want, []string{"give_up gpu-1"}) {
+					continue
+				}
+				server, _ := control.Server(ctx, "gpu-1")
+				if in := server.Instances[0]; in.Moving() || in.Hold || in.Rotation != types.Probation {
+					t.Fatalf("put back, on probation for its test to return it: %+v", in)
+				}
+				if got := runs(t, control); !slices.Equal(got, []string{"-name", "v1"}) {
+					t.Fatalf("put back on the spec it ran: %v", got)
+				}
+				if got, _ := progress(t, control); !slices.Equal(got, []string{"gpu-1 waiting"}) {
+					t.Fatalf("the rollout's progress: %v", got)
+				}
+			}
+		})
+	}
+}
