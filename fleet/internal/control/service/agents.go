@@ -67,6 +67,9 @@ type AgentOf struct {
 	// Runs are the deployments it has an instance of; Serves, those whose
 	// instance here takes sessions now: in rotation, on a connected server.
 	Runs, Serves []string
+	// LastSeen is when a relay last reported it, however long ago; zero if
+	// none ever did.
+	LastSeen time.Time
 }
 
 // notEmptied says why a server held for its agent's move was not found empty.
@@ -102,9 +105,10 @@ type AgentStep struct{ ServerID, Action, Why string }
 // for requests, and twelve hours for a server that runs a persistent
 // deployment, whose sessions may be live streams; such a server is said to
 // be slow, once, after fifteen. A server is not taken out while it alone
-// serves a deployment that others run: after a relay starts again its servers come
-// back one by one, and the first back must not be the first to go. An
-// agent that does not say what it runs is never moved: it could not be seen
+// serves a deployment that others run: after a relay starts again its
+// servers come back one by one, and the first back must not be the first to
+// go; one gone for agentTimeout is not waited for. An agent that does not
+// say what it runs is never moved: it could not be seen
 // to arrive.
 func PlanAgents(wanted string, agents []AgentOf, now time.Time) []AgentStep {
 	var plan []AgentStep
@@ -115,10 +119,14 @@ func PlanAgents(wanted string, agents []AgentOf, now time.Time) []AgentStep {
 		}
 	}
 	limit := max(1, (connected+3)/4)
-	// How many servers run each deployment, and how many serve it now and
-	// are not on their way out.
+	// How many servers around run each deployment, connected or reported
+	// within agentTimeout, and how many serve it now and are not on their way
+	// out. One gone longer is not waited for, as a rollout waits for none.
 	run, serve := map[string]int{}, map[string]int{}
 	for _, a := range agents {
+		if !a.Connected && (a.LastSeen.IsZero() || now.Sub(a.LastSeen) >= agentTimeout) {
+			continue
+		}
 		for _, d := range a.Runs {
 			run[d]++
 		}
@@ -210,7 +218,7 @@ func (c *Control) agentsOf(ctx context.Context) ([]types.Server, []AgentOf, erro
 	agents := make([]AgentOf, 0, len(servers))
 	for _, s := range servers {
 		a := AgentOf{ServerID: s.ID, Image: s.Status.AgentImage, Connected: s.Status.RelayID != "", Sessions: s.Status.Sessions,
-			StatusRevision: s.Status.Revision, Movable: !s.Retiring}
+			StatusRevision: s.Status.Revision, Movable: !s.Retiring, LastSeen: s.LastSeenAt}
 		a.InRotation = true
 		for _, in := range s.Instances {
 			if in.Hold || in.Moving() || in.Leaving() {

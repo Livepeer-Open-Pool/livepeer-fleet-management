@@ -52,16 +52,27 @@ func TestAgentsMoveAFewServersAtATimeIdleFirst(t *testing.T) {
 // could serve: after a relay starts again, its servers come back one by one,
 // and the first back is not the first to go.
 func TestAServerThatAloneServesADeploymentWaitsForAnother(t *testing.T) {
+	// A server not connected was last reported a minute ago: on its way back.
 	serving := func(n string, connected bool) service.AgentOf {
 		a := behind(n, 0)
 		a.Connected, a.Runs = connected, []string{"chat"}
 		if connected {
 			a.Serves = []string{"chat"}
+		} else {
+			a.LastSeen = t0.Add(-time.Minute)
 		}
 		return a
 	}
 	if got := service.PlanAgents(agentV2, []service.AgentOf{serving("1", true), serving("2", false)}, t0); len(got) != 0 {
 		t.Fatalf("the other server is not back yet: %v", agentSteps(got))
+	}
+	// One gone fifteen minutes, or never seen, is not waited for: a dead
+	// server listed beside the last live one must not keep its agent behind
+	// for good, as it would a deployment's rollout.
+	gone, never := serving("2", false), serving("3", false)
+	gone.LastSeen, never.LastSeen = t0.Add(-15*time.Minute), time.Time{}
+	if got := agentSteps(service.PlanAgents(agentV2, []service.AgentOf{serving("1", true), gone, never}, t0)); !slices.Equal(got, []string{"hold gpu-1"}) {
+		t.Fatalf("the others are long gone: %v", got)
 	}
 	if got := agentSteps(service.PlanAgents(agentV2, []service.AgentOf{serving("1", true), serving("2", true)}, t0)); !slices.Equal(got, []string{"hold gpu-1"}) {
 		t.Fatalf("with another serving: %v", got)
