@@ -620,6 +620,10 @@ func (in *installedPool) must(timeout time.Duration, args ...string) {
 // Let's Encrypt. The names the command gives its container, volume and
 // Compose project become this test's own, so that two tests' agents do not
 // meet on one Docker.
+// serverLogins is where a server keeps the registry logins its agent's
+// command mounts.
+const serverLogins = "/etc/fleet-agent/docker"
+
 func (in *installedPool) agent(server, command string) {
 	t := in.t
 	t.Helper()
@@ -634,6 +638,8 @@ func (in *installedPool) agent(server, command string) {
 			args[i] = name
 		case a == "/var/run/docker.sock:/var/run/docker.sock":
 			args[i] = in.socket + ":/var/run/docker.sock"
+		case strings.HasPrefix(a, serverLogins+":"): // the server's, not this machine's
+			args[i] = t.TempDir() + strings.TrimPrefix(a, serverLogins)
 		case strings.HasPrefix(a, "fleet-agent:"):
 			args[i] = name + ":" + strings.TrimPrefix(a, "fleet-agent:")
 		}

@@ -32,15 +32,19 @@ func TestAServersAgentPullsAnAppWithTheLoginItsOwnerGaveIt(t *testing.T) {
 	agentImage := stack.project + "-agent3"
 	registry, user, password := privateRegistry(t, stack.project+"-private")
 
-	// The fake app, in that registry, pinned by digest as a deployment names it.
+	// The fake app, in that registry, pinned by digest as a deployment names
+	// it. The login is pushed with from the agent's image too: what it wrote
+	// is root's, and only root reads it, where Docker runs as root.
 	pushing := t.TempDir()
 	login(t, stack.dockerSocket, agentImage, pushing, registry, user, password)
 	ref := registry + "/private/fakeapp:dev"
 	t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", ref).Run() })
-	for _, args := range [][]string{{"tag", stack.project + "-fakeapp", ref}, {"--config", pushing, "push", "--quiet", ref}} {
-		if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
-			t.Fatalf("docker %s: %v\n%s", strings.Join(args, " "), err, out)
-		}
+	if out, err := exec.Command("docker", "tag", stack.project+"-fakeapp", ref).CombinedOutput(); err != nil {
+		t.Fatalf("docker tag: %v\n%s", err, out)
+	}
+	if out, err := exec.Command("docker", "run", "--rm", "--user", "0", "-v", stack.dockerSocket+":/var/run/docker.sock", "-v", pushing+":/root/.docker",
+		"--entrypoint", "docker", agentImage, "push", "--quiet", ref).CombinedOutput(); err != nil {
+		t.Fatalf("docker push from the agent's image, with the login: %v\n%s", err, out)
 	}
 	digest, err := exec.Command("docker", "image", "inspect", "--format", `{{range .RepoDigests}}{{println .}}{{end}}`, ref).Output()
 	if err != nil {
