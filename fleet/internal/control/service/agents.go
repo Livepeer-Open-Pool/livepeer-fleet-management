@@ -3,6 +3,7 @@ package service
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -64,8 +65,21 @@ type AgentOf struct {
 	Runs, Serves []string
 }
 
-// AgentStep is one thing a pass does.
-type AgentStep struct{ ServerID, Action string }
+// notEmptied says why a server held for its agent's move was not found empty.
+func notEmptied(a AgentOf, now time.Time) string {
+	held := now.Sub(a.Since).Round(time.Minute)
+	switch {
+	case !a.Connected:
+		return fmt.Sprintf("held %s ago, and not connected since", held)
+	case a.StatusRevision < a.MoveRevision:
+		return fmt.Sprintf("held %s ago, at revision %d, and its relay has reported it only at revision %d since", held, a.MoveRevision, a.StatusRevision)
+	}
+	return fmt.Sprintf("held %s ago, and its relay still reports %d sessions on it", held, a.Sessions)
+}
+
+// AgentStep is one thing a pass does. Why says, for a move given up, what it
+// waited on.
+type AgentStep struct{ ServerID, Action, Why string }
 
 // PlanAgents is one pass of moving servers' agents to wanted, the image
 // fleet control's config names. Replacing an agent drops its tunnel, which
@@ -77,8 +91,10 @@ type AgentStep struct{ ServerID, Action string }
 // tested, and the move is done once they are back in rotation, so that the
 // next server is not taken out while this one serves nothing yet. An agent
 // that has not come back after agentTimeout is left as it is, and tried
-// again after agentRetryAfter; instances not back after as long no longer
-// hold the others up. A server is not taken out while it alone serves a
+// again after agentRetryAfter; so is a server not found empty within
+// agentTimeout of its hold, whose sessions may be long or their count wrong,
+// so that no server stays out of rotation for good; and instances not back
+// after as long no longer hold the others up. A server is not taken out while it alone serves a
 // deployment that others run: after a relay starts again its servers come
 // back one by one, and the first back must not be the first to go. An
 // agent that does not say what it runs is never moved: it could not be seen
@@ -109,17 +125,24 @@ func PlanAgents(wanted string, agents []AgentOf, now time.Time) []AgentStep {
 	for _, a := range agents {
 		switch {
 		case a.Moving && (a.Wanted != wanted || (a.Released && (a.InRotation || now.Sub(a.Since) >= agentTimeout))):
-			plan = append(plan, AgentStep{a.ServerID, AgentDone})
+			plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentDone})
 		case a.Moving && a.Released:
 			moving++
 		case a.Moving && a.Connected && a.Image == wanted:
-			plan = append(plan, AgentStep{a.ServerID, AgentRelease})
+			plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentRelease})
 			moving++
 		case a.Moving && a.Offered && now.Sub(a.Since) >= agentTimeout:
-			plan = append(plan, AgentStep{a.ServerID, AgentGiveUp})
+			plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentGiveUp,
+				Why: fmt.Sprintf("its agent was told to run %s %s ago and has not come back with it", wanted, now.Sub(a.Since).Round(time.Minute))})
 		case a.Moving && !a.Offered:
-			if a.Connected && a.StatusRevision >= a.MoveRevision && a.Sessions == 0 {
-				plan = append(plan, AgentStep{a.ServerID, AgentOffer})
+			switch {
+			case a.Connected && a.StatusRevision >= a.MoveRevision && a.Sessions == 0:
+				plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentOffer})
+			case now.Sub(a.Since) >= agentTimeout:
+				// Not empty in its time: put back to work, as an agent that
+				// did not come back is, so that it is not out for good.
+				plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentGiveUp, Why: notEmptied(a, now)})
+				continue
 			}
 			moving++
 		case a.Moving:
@@ -150,7 +173,7 @@ func PlanAgents(wanted string, agents []AgentOf, now time.Time) []AgentStep {
 		for _, d := range a.Serves {
 			serve[d]--
 		}
-		plan = append(plan, AgentStep{a.ServerID, AgentHold})
+		plan = append(plan, AgentStep{ServerID: a.ServerID, Action: AgentHold})
 		moving++
 	}
 	return plan
@@ -194,8 +217,8 @@ func (c *Control) agentsOf(ctx context.Context) ([]types.Server, []AgentOf, erro
 	return servers, agents, nil
 }
 
-// AgentMoved is one step a pass took.
-type AgentMoved struct{ ServerID, Action string }
+// AgentMoved is one step a pass took, and why, for a move given up.
+type AgentMoved struct{ ServerID, Action, Why string }
 
 // RunAgentMoves makes one pass of moving servers' agents to wanted, and
 // returns what it did.
