@@ -285,6 +285,10 @@ the agent's image has no credential helper, so it writes the login where the
 agent can read it, and a login another helper keeps would stop the agent
 pulling anything.
 
+This is for Docker running as root, as the agent's command is. Rootless
+Docker's daemon works in a copy of `/etc` of its own: a login kept there is
+not in the server's `/etc`, and is gone when the daemon starts again.
+
 ## 6. Open the console
 
 The console listens on the host's 127.0.0.1:8081 and calls the API on
