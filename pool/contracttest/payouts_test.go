@@ -11,7 +11,6 @@ import (
 	"fmt"
 	"io"
 	"math/big"
-	"math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -44,39 +43,6 @@ const (
 	apiToken   = "pool-api-token"
 	readerTok  = "reader-token"
 )
-
-// Tests choose their ports from testPorts up to kernelPortsFrom: above the
-// dev stacks' (tools/devenv, from 20000 for 4,000), and below the range the
-// kernel hands out itself, from 32768 unless set otherwise.
-const (
-	testPorts       = 24000
-	kernelPortsFrom = 32768
-)
-
-// freePort answers a port nothing on this host holds, for TCP or UDP, for a
-// container to publish or a process to listen on. Not one of the kernel's
-// own: it gives those to Docker publishing a port it chooses, and to every
-// client's socket, and one could take it before what it is for binds it
-// (lfm-519).
-func freePort(t *testing.T) int {
-	t.Helper()
-	for range 100 {
-		port := testPorts + rand.IntN(kernelPortsFrom-testPorts)
-		tcp, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
-		if err != nil {
-			continue
-		}
-		udp, err := net.ListenPacket("udp", fmt.Sprintf(":%d", port))
-		_ = tcp.Close()
-		if err != nil {
-			continue
-		}
-		_ = udp.Close()
-		return port
-	}
-	t.Fatalf("no free port from %d to %d", testPorts, kernelPortsFrom)
-	return 0
-}
 
 // devChain starts anvil in Docker, mining only when told to, and answers a
 // client of its RPC and the RPC's URL.

@@ -109,7 +109,9 @@ fleet control's API token and relay token, the pool's API token, reader token
 and session secret, and the day the pool counts from: the day it is written. Later runs reuse the file, because the stack itself
 holds those ports; delete it to choose again. The contract tests choose
 their ports from 24000 up to 32768, where the kernel's own range starts, so
-that neither a dev stack nor a port the kernel hands out takes one first.
+that neither a dev stack nor a port the kernel hands out takes one first:
+the fleet's below 28384 and the pool's from there, since `make contract`
+runs both at once, and neither package chooses a port twice in a run.
 A file written before a service
 existed gains that service's port from its own block, and any token it
 lacked. Beside the file it writes a self-signed certificate for `relay`, which
