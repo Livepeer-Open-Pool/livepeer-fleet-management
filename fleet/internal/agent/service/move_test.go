@@ -105,3 +105,121 @@ func TestAnAgentOnItsFallbackMovesToItsFirstTransportOnceIdle(t *testing.T) {
 		t.Fatalf("after the move: open %v, opened %v; want one over QUIC", open, opens)
 	}
 }
+
+// An agent does not move while a request or a stream to the node runs on its
+// tunnel: closing the tunnel would cut it.
+func TestAnAgentDoesNotMoveWhileARequestOrAStreamToTheNodeRuns(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	m := newMoving(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(entered)
+		<-release
+		_, _ = io.WriteString(w, "served "+r.URL.Path)
+	}))
+	tcp := next(t, m.tcp)
+	answered := make(chan string, 1)
+	go func() { answered <- get(t, tcp, "/d/gpu/slow") }()
+	<-entered
+	m.tick(t)
+	m.tick(t) // the agent waits again: it looked, and did not move
+	if n := m.moves.Load(); n != 0 {
+		t.Fatalf("tried to move %d times while a request ran", n)
+	}
+	close(release)
+	if got := <-answered; got != "served /d/gpu/slow" {
+		t.Fatalf("the request: got %q", got)
+	}
+
+	stream, err := m.agent.OpenToNode(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.tick(t)
+	m.tick(t)
+	if n := m.moves.Load(); n != 0 {
+		t.Fatalf("tried to move %d times while a stream to the node was open", n)
+	}
+	_ = stream.Close()
+	m.tick(t)
+	next(t, m.quic) // nothing runs now: it moves
+}
+
+// A move the relay refuses, while a session is bound to the tunnel, leaves
+// the agent serving the tunnel it has; it asks again after MoveEvery.
+func TestAnAgentWhoseMoveIsRefusedStaysAndAsksAgainLater(t *testing.T) {
+	m := newMoving(t, served())
+	m.refuseMoves.Store(1)
+	tcp := next(t, m.tcp)
+	m.tick(t)
+	m.tick(t) // it asked, was refused, and waits again
+	if n := m.moves.Load(); n != 1 {
+		t.Fatalf("asked to move %d times; want once", n)
+	}
+	if got := get(t, tcp, "/d/gpu/x"); got != "served /d/gpu/x" {
+		t.Fatalf("after a refused move, over TCP: got %q", got)
+	}
+	next(t, m.quic) // the second ask moves it
+}
+
+// A request that arrives on the old tunnel while the agent moves, before the
+// relay takes the new one, is answered there before the old tunnel closes.
+func TestARequestThatArrivesAsTheAgentMovesIsAnswered(t *testing.T) {
+	entered, release := make(chan struct{}), make(chan struct{})
+	m := newMoving(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/d/gpu/late" {
+			close(entered)
+			<-release
+		}
+		_, _ = io.WriteString(w, "served "+r.URL.Path)
+	}))
+	tcp := next(t, m.tcp)
+	answered := make(chan string, 1)
+	m.duringMove = func() {
+		go func() { answered <- get(t, tcp, "/d/gpu/late") }()
+		<-entered
+	}
+	m.tick(t)
+	next(t, m.quic)
+	select {
+	case <-tcp.Done():
+		t.Fatal("the old tunnel closed with a request running on it")
+	case <-time.After(300 * time.Millisecond):
+	}
+	close(release)
+	if got := <-answered; got != "served /d/gpu/late" {
+		t.Fatalf("the request that arrived as the agent moved: got %q", got)
+	}
+	select {
+	case <-tcp.Done():
+	case <-time.After(5 * time.Second):
+		t.Fatal("the old tunnel did not close once nothing ran on it")
+	}
+}
+
+// An agent on its first transport has nowhere better to move.
+func TestAnAgentOnItsFirstTransportNeverMoves(t *testing.T) {
+	url, tunnels := relay(t)
+	var moves atomic.Int64
+	waits := make(chan time.Duration, 16)
+	a := service.New([]service.Dialer{{Transport: "quic", Dial: func(ctx context.Context) (tunnel.Session, error) {
+		return tunnel.Dial(ctx, url, nil, tunnel.Options{})
+	}, Move: func(context.Context) (tunnel.Session, error) {
+		moves.Add(1)
+		return nil, context.Canceled
+	}}}, served(), quiet())
+	a.MoveEvery = moveEvery
+	a.Sleep = func(_ context.Context, d time.Duration) bool { waits <- d; return true }
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() { _ = a.Run(ctx) }()
+	if got := get(t, next(t, tunnels), "/d/gpu/x"); got != "served /d/gpu/x" {
+		t.Fatalf("got %q", got)
+	}
+	select {
+	case d := <-waits:
+		t.Fatalf("an agent on its first transport waited %v", d)
+	case <-time.After(300 * time.Millisecond):
+	}
+	if n := moves.Load(); n != 0 {
+		t.Fatalf("asked to move %d times", n)
+	}
+}
