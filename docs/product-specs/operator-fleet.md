@@ -52,7 +52,10 @@ does not want to keep a static list of them in the node's configuration.
    `TestANewCredentialComesWithTheCommandThatStartsTheAgent`,
    `TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives`.
 5. **The server comes online.** The agent dials the relay, over QUIC or a
-   WebSocket on TCP 443, receives its desired state, and starts the app. The
+   WebSocket on TCP 443, receives its desired state, and starts the app. An
+   agent that fell back to TCP moves to QUIC once QUIC opens and nothing runs
+   on its tunnel (`TestAnAgentOnItsFallbackMovesToItsFirstTransportOnceIdle`,
+   `TestAServerMovesToQUICOnlyWhileNoSessionIsBoundToItsTunnel`). The
    Fleet control shows the image the agent runs, beside the one it wants
    (`fleet agents`, and the servers page's Agent column). The
    relay tests the instance; a pass takes it off probation and into rotation,

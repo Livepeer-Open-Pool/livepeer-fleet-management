@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/agent/types"
 	desired "github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/desired/types"
@@ -49,6 +50,29 @@ type Config struct {
 	OperatorKey    ed25519.PublicKey `json:"-"`
 	Apps           []types.App       `json:"apps"`
 	Credential     string            `json:"-"` // read from CredentialFile; never in the config itself
+	// QUICRetry is how often an agent that fell back to TCP tries QUIC
+	// again, while nothing runs on its tunnel, as a duration such as "10m";
+	// QUICRetryEvery is it parsed, DefaultQUICRetryEvery when it is empty.
+	QUICRetry      string        `json:"quic_retry_every"`
+	QUICRetryEvery time.Duration `json:"-"`
+}
+
+// DefaultQUICRetryEvery is how often an agent on TCP tries QUIC again when
+// its settings do not say.
+const DefaultQUICRetryEvery = 10 * time.Minute
+
+// retryEvery parses QUICRetry into QUICRetryEvery.
+func (c *Config) retryEvery() error {
+	if c.QUICRetry == "" {
+		c.QUICRetryEvery = DefaultQUICRetryEvery
+		return nil
+	}
+	d, err := time.ParseDuration(c.QUICRetry)
+	if err != nil || d <= 0 {
+		return fmt.Errorf("quic_retry_every %q must be a duration longer than none, such as 10m", c.QUICRetry)
+	}
+	c.QUICRetryEvery = d
+	return nil
 }
 
 var composeProject = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,62}$`)
@@ -63,6 +87,9 @@ func Parse(data []byte, read func(path string) ([]byte, error)) (Config, error) 
 		return Config{}, fmt.Errorf("agent config: %w", err)
 	}
 	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("agent config: %w", err)
+	}
+	if err := cfg.retryEvery(); err != nil {
 		return Config{}, fmt.Errorf("agent config: %w", err)
 	}
 	if cfg.CredentialFile == "" {
@@ -151,7 +178,8 @@ func listenAddr(addr string) bool {
 // FLEET_SERVER_ID. It runs fleet control's desired state in the Compose
 // project FLEET_COMPOSE_PROJECT ("fleet"), joining its apps' networks as
 // FLEET_AGENT_CONTAINER ("fleet-agent"), and keeps it in FLEET_STATE_DIR
-// ("/var/lib/fleet-agent").
+// ("/var/lib/fleet-agent"). On TCP, it tries QUIC again every
+// FLEET_QUIC_RETRY_EVERY ("10m").
 func FromEnv(getenv func(string) string) (Config, error) {
 	or := func(name, fallback string) string {
 		if v := strings.TrimSpace(getenv(name)); v != "" {
@@ -163,11 +191,14 @@ func FromEnv(getenv func(string) string) (Config, error) {
 		StateDir: or("FLEET_STATE_DIR", "/var/lib/fleet-agent"), ComposeProject: or("FLEET_COMPOSE_PROJECT", "fleet"),
 		AgentContainer: or("FLEET_AGENT_CONTAINER", "fleet-agent"), NodeFallbackListen: or("FLEET_NODE_FALLBACK_LISTEN", ""),
 		MetricsListen: or("FLEET_METRICS_LISTEN", ""), OTLPEndpoint: or("FLEET_OTLP_ENDPOINT", ""),
-		Credential: or("FLEET_CREDENTIAL", "")}
+		Credential: or("FLEET_CREDENTIAL", ""), QUICRetry: or("FLEET_QUIC_RETRY_EVERY", "")}
 	if cfg.RelayURL == "" {
 		return Config{}, errors.New("agent environment: FLEET_RELAY_URL is empty; give the relay's wss:// tunnel address")
 	}
 	if err := cfg.validate(); err != nil {
+		return Config{}, fmt.Errorf("agent environment: %w", err)
+	}
+	if err := cfg.retryEvery(); err != nil {
 		return Config{}, fmt.Errorf("agent environment: %w", err)
 	}
 	if cfg.Credential == "" {

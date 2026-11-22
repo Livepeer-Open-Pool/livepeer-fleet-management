@@ -288,3 +288,34 @@ func TestAnAgentSendsTracesOnlyWhereItIsTold(t *testing.T) {
 		t.Fatalf("told what is no address: %v", err)
 	}
 }
+
+// An agent that fell back to TCP tries QUIC again every ten minutes, or as
+// often as it is told (lfm-47y).
+func TestAnAgentOnTCPTriesQUICAgainEveryTenMinutesUnlessTold(t *testing.T) {
+	env := map[string]string{
+		"FLEET_SERVER_ID": "gpu-1", "FLEET_CREDENTIAL": "c0ffee", "FLEET_RELAY_URL": "wss://relay.example/tunnel",
+		"FLEET_OPERATOR_KEY": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+	}
+	getenv := func(name string) string { return env[name] }
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.QUICRetryEvery != 10*time.Minute {
+		t.Fatalf("as the command starts it: %v, %v", cfg.QUICRetryEvery, err)
+	}
+	env["FLEET_QUIC_RETRY_EVERY"] = "30s"
+	if cfg, err := config.FromEnv(getenv); err != nil || cfg.QUICRetryEvery != 30*time.Second {
+		t.Fatalf("told 30s: %v, %v", cfg.QUICRetryEvery, err)
+	}
+	for _, bad := range []string{"soon", "0s", "-1m"} {
+		env["FLEET_QUIC_RETRY_EVERY"] = bad
+		if _, err := config.FromEnv(getenv); err == nil || !strings.Contains(err.Error(), "quic_retry_every") {
+			t.Errorf("told %q: want an error mentioning quic_retry_every, got %v", bad, err)
+		}
+	}
+
+	if cfg, err := config.Parse([]byte(valid), read); err != nil || cfg.QUICRetryEvery != 10*time.Minute {
+		t.Fatalf("a config file that says nothing: %v, %v", cfg.QUICRetryEvery, err)
+	}
+	input := strings.Replace(valid, `"credential_file"`, `"quic_retry_every": "1m", "credential_file"`, 1)
+	if cfg, err := config.Parse([]byte(input), read); err != nil || cfg.QUICRetryEvery != time.Minute {
+		t.Fatalf("a config file that says 1m: %v, %v", cfg.QUICRetryEvery, err)
+	}
+}

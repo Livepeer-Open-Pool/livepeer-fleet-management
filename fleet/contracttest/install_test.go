@@ -74,10 +74,25 @@ func TestAnOperatorInstallsFromTheExample(t *testing.T) {
 	if err != nil || json.Unmarshal([]byte(body), &echo) != nil || echo.App != "installed" {
 		t.Fatalf("a customer's request through the node's public address: %v %s", err, body)
 	}
-	for name, transport := range map[string]string{gpu1: "quic", gpu2: "websocket"} {
-		if logs, _ := exec.Command("docker", "logs", name).CombinedOutput(); !strings.Contains(string(logs), `"event":"tunnel_open","transport":"`+transport+`"`) {
-			t.Errorf("agent %s opened no %s tunnel:\n%s", name, transport, logs)
+	// On a loaded host gpu-1's QUIC handshake can take longer than its agent
+	// waits, and the agent falls back to TCP; it moves to QUIC once nothing
+	// runs on its tunnel, and the agents here try every 10 s (lfm-47y).
+	opened := func(name, transport string) (bool, string) {
+		logs, _ := exec.Command("docker", "logs", name).CombinedOutput()
+		return strings.Contains(string(logs), `"event":"tunnel_open","transport":"`+transport+`"`), string(logs)
+	}
+	for deadline := time.Now().Add(2 * time.Minute); ; time.Sleep(time.Second) {
+		ok, logs := opened(gpu1, "quic")
+		if ok {
+			break
 		}
+		if time.Now().After(deadline) {
+			t.Errorf("agent %s opened no quic tunnel in 2m:\n%s", gpu1, logs)
+			break
+		}
+	}
+	if ok, logs := opened(gpu2, "websocket"); !ok {
+		t.Errorf("agent %s opened no websocket tunnel:\n%s", gpu2, logs)
 	}
 
 	var config struct {
@@ -382,7 +397,8 @@ func (in *installed) agent(server, command string) string {
 	in.t.Helper()
 	root := filepath.Join(in.dir, "caddy-root.crt")
 	return pastedAgent(in.t, command, in.project+"-"+server, in.socket, in.project+"_internet",
-		"-e", "SSL_CERT_FILE=/etc/fleet/test-root.crt", "-v", root+":/etc/fleet/test-root.crt:ro")
+		"-e", "SSL_CERT_FILE=/etc/fleet/test-root.crt", "-v", root+":/etc/fleet/test-root.crt:ro",
+		"-e", "FLEET_QUIC_RETRY_EVERY=10s") // sooner than an operator's agent, for the test's sake
 }
 
 // cli runs the fleet CLI against the installed fleet control, as the guide

@@ -78,6 +78,21 @@ stream it opens, and the relay answers `OK` or `REFUSED <status> <reason>`. An
 agent tries QUIC first every time it dials, with a 5 s limit, then the
 WebSocket.
 
+An agent that fell back keeps trying QUIC. On a loaded or lossy host one
+handshake can take longer than 5 s, and a server would otherwise stay on TCP
+until its tunnel ends, where loss costs most: at 5% loss, 410 requests a
+second against QUIC's 2,880 ([RELIABILITY](../RELIABILITY.md)). So every
+`quic_retry_every` (10 minutes by default), while no request and no stream to
+the node runs on its tunnel, the agent dials QUIC again and sends ` switch`
+after its credential. A relay holds one tunnel a server, and a tunnel that
+replaces another drops the sessions bound to it, so the relay takes the new
+tunnel in the old one's place only while no session is bound to the old one,
+and otherwise answers `REFUSED 409`. Once it is taken, the agent answers what
+still runs on the old tunnel, to the last byte, and then closes it. A server
+always busy for longer stays on TCP until its tunnel ends. A relay that does
+not know the word refuses the line as an unknown credential, and the agent
+stays where it is.
+
 A dying TCP connection is reset by the kernel, so an agent on TCP notices a
 relay crash at once. QUIC has no such reset: an agent learns it from the
 restarted relay's stateless reset, whose key the relay derives from its TLS
