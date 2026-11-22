@@ -3,6 +3,7 @@ package service_test
 import (
 	"context"
 	"io"
+	"net"
 	"net/http"
 	"sync/atomic"
 	"testing"
@@ -77,6 +78,33 @@ func (m *moving) tick(t *testing.T) {
 	}
 }
 
+// within waits for c, failing the test after a while; nothing in these
+// tests waits without end.
+func within(t *testing.T, c <-chan struct{}, what string) {
+	t.Helper()
+	select {
+	case <-c:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("gave up waiting for %s", what)
+	}
+}
+
+// fetch sends a request to the agent over the tunnel, as the relay does, from
+// a goroutine of its own: it answers what came back, or the error.
+func fetch(s tunnel.Session, path string) string {
+	client := &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
+		DialContext:       func(ctx context.Context, _, _ string) (net.Conn, error) { return s.Open(ctx) },
+		DisableKeepAlives: true,
+	}}
+	resp, err := client.Get("http://server" + path)
+	if err != nil {
+		return err.Error()
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	return string(body)
+}
+
 func served() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = io.WriteString(w, "served "+r.URL.Path) })
 }
@@ -117,8 +145,8 @@ func TestAnAgentDoesNotMoveWhileARequestOrAStreamToTheNodeRuns(t *testing.T) {
 	}))
 	tcp := next(t, m.tcp)
 	answered := make(chan string, 1)
-	go func() { answered <- get(t, tcp, "/d/gpu/slow") }()
-	<-entered
+	go func() { answered <- fetch(tcp, "/d/gpu/slow") }()
+	within(t, entered, "the request to reach the app")
 	m.tick(t)
 	m.tick(t) // the agent waits again: it looked, and did not move
 	if n := m.moves.Load(); n != 0 {
@@ -150,14 +178,19 @@ func TestAnAgentWhoseMoveIsRefusedStaysAndAsksAgainLater(t *testing.T) {
 	m.refuseMoves.Store(1)
 	tcp := next(t, m.tcp)
 	m.tick(t)
-	m.tick(t) // it asked, was refused, and waits again
-	if n := m.moves.Load(); n != 1 {
-		t.Fatalf("asked to move %d times; want once", n)
+	for deadline := time.Now().Add(30 * time.Second); m.moves.Load() == 0; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the agent never asked to move")
+		}
 	}
 	if got := get(t, tcp, "/d/gpu/x"); got != "served /d/gpu/x" {
 		t.Fatalf("after a refused move, over TCP: got %q", got)
 	}
+	m.tick(t)
 	next(t, m.quic) // the second ask moves it
+	if n := m.moves.Load(); n != 2 {
+		t.Fatalf("asked to move %d times; want twice", n)
+	}
 }
 
 // A request that arrives on the old tunnel while the agent moves, before the
@@ -174,8 +207,11 @@ func TestARequestThatArrivesAsTheAgentMovesIsAnswered(t *testing.T) {
 	tcp := next(t, m.tcp)
 	answered := make(chan string, 1)
 	m.duringMove = func() {
-		go func() { answered <- get(t, tcp, "/d/gpu/late") }()
-		<-entered
+		go func() { answered <- fetch(tcp, "/d/gpu/late") }()
+		select { // within, without failing the test from the agent's goroutine
+		case <-entered:
+		case <-time.After(30 * time.Second):
+		}
 	}
 	m.tick(t)
 	next(t, m.quic)

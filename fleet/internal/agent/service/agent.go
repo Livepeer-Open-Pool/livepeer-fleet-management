@@ -239,7 +239,7 @@ func (a *Agent) serve(ctx context.Context, s *served) (next *served) {
 	server := &http.Server{Handler: counting(a.handler, &s.requests), ReadHeaderTimeout: 10 * time.Second}
 	stopped := make(chan struct{})
 	go func() {
-		_ = server.Serve(s.session) // returns when the tunnel stops accepting
+		_ = server.Serve(listen(s.session)) // returns when the tunnel stops accepting, or the server closes
 		close(stopped)
 	}()
 	moveCtx, stopMoving := context.WithCancel(ctx)
@@ -318,13 +318,67 @@ func (a *Agent) tryMoves(ctx context.Context, s *served, to Dialer, moved chan<-
 	}
 }
 
-// drain answers what still runs on a tunnel the agent moved from, and closes
-// it once nothing does; the relay sends it nothing new.
+// listening is a tunnel as the agent's HTTP server listens on it. Closing it
+// stops the server accepting and leaves the tunnel open, so that a server
+// shut down on a tunnel the agent moved from still writes the answers it
+// owes; the agent closes the tunnel itself.
+type listening struct {
+	tunnel.Session
+	accepted chan accepted
+	closed   chan struct{}
+	once     sync.Once
+}
+
+type accepted struct {
+	conn net.Conn
+	err  error
+}
+
+// listen accepts the tunnel's streams, until it ends, for the server.
+func listen(session tunnel.Session) *listening {
+	l := &listening{Session: session, accepted: make(chan accepted), closed: make(chan struct{})}
+	go func() {
+		for {
+			conn, err := session.Accept()
+			select {
+			case l.accepted <- accepted{conn, err}:
+				if err != nil {
+					return
+				}
+			case <-l.closed: // no server takes it
+				if err == nil {
+					_ = conn.Close()
+				}
+				return
+			}
+		}
+	}()
+	return l
+}
+
+func (l *listening) Accept() (net.Conn, error) {
+	select {
+	case a := <-l.accepted:
+		return a.conn, a.err
+	case <-l.closed:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *listening) Close() error {
+	l.once.Do(func() { close(l.closed) })
+	return nil
+}
+
+// drain answers what still runs on a tunnel the agent moved from, every
+// request to its last byte and every stream to the node, and closes the
+// tunnel once nothing does; the relay sends it nothing new.
 func (a *Agent) drain(ctx context.Context, s *served, server *http.Server) {
 	defer func() {
 		_ = server.Close()
 		_ = s.session.Close()
 	}()
+	_ = server.Shutdown(ctx) // returns once each request's answer is written, or ctx ends
 	tick := time.NewTicker(100 * time.Millisecond)
 	defer tick.Stop()
 	for !s.idle() {
