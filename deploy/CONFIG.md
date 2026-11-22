@@ -76,6 +76,7 @@ environment:
 | `FLEET_NODE_FALLBACK_LISTEN` | no | Where, on the server's own network, the node's hostname leads when the server cannot reach the node. |
 | `FLEET_METRICS_LISTEN` | no | Where its metrics are served, such as `:9104`. None by default: the agent opens no listener unless told. |
 | `FLEET_OTLP_ENDPOINT` | no | The collector its traces go to. None by default. |
+| `FLEET_QUIC_RETRY_EVERY` | no | How often an agent that fell back to TCP tries QUIC again, while nothing runs on its tunnel, such as `10m`. `10m` by default. |
 
 Started with `-config agent.json`, it reads the same from a file, with
 files for its secrets, and may name apps its operator starts by hand:
@@ -94,6 +95,7 @@ files for its secrets, and may name apps its operator starts by hand:
 | `node_fallback_listen` | no | As `FLEET_NODE_FALLBACK_LISTEN`. |
 | `metrics_listen` | no | As `FLEET_METRICS_LISTEN`. |
 | `otlp_endpoint` | no | As `FLEET_OTLP_ENDPOINT`. |
+| `quic_retry_every` | no | As `FLEET_QUIC_RETRY_EVERY`. |
 | `apps` | no | Apps the server's operator starts, each with the two settings below. |
 | `deployment` | with `apps` | The deployment the app serves. |
 | `url` | with `apps` | The app's local address. |

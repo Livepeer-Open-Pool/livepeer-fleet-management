@@ -39,6 +39,9 @@ type Session interface {
 type Options struct {
 	KeepAliveInterval time.Duration // how often each side pings the other
 	KeepAliveTimeout  time.Duration // how long a ping, or any write, may wait
+	// Switch, on a QUIC dial, asks the relay to take this tunnel in place of
+	// the one the server holds over TCP only if no session runs on that one.
+	Switch bool
 }
 
 func (o Options) yamux() *yamux.Config {

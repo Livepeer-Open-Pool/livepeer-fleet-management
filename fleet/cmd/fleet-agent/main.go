@@ -114,6 +114,7 @@ func run(ctx context.Context, path string) error {
 		served = reg.HTTP("fleet_agent", served)
 	}
 	agent := service.New(dialers(cfg), served, log)
+	agent.MoveEvery = cfg.QUICRetryEvery
 	if nodePath != nil {
 		nodePath.Use(agent.OpenToNode)
 	}
@@ -159,17 +160,22 @@ func run(ctx context.Context, path string) error {
 }
 
 // dialers are the ways to open the tunnel, best first: QUIC when the config
-// names the relay's QUIC address, then a WebSocket on TCP.
+// names the relay's QUIC address, then a WebSocket on TCP. An agent on TCP
+// tries QUIC again, every quic_retry_every while nothing runs on its tunnel.
 func dialers(cfg config.Config) []service.Dialer {
 	var ds []service.Dialer
 	if cfg.RelayQUIC != "" {
 		host, _, _ := net.SplitHostPort(cfg.RelayQUIC)
 		trust := &tls.Config{RootCAs: cfg.RelayCAs, ServerName: host, MinVersion: tls.VersionTLS13}
-		ds = append(ds, service.Dialer{Transport: "quic", Dial: func(ctx context.Context) (tunnel.Session, error) {
-			ctx, cancel := context.WithTimeout(ctx, quicDialTimeout)
-			defer cancel()
-			return tunnel.DialQUIC(ctx, cfg.RelayQUIC, trust, cfg.Credential, tunnel.Options{})
-		}})
+		dial := func(opts tunnel.Options) func(ctx context.Context) (tunnel.Session, error) {
+			return func(ctx context.Context) (tunnel.Session, error) {
+				ctx, cancel := context.WithTimeout(ctx, quicDialTimeout)
+				defer cancel()
+				return tunnel.DialQUIC(ctx, cfg.RelayQUIC, trust, cfg.Credential, opts)
+			}
+		}
+		// An agent that fell back to TCP moves back to QUIC once it opens.
+		ds = append(ds, service.Dialer{Transport: "quic", Dial: dial(tunnel.Options{}), Move: dial(tunnel.Options{Switch: true})})
 	}
 	header := http.Header{"Authorization": {"Bearer " + cfg.Credential}}
 	return append(ds, service.Dialer{Transport: "websocket", Dial: func(ctx context.Context) (tunnel.Session, error) {

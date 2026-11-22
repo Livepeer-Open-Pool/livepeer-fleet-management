@@ -192,9 +192,17 @@ func (f *Fleet) Authorize(credential string) (server, credentialSHA256 string, o
 // server the catalog no longer lists with that credential. It returns what to
 // call when this tunnel ends.
 func (f *Fleet) Join(serverID, credentialSHA256 string, link Link) (disconnect func(), ok bool) {
+	return f.join(serverID, credentialSHA256, link, false)
+}
+
+func (f *Fleet) join(serverID, credentialSHA256 string, link Link, onlyIdle bool) (disconnect func(), ok bool) {
 	c := &connection{server: serverID, hash: credentialSHA256, link: link}
 	f.mu.Lock()
 	if s, known := f.servers[serverID]; !known || s.CredentialSHA256 != credentialSHA256 {
+		f.mu.Unlock()
+		return func() {}, false
+	}
+	if old := f.connected[serverID]; onlyIdle && old != nil && old.sessions > 0 {
 		f.mu.Unlock()
 		return func() {}, false
 	}
