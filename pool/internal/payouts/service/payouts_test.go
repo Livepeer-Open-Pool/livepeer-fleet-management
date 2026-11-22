@@ -16,6 +16,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/types"
 	people "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 var (
@@ -110,16 +111,19 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	log, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = log.Close() })
-	s, err := store.Open(path)
+	t.Cleanup(func() { _ = db.Close() })
+	log, err := audit.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := &fixture{ctx: context.Background(), books: &books{closed: map[time.Time]ledger.Batch{}}, mail: &mailbox{}, audit: log,
 		approve: true, roster: &roster{members: map[string]people.Member{
 			"aaaaaaaaaaaa": {ID: "aaaaaaaaaaaa", Address: alice, DisplayName: "Alice", Status: people.Active},

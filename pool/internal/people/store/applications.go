@@ -75,7 +75,7 @@ func (s *Store) AddApplication(ctx context.Context, a types.Application) error {
 	for i, t := range a.Terms {
 		terms[i] = storedTerms{Scope: t.Scope, Version: t.Version, Hash: t.Hash}
 	}
-	_, err := s.db.ExecContext(ctx, `INSERT INTO applications (id, address, display_name, servers, terms, message, signature,
+	_, err := s.write.ExecContext(ctx, `INSERT INTO applications (id, address, display_name, servers, terms, message, signature,
 		status, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, a.ID, a.Address, a.DisplayName, mustJSON(servers),
 		mustJSON(terms), a.Message, a.Signature, types.Pending, a.CreatedAt.UTC().Format(stamp))
 	if unique(err, "applications.address") {
@@ -124,7 +124,7 @@ func scanApplication(row scanner) (types.Application, error) {
 
 // Application answers one application, or a types.NotFound.
 func (s *Store) Application(ctx context.Context, id string) (types.Application, error) {
-	a, err := scanApplication(s.db.QueryRowContext(ctx, `SELECT `+applicationColumns+` FROM applications WHERE id = ?`, id))
+	a, err := scanApplication(s.read.QueryRowContext(ctx, `SELECT `+applicationColumns+` FROM applications WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return a, types.NotFound{Reason: fmt.Sprintf("no application has the id %s", id)}
 	}
@@ -141,7 +141,7 @@ func (s *Store) Applications(ctx context.Context, status, address string) ([]typ
 	if address != "" {
 		query, args = query+` AND address = ?`, append(args, address)
 	}
-	rows, err := s.db.QueryContext(ctx, query+` ORDER BY created_at DESC, id DESC`, args...)
+	rows, err := s.read.QueryContext(ctx, query+` ORDER BY created_at DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -254,7 +254,7 @@ func scanServer(row scanner) (types.MemberServer, error) {
 }
 
 func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types.MemberServer, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+serverColumns+` FROM member_servers WHERE `+where+
+	rows, err := s.read.QueryContext(ctx, `SELECT `+serverColumns+` FROM member_servers WHERE `+where+
 		` ORDER BY member_id, position`, args...)
 	if err != nil {
 		return nil, err
@@ -275,7 +275,7 @@ func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types
 func (s *Store) Member(ctx context.Context, id string) (types.Member, error) {
 	m := types.Member{ID: id}
 	var created string
-	err := s.db.QueryRowContext(ctx, `SELECT address, display_name, status, reason, standing_applied, created_at FROM members
+	err := s.read.QueryRowContext(ctx, `SELECT address, display_name, status, reason, standing_applied, created_at FROM members
 		WHERE id = ?`, id).Scan(&m.Address, &m.DisplayName, &m.Status, &m.Reason, &m.StandingApplied, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return m, types.NotFound{Reason: fmt.Sprintf("no member has the id %s", id)}
@@ -294,7 +294,7 @@ func (s *Store) Member(ctx context.Context, id string) (types.Member, error) {
 // there is one.
 func (s *Store) MemberByAddress(ctx context.Context, address string) (types.Member, bool, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM members WHERE address = ?`, address).Scan(&id)
+	err := s.read.QueryRowContext(ctx, `SELECT id FROM members WHERE address = ?`, address).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return types.Member{}, false, nil
 	}
@@ -358,7 +358,7 @@ func (s *Store) SetStanding(ctx context.Context, id, status, reason string, at t
 
 // members answers the members whose rows match where, newest first.
 func (s *Store) members(ctx context.Context, where string, args ...any) ([]types.Member, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id FROM members WHERE `+where+` ORDER BY created_at DESC, id DESC`, args...)
+	rows, err := s.read.QueryContext(ctx, `SELECT id FROM members WHERE `+where+` ORDER BY created_at DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -399,13 +399,13 @@ func (s *Store) StandingsToApply(ctx context.Context) ([]types.Member, error) {
 // standing as status. When the member's status has changed since, it
 // records nothing: the new standing still waits.
 func (s *Store) StandingApplied(ctx context.Context, id, status string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE members SET standing_applied = 1 WHERE id = ? AND status = ?`, id, status)
+	_, err := s.write.ExecContext(ctx, `UPDATE members SET standing_applied = 1 WHERE id = ? AND status = ?`, id, status)
 	return err
 }
 
 // SetRegistration records what fleet control did with a member's server.
 func (s *Store) SetRegistration(ctx context.Context, id, registration, problem string) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE member_servers SET registration = ?, problem = ? WHERE id = ?`,
+	res, err := s.write.ExecContext(ctx, `UPDATE member_servers SET registration = ?, problem = ? WHERE id = ?`,
 		registration, problem, id)
 	if err != nil {
 		return err

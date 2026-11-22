@@ -23,6 +23,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 // chain is go-ethereum's simulated chain, which mines a block when the test
@@ -154,16 +155,19 @@ func newPaying(t *testing.T, walletMilli int64) *paying {
 	})
 	t.Cleanup(func() { _ = backend.Close() })
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	log, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = log.Close() })
-	s, err := store.Open(path)
+	t.Cleanup(func() { _ = db.Close() })
+	log, err := audit.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	alice, _ := crypto.GenerateKey()
 	carol, _ := crypto.GenerateKey()
 	p := &paying{ctx: context.Background(), backend: backend, store: s, audit: log, key: key, funder: funder, now: made,

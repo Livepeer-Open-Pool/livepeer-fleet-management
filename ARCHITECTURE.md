@@ -82,6 +82,7 @@ glossary is in the [Fleet Manager design](docs/design-docs/fleet-manager.md#lang
 | `pool/internal/forwarding` | The operator's fleet calls from the admin site, under `/fleet/`, forwarded to fleet control's servers, deployments, the files tests upload, usage and signing key with the pool's own operator token, except a call that would retire or remove a member's server or change what it runs; changes audited | exists |
 | `pool/internal/public` | What the pool tells anyone, without a sign-in: the region's terms of payout, the deployments its fleet serves with their prices and servers in rotation, and the leaderboard of active members by what the closed weeks pay them | exists |
 | `pool/internal/settings` | The pool's settings that change what it pays: the commission, which the ledger reads at each close, and whether batches need approval. Config gives their first values; the operator changes them through the API, which also serves the audit log | exists |
+| `pool/internal/providers/database` | The pool's database, opened once: one SQLite file that every store keeps its tables in, with one connection all of them write through, so writers take their turns, and a pool of connections that only read | exists |
 | `pool/internal/providers/audit` | The audit log: the one table every domain writes, each entry in the transaction that makes its change, through a hook its store runs; and reading it, a page at a time | exists |
 | `pool/internal/providers/session` | The pool's session tokens: who signed in, in which role, until when; and the gate that tells the operator, by session or API token, and a wallet from anyone else | exists |
 | `pool/internal/providers/mail` | Mail to the operator, through a Resend-compatible API | exists |
@@ -151,7 +152,7 @@ depends only forward:
 
 ```text
 types → config → store → service → runtime
-            providers ──┘   (logging, the tunnel, sessions, mail, the audit log, the clock)
+            providers ──┘   (logging, the tunnel, sessions, mail, the audit log, the clock, the pool's database)
 ```
 
 - **types**: values and their parsing. No I/O.

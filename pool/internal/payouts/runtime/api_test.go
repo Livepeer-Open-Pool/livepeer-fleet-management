@@ -20,6 +20,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/store"
 	people "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
 )
 
@@ -80,16 +81,19 @@ func call(t *testing.T, method, url, token, body string, out any) int {
 func serve(t *testing.T) (string, string, string, *books, *service.Payouts) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	log, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = log.Close() })
-	s, err := store.Open(path)
+	t.Cleanup(func() { _ = db.Close() })
+	// The audit log's table, which the store writes its entries into.
+	if _, err := audit.Open(db.Write, db.Read); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
 	b := &books{closed: map[time.Time]ledger.Batch{}}
 	members := roster{"aaaaaaaaaaaa": {ID: "aaaaaaaaaaaa", Address: "0x8ba1f109551bD432803012645Ac136ddd64DBA72", DisplayName: "Alice",
 		Status: people.Active}}

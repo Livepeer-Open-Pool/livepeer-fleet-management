@@ -21,6 +21,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 var noon = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
@@ -219,16 +220,19 @@ type fixture struct {
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	log, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = log.Close() })
-	s, err := store.Open(path)
+	t.Cleanup(func() { _ = db.Close() })
+	log, err := audit.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := &fixture{ctx: context.Background(), store: s, audit: log, mail: &mailbox{},
 		fleet: &fleet{deployments: []string{"chat", "transcribe"}, servers: map[string]fleetServer{}}}
 	clock := func() time.Time { return noon }

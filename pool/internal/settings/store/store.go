@@ -12,8 +12,6 @@ import (
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/types"
-
-	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
 )
 
 //go:embed migrations/*.sql
@@ -22,30 +20,26 @@ var migrations embed.FS
 const stamp = "2006-01-02T15:04:05.000000000Z"
 
 // Store is the settings' part of the pool's database.
-type Store struct{ db *sql.DB }
+type Store struct{ write, read *sql.DB }
 
-// Open opens the pool's database at path, applies the settings' migrations,
-// and seeds the settings with first, at, unless they are there already.
-func Open(path string, first types.Settings, at time.Time) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
-	if err != nil {
-		return nil, err
-	}
-	s := &Store{db: db}
+// Open applies to the pool's database the settings' migrations, and seeds
+// the settings with first, at, unless they are there already. The store
+// writes through write, the one connection every store writes through, and
+// reads through read.
+func Open(write, read *sql.DB, first types.Settings, at time.Time) (*Store, error) {
+	s := &Store{write: write, read: read}
 	if err := s.migrate(); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("settings %s: %w", path, err)
+		return nil, fmt.Errorf("settings: %w", err)
 	}
-	if _, err := db.Exec(`INSERT OR IGNORE INTO settings (id, commission, batches_need_approval, changed_at) VALUES (1, ?, ?, ?)`,
+	if _, err := write.Exec(`INSERT OR IGNORE INTO settings (id, commission, batches_need_approval, changed_at) VALUES (1, ?, ?, ?)`,
 		first.Commission, first.BatchesNeedApproval, at.UTC().Format(stamp)); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("settings %s: %w", path, err)
+		return nil, fmt.Errorf("settings: %w", err)
 	}
 	return s, nil
 }
 
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS settings_migrations (name TEXT PRIMARY KEY)`); err != nil {
+	if _, err := s.write.Exec(`CREATE TABLE IF NOT EXISTS settings_migrations (name TEXT PRIMARY KEY)`); err != nil {
 		return err
 	}
 	names, err := fs.Glob(migrations, "migrations/*.sql")
@@ -76,11 +70,8 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-// Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
-
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -103,7 +94,7 @@ func current(ctx context.Context, q querier) (types.Settings, error) {
 }
 
 // Settings answers the settings in force.
-func (s *Store) Settings(ctx context.Context) (types.Settings, error) { return current(ctx, s.db) }
+func (s *Store) Settings(ctx context.Context) (types.Settings, error) { return current(ctx, s.read) }
 
 // Change puts to in force at at, unless it is what is in force already, and
 // says whether it changed anything. also runs in the same transaction, with

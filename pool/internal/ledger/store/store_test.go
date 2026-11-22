@@ -8,6 +8,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 var monday = time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
@@ -20,11 +21,15 @@ func record(seq int64, id string, ended time.Time) types.Usage {
 
 func open(t *testing.T, path string) *store.Store {
 	t.Helper()
-	s, err := store.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 
@@ -85,11 +90,18 @@ func TestBooksALateRecordInTheWindowStillOpen(t *testing.T) {
 func TestResumesAfterARestart(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	s := open(t, path)
+	db, err := database.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Book(ctx, []types.Usage{record(7, "a", monday)}, 7); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 	again := open(t, path)

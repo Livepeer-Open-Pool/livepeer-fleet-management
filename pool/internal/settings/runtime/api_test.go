@@ -16,6 +16,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/service"
@@ -47,16 +48,19 @@ func call(t *testing.T, method, url, token, body string, out any) int {
 
 func TestTheOperatorChangesTheSettingsAndReadsWhoDidWhat(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	log, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer log.Close()
-	s, err := store.Open(path, types.Settings{Commission: "0.15", BatchesNeedApproval: true}, noon)
+	t.Cleanup(func() { _ = db.Close() })
+	log, err := audit.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	s, err := store.Open(db.Write, db.Read, types.Settings{Commission: "0.15", BatchesNeedApproval: true}, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
 	clock := func() time.Time { return noon }
 	tokens, _ := session.NewTokens([]byte(strings.Repeat("s", 40)), time.Hour, clock)
 	sum := sha256.Sum256([]byte("api"))

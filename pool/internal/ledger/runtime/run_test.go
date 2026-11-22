@@ -14,6 +14,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/logging"
 )
 
@@ -84,11 +85,15 @@ func usage(seq int64, id string) types.Usage {
 }
 
 func TestCatchesUpNowAndAtEveryTick(t *testing.T) {
-	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	db, err := database.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := &feed{entries: []types.Usage{usage(1, "a"), usage(2, "b")}}
 	l := &logs{}
 	ticks := make(chan time.Time)
@@ -122,11 +127,15 @@ func TestCatchesUpNowAndAtEveryTick(t *testing.T) {
 }
 
 func TestClosesEachWindowThatIsDueAndSaysWhatItPays(t *testing.T) {
-	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	db, err := database.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	monday := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
 	f := &feed{entries: []types.Usage{usage(1, "a")}}
 	var mu sync.Mutex
@@ -161,11 +170,15 @@ func TestClosesEachWindowThatIsDueAndSaysWhatItPays(t *testing.T) {
 }
 
 func TestAWindowClosesAtTheCommissionInForceWhenItCloses(t *testing.T) {
-	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	db, err := database.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	monday := time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
 	var mu sync.Mutex
 	now, commission := monday.AddDate(0, 0, 7).Add(10*time.Minute), "0.15"

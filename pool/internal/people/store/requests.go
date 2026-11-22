@@ -15,7 +15,7 @@ import (
 // waiting request for one of the member's labels is a types.Conflict,
 // refused by the database.
 func (s *Store) AddServerRequest(ctx context.Context, r types.ServerRequest) error {
-	_, err := s.db.ExecContext(ctx, `INSERT INTO server_requests (id, member_id, label, gpus, status, created_at)
+	_, err := s.write.ExecContext(ctx, `INSERT INTO server_requests (id, member_id, label, gpus, status, created_at)
 		VALUES (?, ?, ?, ?, ?, ?)`, r.ID, r.MemberID, r.Server.Label, mustJSON(toStoredGPUs(r.Server.GPUs)), types.Pending,
 		r.CreatedAt.UTC().Format(stamp))
 	if unique(err, "server_requests.label") {
@@ -50,7 +50,7 @@ func scanRequest(row scanner) (types.ServerRequest, error) {
 
 // ServerRequest answers one request for a server, or a types.NotFound.
 func (s *Store) ServerRequest(ctx context.Context, id string) (types.ServerRequest, error) {
-	r, err := scanRequest(s.db.QueryRowContext(ctx, `SELECT `+requestColumns+` FROM server_requests WHERE id = ?`, id))
+	r, err := scanRequest(s.read.QueryRowContext(ctx, `SELECT `+requestColumns+` FROM server_requests WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return r, types.NotFound{Reason: fmt.Sprintf("no request for a server has the id %s", id)}
 	}
@@ -67,7 +67,7 @@ func (s *Store) ServerRequests(ctx context.Context, status, memberID string) ([]
 	if memberID != "" {
 		query, args = query+` AND member_id = ?`, append(args, memberID)
 	}
-	rows, err := s.db.QueryContext(ctx, query+` ORDER BY created_at DESC, id DESC`, args...)
+	rows, err := s.read.QueryContext(ctx, query+` ORDER BY created_at DESC, id DESC`, args...)
 	if err != nil {
 		return nil, err
 	}

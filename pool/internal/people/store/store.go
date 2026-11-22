@@ -15,8 +15,6 @@ import (
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
-
-	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
 )
 
 //go:embed migrations/*.sql
@@ -26,26 +24,21 @@ const stamp = "2006-01-02T15:04:05.000000000Z" // fixed width: text order is tim
 
 // Store is the people's part of the pool's database. It is safe for
 // concurrent use.
-type Store struct{ db *sql.DB }
+type Store struct{ write, read *sql.DB }
 
-// Open opens the pool's database at path, creating it if need be, and
-// applies the people's migrations it has not applied yet, each once, in
-// order.
-func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
-	if err != nil {
-		return nil, err
-	}
-	s := &Store{db: db}
+// Open applies to the pool's database the people's migrations it has not
+// applied yet, each once, in order. The store writes through write, the one
+// connection every store writes through, and reads through read.
+func Open(write, read *sql.DB) (*Store, error) {
+	s := &Store{write: write, read: read}
 	if err := s.migrate(); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("people %s: %w", path, err)
+		return nil, fmt.Errorf("people: %w", err)
 	}
 	return s, nil
 }
 
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS people_migrations (name TEXT PRIMARY KEY)`); err != nil {
+	if _, err := s.write.Exec(`CREATE TABLE IF NOT EXISTS people_migrations (name TEXT PRIMARY KEY)`); err != nil {
 		return err
 	}
 	names, err := fs.Glob(migrations, "migrations/*.sql")
@@ -76,11 +69,8 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-// Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
-
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -117,7 +107,7 @@ func latest(ctx context.Context, q querier, scope string) (types.Terms, bool, er
 func (s *Store) TermsInForce(ctx context.Context) ([]types.Terms, error) {
 	out := []types.Terms{}
 	for _, scope := range []string{types.Global, types.Regional} {
-		t, ok, err := latest(ctx, s.db, scope)
+		t, ok, err := latest(ctx, s.read, scope)
 		if err != nil {
 			return nil, err
 		}

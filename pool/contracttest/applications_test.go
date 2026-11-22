@@ -27,6 +27,7 @@ import (
 	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	peopletypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/mail"
 )
 
@@ -84,16 +85,19 @@ func chatDeployment(t *testing.T, control string) contracts.Deployment {
 func poolPeople(t *testing.T, control string) (*peoplestore.Store, *peopleservice.Applications, *peopleservice.Members) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	auditLog, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = auditLog.Close() })
-	store, err := peoplestore.Open(path)
+	t.Cleanup(func() { _ = db.Close() })
+	// The audit log's table, which the store writes its entries into.
+	if _, err := audit.Open(db.Write, db.Read); err != nil {
+		t.Fatal(err)
+	}
+	store, err := peoplestore.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = store.Close() })
 	log := slog.New(slog.DiscardHandler)
 	mailer, err := mail.New(nil, os.ReadFile, log)
 	if err != nil {

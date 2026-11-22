@@ -23,6 +23,7 @@ import (
 	ledgerruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	ledgerstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 // redemption is one ticket in the node's database: its redemption
@@ -118,11 +119,15 @@ func TestOnlySettledTicketsReachThePoolWhateverPhaseTheirRedemptionIsIn(t *testi
 		r.store(t, path, at)
 	}
 
-	ledger, err := ledgerstore.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	db, err := database.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer ledger.Close()
+	t.Cleanup(func() { _ = db.Close() })
+	ledger, err := ledgerstore.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sum := sha256.Sum256([]byte("reader-token"))
 	api := ledgerruntime.API{Ledger: ledger, ReaderTokenSHA256: hex.EncodeToString(sum[:]), CountsFrom: monday,
 		Log: slog.New(slog.NewJSONHandler(io.Discard, nil))}

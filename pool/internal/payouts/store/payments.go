@@ -29,7 +29,7 @@ func (s *Store) Payments(ctx context.Context, start time.Time) ([]types.Payment,
 }
 
 func (s *Store) payments(ctx context.Context, where string, args ...any) ([]types.Payment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT p.window_start, p.owner_id, l.address, l.amount_wei, p.state, COALESCE(p.nonce, 0),
+	rows, err := s.read.QueryContext(ctx, `SELECT p.window_start, p.owner_id, l.address, l.amount_wei, p.state, COALESCE(p.nonce, 0),
 		p.problem FROM payments p
 		JOIN payout_lines l ON l.window_start = p.window_start AND l.owner_id = p.owner_id
 		JOIN payouts o ON o.window_start = p.window_start
@@ -66,7 +66,7 @@ func (s *Store) payments(ctx context.Context, where string, args ...any) ([]type
 }
 
 func (s *Store) txs(ctx context.Context, start time.Time, owner string) ([]types.Tx, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT hash, raw, gas_price_wei, signed_at FROM payment_txs WHERE window_start = ? AND owner_id = ?
+	rows, err := s.read.QueryContext(ctx, `SELECT hash, raw, gas_price_wei, signed_at FROM payment_txs WHERE window_start = ? AND owner_id = ?
 		ORDER BY signed_at, rowid`, start.Format(day), owner)
 	if err != nil {
 		return nil, err
@@ -143,7 +143,7 @@ func (s *Store) Replace(ctx context.Context, start time.Time, owner string, t ty
 // before the first is signed.
 func (s *Store) MaxNonce(ctx context.Context) (uint64, bool, error) {
 	var n sql.NullInt64
-	if err := s.db.QueryRowContext(ctx, `SELECT MAX(nonce) FROM payments`).Scan(&n); err != nil || !n.Valid {
+	if err := s.read.QueryRowContext(ctx, `SELECT MAX(nonce) FROM payments`).Scan(&n); err != nil || !n.Valid {
 		return 0, false, err
 	}
 	return uint64(n.Int64), true, nil
@@ -180,14 +180,14 @@ func (s *Store) Paid(ctx context.Context, start time.Time, owner, hash string, a
 // Fail records that a payment can never be paid by what was signed for it,
 // saying why.
 func (s *Store) Fail(ctx context.Context, start time.Time, owner, problem string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE payments SET state = ?, problem = ? WHERE window_start = ? AND owner_id = ?
+	_, err := s.write.ExecContext(ctx, `UPDATE payments SET state = ?, problem = ? WHERE window_start = ? AND owner_id = ?
 		AND state IN (?, ?)`, types.Failed, problem, start.Format(day), owner, types.ToPay, types.Sending)
 	return err
 }
 
 // Note records what a payment waits for.
 func (s *Store) Note(ctx context.Context, start time.Time, owner, problem string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE payments SET problem = ? WHERE window_start = ? AND owner_id = ?`, problem,
+	_, err := s.write.ExecContext(ctx, `UPDATE payments SET problem = ? WHERE window_start = ? AND owner_id = ?`, problem,
 		start.Format(day), owner)
 	return err
 }
@@ -234,14 +234,14 @@ func (s *Store) Retry(ctx context.Context, start time.Time, also func(*sql.Tx, i
 // SetPayoutProblem records what holds a payout's payments up; empty clears
 // it.
 func (s *Store) SetPayoutProblem(ctx context.Context, start time.Time, problem string) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE payouts SET problem = ? WHERE window_start = ?`, problem, start.Format(day))
+	_, err := s.write.ExecContext(ctx, `UPDATE payouts SET problem = ? WHERE window_start = ?`, problem, start.Format(day))
 	return err
 }
 
 // Owed answers what approved payouts still have to pay: every payment not
 // paid yet.
 func (s *Store) Owed(ctx context.Context) (string, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT l.amount_wei FROM payments p
+	rows, err := s.read.QueryContext(ctx, `SELECT l.amount_wei FROM payments p
 		JOIN payout_lines l ON l.window_start = p.window_start AND l.owner_id = p.owner_id WHERE p.state != ?`, types.Paid)
 	if err != nil {
 		return "", err
@@ -265,7 +265,7 @@ func (s *Store) Owed(ctx context.Context) (string, error) {
 // OwnerLines answers an owner's line in each week's payout, by the week's
 // Monday, with its payment.
 func (s *Store) OwnerLines(ctx context.Context, owner string) (map[time.Time]types.Line, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT l.window_start, l.state, l.reason, COALESCE(p.state, 'none'), COALESCE(p.tx_hash, '')
+	rows, err := s.read.QueryContext(ctx, `SELECT l.window_start, l.state, l.reason, COALESCE(p.state, 'none'), COALESCE(p.tx_hash, '')
 		FROM payout_lines l LEFT JOIN payments p ON p.window_start = l.window_start AND p.owner_id = l.owner_id
 		WHERE l.owner_id = ?`, owner)
 	if err != nil {

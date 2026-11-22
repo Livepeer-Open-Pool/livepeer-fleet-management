@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/types"
 )
@@ -16,11 +17,15 @@ var noon = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 
 func open(t *testing.T, path string, first types.Settings) *store.Store {
 	t.Helper()
-	s, err := store.Open(path, first, noon)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read, first, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 
