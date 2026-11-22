@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/providers/tunnel"
@@ -28,13 +29,16 @@ const (
 type Agent struct {
 	Sleep func(ctx context.Context, d time.Duration) bool // waits d; false if ctx ended first
 	Now   func() time.Time
+	// MoveEvery is how often an agent on a fallback tries its first transport
+	// again; zero never.
+	MoveEvery time.Duration
 
 	dialers []Dialer
 	handler http.Handler
 	log     *slog.Logger
 
 	mu      sync.Mutex
-	current tunnel.Session   // the tunnel being served, or nil
+	current *served          // the tunnel being served, or nil
 	resumed chan struct{}    // open while the agent is paused; nil otherwise
 	opens   map[string]int64 // tunnels opened, by transport
 }
@@ -51,6 +55,38 @@ func (a *Agent) Tunnels() (open bool, opens map[string]int64) {
 	return a.current != nil, opens
 }
 
+// served is a tunnel the agent serves, and what runs on it now.
+type served struct {
+	session   tunnel.Session
+	transport string
+	requests  atomic.Int64 // the relay's requests being answered
+	toNode    atomic.Int64 // streams open to the node
+}
+
+// idle says nothing runs on the tunnel.
+func (s *served) idle() bool { return s.requests.Load() == 0 && s.toNode.Load() == 0 }
+
+// counting counts, in n, the requests h is answering.
+func counting(h http.Handler, n *atomic.Int64) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		n.Add(1)
+		defer n.Add(-1)
+		h.ServeHTTP(w, r)
+	})
+}
+
+// counted is a stream that counts itself out of n once it is closed.
+type counted struct {
+	net.Conn
+	n    *atomic.Int64
+	once sync.Once
+}
+
+func (c *counted) Close() error {
+	c.once.Do(func() { c.n.Add(-1) })
+	return c.Conn.Close()
+}
+
 // Pause closes the tunnel and opens no other until Resume. An agent handing
 // its server to its successor lets go first: a relay holds one tunnel a
 // server, so two agents dialing would take it from each other.
@@ -59,10 +95,10 @@ func (a *Agent) Pause() {
 	if a.resumed == nil {
 		a.resumed = make(chan struct{})
 	}
-	session := a.current
+	current := a.current
 	a.mu.Unlock()
-	if session != nil {
-		_ = session.Close()
+	if current != nil {
+		_ = current.session.Close()
 	}
 }
 
@@ -97,6 +133,9 @@ func (a *Agent) awaitResume(ctx context.Context) bool {
 type Dialer struct {
 	Transport string // for the logs: quic or websocket
 	Dial      func(ctx context.Context) (tunnel.Session, error)
+	// Move, if set, dials as Dial does for an agent that holds a tunnel over
+	// a later dialer and asks the relay to move it to this one.
+	Move func(ctx context.Context) (tunnel.Session, error)
 }
 
 // New returns an agent that opens tunnels with the first of dialers that
@@ -114,20 +153,22 @@ const nodeTarget = "node\n"
 // proxy. It fails while no tunnel is open.
 func (a *Agent) OpenToNode(ctx context.Context) (net.Conn, error) {
 	a.mu.Lock()
-	session := a.current
+	current := a.current
 	a.mu.Unlock()
-	if session == nil {
+	if current == nil {
 		return nil, errors.New("no tunnel to the relay is open")
 	}
-	stream, err := session.Open(ctx)
+	stream, err := current.session.Open(ctx)
 	if err != nil {
 		return nil, err
 	}
+	current.toNode.Add(1)
+	counted := &counted{Conn: stream, n: &current.toNode}
 	if _, err := io.WriteString(stream, nodeTarget); err != nil {
-		stream.Close()
+		counted.Close()
 		return nil, err
 	}
-	return stream, nil
+	return counted, nil
 }
 
 // dial tries each dialer in order and returns the first tunnel that opens.
@@ -153,14 +194,9 @@ func (a *Agent) Run(ctx context.Context) error {
 		}
 		if session, transport, ok := a.dial(ctx, backoff); ok {
 			started := a.Now()
-			a.log.Info("tunnel open", "event", "tunnel_open", "transport", transport)
-			a.mu.Lock()
-			if a.opens == nil {
-				a.opens = map[string]int64{}
+			// Serve the tunnel, and each it moves to.
+			for s := a.take(session, transport); s != nil; s = a.serve(ctx, s) {
 			}
-			a.opens[transport]++
-			a.mu.Unlock()
-			a.serve(ctx, session)
 			if ctx.Err() != nil {
 				break
 			}
@@ -177,35 +213,129 @@ func (a *Agent) Run(ctx context.Context) error {
 	return nil
 }
 
-// serve answers the relay's streams until the tunnel ends or ctx does.
-func (a *Agent) serve(ctx context.Context, session tunnel.Session) {
+// take makes a tunnel that just opened the one the agent serves.
+func (a *Agent) take(session tunnel.Session, transport string) *served {
+	s := &served{session: session, transport: transport}
+	a.log.Info("tunnel open", "event", "tunnel_open", "transport", transport)
 	a.mu.Lock()
-	a.current = session
+	a.current = s
 	paused := a.resumed != nil
+	if a.opens == nil {
+		a.opens = map[string]int64{}
+	}
+	a.opens[transport]++
 	a.mu.Unlock()
 	if paused {
 		// Paused between dialing and serving: let go of this one too.
 		_ = session.Close()
 	}
-	defer func() {
-		a.mu.Lock()
-		a.current = nil
-		a.mu.Unlock()
-	}()
-	server := &http.Server{Handler: a.handler, ReadHeaderTimeout: 10 * time.Second}
-	stop := make(chan struct{})
+	return s
+}
+
+// serve answers the relay's streams until the tunnel ends or ctx does, and
+// then returns nil; or until the agent moves to a better tunnel, which it
+// returns, still answering what runs on this one until nothing does.
+func (a *Agent) serve(ctx context.Context, s *served) (next *served) {
+	server := &http.Server{Handler: counting(a.handler, &s.requests), ReadHeaderTimeout: 10 * time.Second}
+	stopped := make(chan struct{})
 	go func() {
+		_ = server.Serve(s.session) // returns when the tunnel stops accepting
+		close(stopped)
+	}()
+	moveCtx, stopMoving := context.WithCancel(ctx)
+	moved := make(chan tunnel.Session, 1)
+	var moving sync.WaitGroup
+	better := a.better(s.transport)
+	if better != nil {
+		moving.Go(func() { a.tryMoves(moveCtx, s, *better, moved) })
+	}
+	var moveTo tunnel.Session
+	select {
+	case <-ctx.Done():
+	case <-s.session.Done():
+	case <-stopped:
+	case moveTo = <-moved:
+	}
+	stopMoving()
+	moving.Wait()
+	if moveTo == nil {
+		select {
+		case moveTo = <-moved: // as the tunnel ended
+		default:
+		}
+	}
+	if moveTo != nil && ctx.Err() == nil {
+		a.log.Info("moved the tunnel", "event", "tunnel_moved", "from", s.transport, "to", better.Transport)
+		go a.drain(ctx, s, server)
+		return a.take(moveTo, better.Transport)
+	}
+	if moveTo != nil {
+		_ = moveTo.Close()
+	}
+	_ = server.Close()
+	_ = s.session.Close()
+	a.mu.Lock()
+	if a.current == s {
+		a.current = nil
+	}
+	a.mu.Unlock()
+	return nil
+}
+
+// better is the dialer an agent serving a tunnel over transport moves to: the
+// first, when it can move and this is a later one.
+func (a *Agent) better(transport string) *Dialer {
+	if a.MoveEvery <= 0 || len(a.dialers) == 0 || a.dialers[0].Move == nil || a.dialers[0].Transport == transport {
+		return nil
+	}
+	return &a.dialers[0]
+}
+
+// tryMoves asks the relay, every MoveEvery while nothing runs on s, to move
+// it to the dialer to, until a move opens, which it sends on moved, or ctx
+// ends. The relay refuses while a session is bound to s.
+func (a *Agent) tryMoves(ctx context.Context, s *served, to Dialer, moved chan<- tunnel.Session) {
+	for a.Sleep(ctx, a.MoveEvery) {
+		if !s.idle() {
+			continue
+		}
+		next, err := to.Move(ctx)
+		if err == nil {
+			moved <- next
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		var refused *tunnel.Refused
+		if errors.As(err, &refused) && refused.Status == http.StatusConflict {
+			a.log.Info("sessions are bound to the tunnel; moving later", "event", "tunnel_move_waiting", "to", to.Transport,
+				"retry_in", a.MoveEvery.String())
+			continue
+		}
+		a.log.Info("could not move the tunnel", "event", "tunnel_move_failed", "to", to.Transport, "error", err,
+			"retry_in", a.MoveEvery.String())
+	}
+}
+
+// drain answers what still runs on a tunnel the agent moved from, and closes
+// it once nothing does; the relay sends it nothing new.
+func (a *Agent) drain(ctx context.Context, s *served, server *http.Server) {
+	defer func() {
+		_ = server.Close()
+		_ = s.session.Close()
+	}()
+	tick := time.NewTicker(100 * time.Millisecond)
+	defer tick.Stop()
+	for !s.idle() {
 		select {
 		case <-ctx.Done():
-		case <-session.Done():
-		case <-stop:
+			return
+		case <-s.session.Done():
+			return
+		case <-tick.C:
 		}
-		_ = server.Close()
-		_ = session.Close()
-	}()
-	_ = server.Serve(session) // returns when the tunnel stops accepting
-	close(stop)
-	_ = session.Close()
+	}
 }
 
 func (a *Agent) logFailure(ctx context.Context, transport string, err error, backoff time.Duration) {
