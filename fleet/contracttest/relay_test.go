@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"math/big"
+	mathrand "math/rand/v2"
 	"net"
 	"net/http"
 	"os"
@@ -1298,14 +1299,37 @@ func selfSigned(t *testing.T, dir, name string) {
 	}
 }
 
+// Tests choose their ports from testPorts up to kernelPortsFrom: above the
+// dev stacks' (tools/devenv, from 20000 for 4,000), and below the range the
+// kernel hands out itself, from 32768 unless set otherwise.
+const (
+	testPorts       = 24000
+	kernelPortsFrom = 32768
+)
+
+// freePort answers a port nothing on this host holds, for TCP or UDP, for a
+// container to publish or a process to listen on. Not one of the kernel's
+// own: it gives those to Docker publishing a port it chooses, and to every
+// client's socket, and one could take it before what it is for binds it
+// (lfm-519).
 func freePort(t *testing.T) int {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	for range 100 {
+		port := testPorts + mathrand.IntN(kernelPortsFrom-testPorts)
+		tcp, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
+		if err != nil {
+			continue
+		}
+		udp, err := net.ListenPacket("udp", fmt.Sprintf(":%d", port))
+		_ = tcp.Close()
+		if err != nil {
+			continue
+		}
+		_ = udp.Close()
+		return port
 	}
-	defer l.Close()
-	return l.Addr().(*net.TCPAddr).Port
+	t.Fatalf("no free port from %d to %d", testPorts, kernelPortsFrom)
+	return 0
 }
 
 func randomHex(t *testing.T, n int) string {

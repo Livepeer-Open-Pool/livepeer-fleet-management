@@ -107,7 +107,10 @@ Their browser tests start two such regions of their own:
 between 20000 and 24000 with the first 12 free, a fresh bootstrap secret,
 fleet control's API token and relay token, the pool's API token, reader token
 and session secret, and the day the pool counts from: the day it is written. Later runs reuse the file, because the stack itself
-holds those ports; delete it to choose again. A file written before a service
+holds those ports; delete it to choose again. The contract tests choose
+their ports from 24000 up to 32768, where the kernel's own range starts, so
+that neither a dev stack nor a port the kernel hands out takes one first.
+A file written before a service
 existed gains that service's port from its own block, and any token it
 lacked. Beside the file it writes a self-signed certificate for `relay`, which
 the relay serves QUIC with and the agents trust, and one for `node-public`,
