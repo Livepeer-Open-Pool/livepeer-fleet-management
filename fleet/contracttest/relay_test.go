@@ -404,12 +404,11 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 	})
 
 	t.Run("re-attaches after a crash", func(t *testing.T) {
-		stack.must("kill", "relay") // SIGKILL: no chance to unregister
-		restarted := time.Now()
-		stack.startKilled("relay", restarted)
-		waitFor(t, "the restarted relay to re-attach", 15*time.Second, func() bool {
-			return hasEvent(stack.logs("relay", restarted), "reattached")
-		})
+		restarted, inTime := stack.crashRelay(t)
+		if !inTime {
+			waitForDiscovery(t, stack, true, 45*time.Second)
+			t.Skip("the relay came back too late to re-attach; see the log above")
+		}
 		if hasEvent(stack.logs("relay", restarted), "heartbeat_failed") {
 			t.Errorf("the restarted relay's heartbeat failed:\n%s", stack.logs("relay", restarted))
 		}
@@ -431,12 +430,13 @@ func TestARelayWithThePinnedNode(t *testing.T) {
 		// younger than that is not in one yet, as in a real crash. Two seconds
 		// see it kept.
 		time.Sleep(2 * time.Second)
-		stack.must("kill", "relay")
-		restarted := time.Now()
-		stack.startKilled("relay", restarted)
-		waitFor(t, "the restarted relay to re-attach", 15*time.Second, func() bool {
-			return hasEvent(stack.logs("relay", restarted), "reattached")
-		})
+		restarted, inTime := stack.crashRelay(t)
+		if !inTime {
+			// The node forgot the session with the relay: there is nothing
+			// left to release, and live takes its sessions again.
+			waitForDiscovery(t, stack, true, 45*time.Second)
+			t.Skip("the relay came back too late to re-attach; see the log above")
+		}
 		// The session's usage, ended at the relay's last checkpoint before it
 		// was killed, reaches fleet control.
 		waitFor(t, "fleet control to have the lost session's usage", 30*time.Second, func() bool {
@@ -1053,6 +1053,44 @@ func (s *stack) logs(service string, since time.Time) string {
 	return s.compose(time.Minute, append(args, service)...)
 }
 
+// The node keeps a runner's registration for its HeartbeatTTL, 30 s by
+// default, after the runner's last heartbeat, which a relay sends every 5 s.
+const (
+	nodeKeeps      = 30 * time.Second
+	heartbeatEvery = 5 * time.Second
+)
+
+// crashRelay kills the relay, as a crash would, with no chance to
+// unregister, and starts it again. It answers when it killed it, and whether
+// the relay came back in time to re-attach to its registration on the node.
+// A relay back within nodeKeeps of its last heartbeat must re-attach: one
+// that registers afresh then fails the test. One that Docker brought back
+// later finds that the node may have forgotten it, and rightly registers
+// afresh: that says nothing of the relay, and is said, so the caller can
+// skip what counts on the registration (lfm-eg1).
+func (s *stack) crashRelay(t *testing.T) (killed time.Time, inTime bool) {
+	t.Helper()
+	s.must("kill", "relay")
+	killed = time.Now()
+	s.startKilled("relay", killed)
+	var logs string
+	waitFor(t, "the restarted relay to re-attach, or register afresh", 15*time.Second, func() bool {
+		logs = s.logs("relay", killed)
+		return hasEvent(logs, "reattached") || hasEvent(logs, "registered")
+	})
+	if hasEvent(logs, "reattached") {
+		return killed, true
+	}
+	back := eventAt(logs, "registered").Sub(killed)
+	if back < nodeKeeps-heartbeatEvery {
+		t.Fatalf("the relay registered afresh %v after it was killed, while the node still kept its registration: it did not re-attach\n%s",
+			back.Round(100*time.Millisecond), logs)
+	}
+	t.Logf("Docker took %v from the kill to the relay's first heartbeat, past the %v from its last that the node is sure to keep it, "+
+		"heartbeats being %v apart; it registered afresh, as it should (lfm-eg1)", back.Round(100*time.Millisecond), nodeKeeps-heartbeatEvery, heartbeatEvery)
+	return killed, false
+}
+
 // startKilled starts a service Compose killed, and waits until it has
 // started. Docker can take a start that comes just after a kill and leave the
 // container exited, with the start reported as done (lfm-kfz). That happened
@@ -1121,6 +1159,21 @@ func (s *stack) run(timeout time.Duration, args ...string) (string, error) {
 }
 
 func hasEvent(logs, event string) bool { return hasRecord(logs, event, "") }
+
+// eventAt is when a service's log first says event, by the time its line
+// gives; zero if it does not say it.
+func eventAt(logs, event string) time.Time {
+	for _, line := range strings.Split(logs, "\n") {
+		var r struct {
+			Time  time.Time `json:"time"`
+			Event string    `json:"event"`
+		}
+		if json.Unmarshal([]byte(line), &r) == nil && r.Event == event {
+			return r.Time
+		}
+	}
+	return time.Time{}
+}
 
 // metadataOf is the metadata of the discovery entry whose url holds path:
 // nil when no entry does, empty when the entry has none.
