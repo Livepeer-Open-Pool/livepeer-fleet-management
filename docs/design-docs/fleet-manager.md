@@ -287,7 +287,10 @@ instances go on probation, and the move is done when their tests have put
 them back, so that the next server is not taken while this one serves
 nothing yet. A server is not taken while it alone serves a deployment that
 others run: after a relay starts again its servers come back one by one,
-and the first back must not be the first to go. An agent not back in
+and the first back must not be the first to go. Another is waited for while
+it is connected or a relay reported it in the last fifteen minutes, as a
+deployment's rollout waits, so that a dead server beside the last live one
+does not keep that one's agent behind for good. An agent not back in
 fifteen minutes is left, its instances put back, and tried again an hour
 later; so is a server not found empty in time, since its sessions may be
 long or their count wrong, and no server is to stay out of rotation for
