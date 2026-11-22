@@ -11,7 +11,7 @@ import (
 // AgentMoves are the moves of servers' agents to a new image, under way or
 // given up on, by server.
 func (s *Store) AgentMoves(ctx context.Context) (map[string]types.AgentMove, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT server_id, image, since, revision, offered, released, gave_up_at, warned FROM agent_moves`)
+	rows, err := s.read.QueryContext(ctx, `SELECT server_id, image, since, revision, offered, released, gave_up_at, warned FROM agent_moves`)
 	if err != nil {
 		return nil, err
 	}

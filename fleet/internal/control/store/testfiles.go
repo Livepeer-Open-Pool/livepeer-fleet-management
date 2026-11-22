@@ -44,7 +44,7 @@ func scanTestFile(scan func(...any) error) (types.TestFile, error) {
 
 // TestFiles answers the uploaded files, newest first.
 func (s *Store) TestFiles(ctx context.Context) ([]types.TestFile, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+testFileColumns+` FROM test_files ORDER BY created_at DESC, id`)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+testFileColumns+` FROM test_files ORDER BY created_at DESC, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -62,7 +62,7 @@ func (s *Store) TestFiles(ctx context.Context) ([]types.TestFile, error) {
 
 // TestFile answers an uploaded file: ErrNotFound when there is none.
 func (s *Store) TestFile(ctx context.Context, id string) (types.TestFile, error) {
-	f, err := scanTestFile(s.db.QueryRowContext(ctx, `SELECT `+testFileColumns+` FROM test_files WHERE id = ?`, id).Scan)
+	f, err := scanTestFile(s.read.QueryRowContext(ctx, `SELECT `+testFileColumns+` FROM test_files WHERE id = ?`, id).Scan)
 	if errors.Is(err, sql.ErrNoRows) {
 		return f, ErrNotFound
 	}
@@ -76,7 +76,7 @@ func (s *Store) TestFileContent(ctx context.Context, id string) (types.TestFileC
 		return types.TestFileContent{}, err
 	}
 	content := types.TestFileContent{TestFile: f}
-	err = s.db.QueryRowContext(ctx, `SELECT data FROM test_files WHERE id = ?`, id).Scan(&content.Data)
+	err = s.read.QueryRowContext(ctx, `SELECT data FROM test_files WHERE id = ?`, id).Scan(&content.Data)
 	return content, err
 }
 

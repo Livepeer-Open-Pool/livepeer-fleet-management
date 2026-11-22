@@ -134,6 +134,6 @@ func (s *Store) TestResults(ctx context.Context, serverID string, limit int) ([]
 
 // PruneTestResults removes the results received before a time.
 func (s *Store) PruneTestResults(ctx context.Context, before time.Time) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM test_results WHERE received_at < ?`, before.UTC().Format(sortable))
+	_, err := s.write.ExecContext(ctx, `DELETE FROM test_results WHERE received_at < ?`, before.UTC().Format(sortable))
 	return err
 }
