@@ -81,6 +81,8 @@ and are worth a look when they repeat.
 | --- | --- | --- | --- |
 | `rollout_failed` | error | A pass of the rollouts failed, on the database. | **Alert** if it repeats: no instance moves to a new spec. |
 | `agent_moves_failed` | error | A pass of the agents' moves failed, on the database. | **Alert** if it repeats: no agent is upgraded. |
+| `agent_move_give_up` | warn | Fleet control stopped moving a server's agent, put the server back to work, and tries again in an hour. `why` says what it waited on: an agent told its image that did not come back with it within 15 minutes, or a server held for the move that was not found empty in time (15 minutes; 12 hours for one that runs a persistent deployment), with the sessions its relay still reports on it, or the revision the relay has reported. | Repeating for one server: read `why`. A server that does not empty with no customer on it is a relay counting sessions that ended (`lfm-42n`). |
+| `agent_move_slow` | warn | A server held for its agent's move has not emptied in 15 minutes, and runs a persistent deployment, whose sessions may be live streams of hours: fleet control waits for it up to 12 hours, and says this once a hold. `why` as for `agent_move_give_up`. | Expected when a long stream is on the server. Look if no customer is on it: a relay counting a session that ended keeps the server out of rotation until the 12 hours are up. |
 | `retirements_failed` | error | Finishing retirements failed. | Retiring servers stay; check the database. |
 | `leaving_failed` | error | Removing instances taken off their servers failed. | As above. |
 

@@ -3,6 +3,8 @@ package runtime
 import (
 	"context"
 	"time"
+
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/control/service"
 )
 
 // Maintain, every interval until ctx ends, moves servers' agents to the
@@ -22,7 +24,16 @@ func (x API) Maintain(ctx context.Context, every time.Duration) {
 		// Agents first: a server held for its agent is one a rollout leaves alone.
 		agents, err := a.c.RunAgentMoves(ctx, x.Agent.Image)
 		for _, m := range agents {
-			a.log.Info("an agent's move went on", "event", "agent_move_"+m.Action, "server_id", m.ServerID, "image", x.Agent.Image)
+			switch m.Action {
+			case service.AgentGiveUp:
+				a.log.Warn("an agent's move was given up; its server is back at work, and is tried again in an hour", "event", "agent_move_give_up",
+					"server_id", m.ServerID, "image", x.Agent.Image, "why", m.Why)
+			case service.AgentSlow:
+				a.log.Warn("a server held for its agent's move has not emptied in fifteen minutes; it runs live streams, and is waited for up to twelve hours",
+					"event", "agent_move_slow", "server_id", m.ServerID, "image", x.Agent.Image, "why", m.Why)
+			default:
+				a.log.Info("an agent's move went on", "event", "agent_move_"+m.Action, "server_id", m.ServerID, "image", x.Agent.Image)
+			}
 		}
 		if err != nil && ctx.Err() == nil {
 			a.log.Error("a pass of the agents' moves failed", "event", "agent_moves_failed", "error", err)

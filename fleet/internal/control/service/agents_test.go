@@ -5,6 +5,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -190,6 +191,77 @@ func TestAnAgentThatDoesNotMoveIsLeftAndTriedAgainLater(t *testing.T) {
 	}
 }
 
+// A server held for its agent's move that does not empty in fifteen
+// minutes is put back to work and tried again an hour later, as one whose
+// agent did not come back is: its sessions may be long, or the count of them
+// wrong (lfm-42n), and either way it must not stay out of rotation for good.
+// The pass says why it gave up, so that what it waited on can be seen.
+func TestAServerThatDoesNotEmptyIsPutBackAndTriedAgainLater(t *testing.T) {
+	busy := behind("1", 2)
+	busy.Moving, busy.Wanted, busy.Since, busy.MoveRevision, busy.StatusRevision = true, agentV2, t0, 11, 11
+	if got := service.PlanAgents(agentV2, []service.AgentOf{busy}, t0.Add(14*time.Minute)); len(got) != 0 {
+		t.Fatalf("within its time: %v", got)
+	}
+	for _, c := range []struct {
+		name string
+		was  func(service.AgentOf) service.AgentOf
+		why  string
+	}{
+		{"still busy", func(a service.AgentOf) service.AgentOf { return a }, "2 sessions"},
+		{"its relay has not reported it since the hold", func(a service.AgentOf) service.AgentOf {
+			a.Sessions, a.StatusRevision = 0, 10
+			return a
+		}, "revision 11"},
+		{"not connected", func(a service.AgentOf) service.AgentOf {
+			a.Connected, a.Sessions = false, 0
+			return a
+		}, "not connected"},
+	} {
+		got := service.PlanAgents(agentV2, []service.AgentOf{c.was(busy)}, t0.Add(15*time.Minute))
+		if steps := agentSteps(got); !slices.Equal(steps, []string{"give_up gpu-1"}) || !strings.Contains(got[0].Why, c.why) {
+			t.Errorf("%s: got %v, %+v; want it given up, saying %q", c.name, steps, got, c.why)
+		}
+	}
+	// One that empties at the last moment is told its image, not given up.
+	emptied := busy
+	emptied.Sessions = 0
+	if got := agentSteps(service.PlanAgents(agentV2, []service.AgentOf{emptied}, t0.Add(15*time.Minute))); !slices.Equal(got, []string{"offer gpu-1"}) {
+		t.Errorf("empty at fifteen minutes: %v", got)
+	}
+	// One whose agent was told and did not come back says so.
+	offered := busy
+	offered.Offered, offered.Sessions = true, 0
+	if got := service.PlanAgents(agentV2, []service.AgentOf{offered}, t0.Add(15*time.Minute)); len(got) != 1 ||
+		!strings.Contains(got[0].Why, "not come back") {
+		t.Errorf("an agent that did not come back: %+v", got)
+	}
+}
+
+// A server that runs a persistent deployment may be serving live streams,
+// which last hours: it is waited for up to twelve, livepeer/node's own
+// default drain, and said once to be slow at fifteen minutes, when one of
+// requests alone would be given up.
+func TestAServerWithLongSessionsIsWaitedForLongerAndSaidOnceToBeSlow(t *testing.T) {
+	live := behind("1", 2)
+	live.Moving, live.Wanted, live.Since, live.MoveRevision, live.StatusRevision, live.Persistent = true, agentV2, t0, 11, 11, true
+	got := service.PlanAgents(agentV2, []service.AgentOf{live}, t0.Add(15*time.Minute))
+	if steps := agentSteps(got); !slices.Equal(steps, []string{"slow gpu-1"}) || !strings.Contains(got[0].Why, "2 sessions") {
+		t.Fatalf("at fifteen minutes: %v, %+v; want it said to be slow, with its 2 sessions", steps, got)
+	}
+	// Still moving: no other server is held while it drains.
+	if got := agentSteps(service.PlanAgents(agentV2, []service.AgentOf{live, behind("2", 0)}, t0.Add(15*time.Minute))); !slices.Equal(got, []string{"slow gpu-1"}) {
+		t.Errorf("another server while it drains: %v", got)
+	}
+	live.Warned = true
+	if got := service.PlanAgents(agentV2, []service.AgentOf{live}, t0.Add(12*time.Hour-time.Minute)); len(got) != 0 {
+		t.Errorf("said once, within twelve hours: %v", got)
+	}
+	got = service.PlanAgents(agentV2, []service.AgentOf{live}, t0.Add(12*time.Hour))
+	if steps := agentSteps(got); !slices.Equal(steps, []string{"give_up gpu-1"}) || !strings.Contains(got[0].Why, "2 sessions") {
+		t.Errorf("at twelve hours: %v, %+v; want it given up, saying its 2 sessions", steps, got)
+	}
+}
+
 // agentImageIn is the image gpu-1's signed desired state names for its agent.
 func agentImageIn(t *testing.T, c *service.Control) string {
 	t.Helper()
@@ -285,6 +357,61 @@ func TestFleetControlMovesAnAgentOnceItsServerIsIdleAndPutsTheServerBack(t *test
 	if got := pass(); len(got) != 0 {
 		t.Fatalf("nothing more to do: %v", got)
 	}
+}
+
+// Fleet control knows a server's sessions may be long from its deployments:
+// one running a persistent deployment, held for its agent's move, is said
+// once to be slow at fifteen minutes and put back at twelve hours; and its
+// next hold, an hour on, is said to be slow again.
+func TestFleetControlWaitsLongerForAServerThatRunsALiveDeployment(t *testing.T) {
+	c, s := control(t)
+	_, c.Key, _ = ed25519.GenerateKey(rand.Reader)
+	now := time.Date(2026, 11, 18, 10, 0, 0, 0, time.UTC)
+	c.Now = func() time.Time { return now }
+	ctx := context.Background()
+	live := echoDeployment("v1")
+	live.Mode, live.PriceUnit = types.Persistent, types.PerHour
+	if err := c.PutDeployment(ctx, live); err != nil {
+		t.Fatal(err)
+	}
+	_, _, _ = c.AddServer(ctx, "gpu-1", "operator", []string{"echo"})
+	_, _ = c.HoldInstance(ctx, "gpu-1", "echo", types.InRotation, "")
+	_, _ = c.ReleaseInstance(ctx, "gpu-1", "echo")
+	report := func() {
+		revision, _ := s.Revision(ctx)
+		_, _ = c.RecordStatus(ctx, "relay-1", revision, []types.ServerStatus{{ServerID: "gpu-1", Sessions: 1,
+			Instances: map[string]int{"echo": 1}, AgentImage: agentV1}})
+	}
+	pass := func() []string {
+		t.Helper()
+		moved, err := c.RunAgentMoves(ctx, agentV2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, m := range moved {
+			out = append(out, m.Action+" "+m.ServerID)
+		}
+		return out
+	}
+	at := func(d time.Duration, want ...string) {
+		t.Helper()
+		now = now.Add(d)
+		report()
+		if got := pass(); !slices.Equal(got, want) {
+			t.Fatalf("%v on: %v, want %v", d, got, want)
+		}
+	}
+
+	at(0, "hold gpu-1")
+	at(15*time.Minute, "slow gpu-1")
+	at(time.Minute)
+	at(12*time.Hour-16*time.Minute, "give_up gpu-1")
+	if server, _ := c.Server(ctx, "gpu-1"); server.Instances[0].Hold || server.Instances[0].Rotation != types.Probation {
+		t.Fatalf("given up, its instance is back: %+v", server.Instances[0])
+	}
+	at(time.Hour, "hold gpu-1")
+	at(15*time.Minute, "slow gpu-1")
 }
 
 // What the operator holds stays where they put it: a server with a held

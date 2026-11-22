@@ -289,7 +289,16 @@ nothing yet. A server is not taken while it alone serves a deployment that
 others run: after a relay starts again its servers come back one by one,
 and the first back must not be the first to go. An agent not back in
 fifteen minutes is left, its instances put back, and tried again an hour
-later. A server with an instance the operator holds, one a rollout is
+later; so is a server not found empty in time, since its sessions may be
+long or their count wrong, and no server is to stay out of rotation for
+good. In time is fifteen minutes for a server of requests alone, and twelve
+hours for one that runs a persistent deployment, whose sessions may be live
+streams, as long as livepeer/node itself lets an app it no longer lists
+finish its sessions, by default; such a server not empty after fifteen
+minutes is said to be slow, once, so that a relay counting a session that
+ended is seen long before. A server always busy for longer is never moved
+by fleet control: it stays behind, and its sessions are never cut. A
+server with an instance the operator holds, one a rollout is
 moving, or one that is retiring, is left alone; and a rollout leaves alone
 the instances an agent's move holds.
 
