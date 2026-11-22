@@ -192,6 +192,13 @@ service.
   second), not on the interval. The node counts the sessions in use itself. A
   deployment with no instance stays registered as `unavailable`, so its app id
   and URL do not change.
+- **Heartbeat order.** The relay sends one heartbeat at a time, each once the
+  last is answered or has failed, and sends no `seq`: the node holds a runner
+  that never sends one to none (`lfm-s91`). Only a heartbeat the relay gave up
+  on could reach the node after a newer one, and the snapshot it carries
+  stands only until the next heartbeat, a whole snapshot too. A `seq` would
+  not keep two relays with one id from overwriting each other's apps either,
+  since the second resumes from the `seq` the node's 409 names.
 - **Overbooking.** A session for a deployment with no free instance (a server
   just dropped) gets a 503, and the relay releases it with the node's runner stop
   callback (`POST /runner/{app_id}/session/{session_id}/stop`), so the customer
