@@ -70,7 +70,9 @@ type Agent struct {
 // The agent's command is pasted into a shell, so each part it carries is
 // held to characters a shell takes as they are.
 var (
-	agentImage = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?$`)
+	// An image reference: a registry that may have a port, the repository,
+	// a tag, and a digest, as the release's images.env names the agent's.
+	agentImage = regexp.MustCompile(`^([a-z0-9][a-z0-9.-]*(:[0-9]+)?/)?[a-z0-9][a-z0-9._/-]*(:[A-Za-z0-9._-]+)?(@sha256:[0-9a-f]{64})?$`)
 	agentRelay = regexp.MustCompile(`^wss?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$`)
 	agentQUIC  = regexp.MustCompile(`^[A-Za-z0-9.-]+:[0-9]{1,5}$`)
 )
