@@ -51,7 +51,7 @@ func (s *Store) AppendUsage(ctx context.Context, records []types.UsageRecord, re
 // UsageAfter reads at most limit entries of the usage log numbered after
 // after, oldest first.
 func (s *Store) UsageAfter(ctx context.Context, after int64, limit int) ([]types.UsageEntry, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, record FROM usage_log WHERE seq > ? ORDER BY seq LIMIT ?`, after, limit)
+	rows, err := s.read.QueryContext(ctx, `SELECT seq, record FROM usage_log WHERE seq > ? ORDER BY seq LIMIT ?`, after, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -74,7 +74,7 @@ func (s *Store) UsageAfter(ctx context.Context, after int64, limit int) ([]types
 // UsageEnded reads the records that ended at or after from and before to,
 // in the order they were added.
 func (s *Store) UsageEnded(ctx context.Context, from, to time.Time) ([]types.UsageRecord, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT record FROM usage_log WHERE ended_at >= ? AND ended_at < ? ORDER BY seq`,
+	rows, err := s.read.QueryContext(ctx, `SELECT record FROM usage_log WHERE ended_at >= ? AND ended_at < ? ORDER BY seq`,
 		from.UTC().Format(endedForm), to.UTC().Format(endedForm))
 	if err != nil {
 		return nil, err

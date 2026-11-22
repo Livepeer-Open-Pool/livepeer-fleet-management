@@ -30,27 +30,43 @@ var (
 //go:embed migrations/*.sql
 var migrations embed.FS
 
+// busyWait is how long SQLite waits for a lock another connection holds.
+const busyWait = 5 * time.Second
+
 // Store is fleet control's database. It is safe for concurrent use.
-type Store struct{ db *sql.DB }
+//
+// It writes through one connection, so that writers take their turns in Go,
+// each for as long as its context allows. SQLite takes one writer at a time
+// anyway, and its own wait for the lock is not fair: on a busy disk it left
+// some writers waiting out the whole of busyWait, and failing, while others
+// came and went. Reads have connections of their own, which WAL lets go on
+// while a write commits, and which refuse to write.
+type Store struct{ write, read *sql.DB }
 
 // Open opens the database at path, creating it if need be, and applies the
 // migrations it has not applied yet, each once, in order.
 func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+path+
-		"?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
+	dsn := "file:" + path + fmt.Sprintf("?_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=busy_timeout(%d)", busyWait.Milliseconds())
+	write, err := sql.Open("sqlite", dsn+"&_txlock=immediate")
 	if err != nil {
 		return nil, err
 	}
-	s := &Store{db: db}
+	write.SetMaxOpenConns(1)
+	read, err := sql.Open("sqlite", dsn+"&_pragma=query_only(1)")
+	if err != nil {
+		write.Close()
+		return nil, err
+	}
+	s := &Store{write: write, read: read}
 	if err := s.migrate(); err != nil {
-		db.Close()
+		s.Close()
 		return nil, fmt.Errorf("store %s: %w", path, err)
 	}
 	return s, nil
 }
 
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)`); err != nil {
+	if _, err := s.write.Exec(`CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)`); err != nil {
 		return err
 	}
 	names, err := fs.Glob(migrations, "migrations/*.sql")
@@ -82,7 +98,7 @@ func (s *Store) migrate() error {
 }
 
 // Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
+func (s *Store) Close() error { return errors.Join(s.write.Close(), s.read.Close()) }
 
 // PutDeployment creates a deployment, or replaces the one with its id.
 func (s *Store) PutDeployment(ctx context.Context, d types.Deployment) error {
@@ -138,7 +154,7 @@ func orEmpty(list []string) []string {
 
 // Deployment reads one deployment.
 func (s *Store) Deployment(ctx context.Context, id string) (types.Deployment, error) {
-	d, err := scanDeployment(s.db.QueryRowContext(ctx, `SELECT `+deploymentColumns+` FROM deployments WHERE id = ?`, id))
+	d, err := scanDeployment(s.read.QueryRowContext(ctx, `SELECT `+deploymentColumns+` FROM deployments WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return d, ErrNotFound
 	}
@@ -147,7 +163,7 @@ func (s *Store) Deployment(ctx context.Context, id string) (types.Deployment, er
 
 // Deployments reads every deployment, in id order.
 func (s *Store) Deployments(ctx context.Context) ([]types.Deployment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT `+deploymentColumns+` FROM deployments ORDER BY id`)
+	rows, err := s.read.QueryContext(ctx, `SELECT `+deploymentColumns+` FROM deployments ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -288,7 +304,7 @@ func (s *Store) Servers(ctx context.Context) ([]types.Server, error) { return s.
 // ServerByCredential finds the server whose credential has this SHA-256.
 func (s *Store) ServerByCredential(ctx context.Context, credentialSHA256 string) (string, error) {
 	var id string
-	err := s.db.QueryRowContext(ctx, `SELECT id FROM servers WHERE credential_sha256 = ?`, credentialSHA256).Scan(&id)
+	err := s.read.QueryRowContext(ctx, `SELECT id FROM servers WHERE credential_sha256 = ?`, credentialSHA256).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}
@@ -298,7 +314,7 @@ func (s *Store) ServerByCredential(ctx context.Context, credentialSHA256 string)
 // servers reads the servers a WHERE clause on "s" picks, with their
 // instances and their last status.
 func (s *Store) servers(ctx context.Context, where string, args ...any) ([]types.Server, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT s.id, s.owner_id, s.created_at, s.retiring_revision, s.retiring_at,
+	rows, err := s.read.QueryContext(ctx, `SELECT s.id, s.owner_id, s.created_at, s.retiring_revision, s.retiring_at,
 		  coalesce(st.relay_id, ''), coalesce(st.sessions, 0), coalesce(st.revision, 0), coalesce(st.seen_at, ''),
 		  coalesce(st.instances, '{}'), coalesce(st.agent_image, ''), coalesce(st.seen_at, s.last_seen_at),
 		  a.deployment_id, a.rotation, a.hold, a.reason, a.failures, a.passes, a.deployed, a.upgrading_since, a.upgrade_revision,

@@ -31,7 +31,7 @@ func (s *Store) AuditPage(ctx context.Context, before int64, limit int) ([]types
 	if before <= 0 {
 		before = 1 << 62
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, at, actor, action, subject, detail FROM audit_log WHERE seq < ?
+	rows, err := s.read.QueryContext(ctx, `SELECT seq, at, actor, action, subject, detail FROM audit_log WHERE seq < ?
 		ORDER BY seq DESC LIMIT ?`, before, limit)
 	if err != nil {
 		return nil, 0, err

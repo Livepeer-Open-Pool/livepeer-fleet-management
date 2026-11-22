@@ -34,7 +34,7 @@ func (s *Store) RemoveOperator(ctx context.Context, name string) error {
 
 // Operators lists the operators, by name.
 func (s *Store) Operators(ctx context.Context) ([]types.OperatorAccount, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT name, created_at FROM operators ORDER BY name`)
+	rows, err := s.read.QueryContext(ctx, `SELECT name, created_at FROM operators ORDER BY name`)
 	if err != nil {
 		return nil, err
 	}
@@ -57,7 +57,7 @@ func (s *Store) Operators(ctx context.Context) ([]types.OperatorAccount, error) 
 // OperatorByToken names the operator whose token has this SHA-256.
 func (s *Store) OperatorByToken(ctx context.Context, tokenSHA256 string) (string, error) {
 	var name string
-	err := s.db.QueryRowContext(ctx, `SELECT name FROM operators WHERE token_sha256 = ?`, tokenSHA256).Scan(&name)
+	err := s.read.QueryRowContext(ctx, `SELECT name FROM operators WHERE token_sha256 = ?`, tokenSHA256).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", ErrNotFound
 	}

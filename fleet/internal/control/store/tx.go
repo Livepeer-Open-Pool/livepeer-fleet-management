@@ -7,7 +7,7 @@ import (
 
 // tx runs fn in a transaction, committing if it returns nil.
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -42,6 +42,6 @@ func (s *Store) change(ctx context.Context, fn func(*sql.Tx) error) error {
 // Revision is raised by every change.
 func (s *Store) Revision(ctx context.Context) (int64, error) {
 	var n int64
-	err := s.db.QueryRowContext(ctx, `SELECT number FROM revision WHERE id = 1`).Scan(&n)
+	err := s.read.QueryRowContext(ctx, `SELECT number FROM revision WHERE id = 1`).Scan(&n)
 	return n, err
 }
