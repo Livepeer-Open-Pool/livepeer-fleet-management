@@ -15,6 +15,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/forwarding/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
 )
 
@@ -54,12 +55,14 @@ func setup(t *testing.T) (pool string, f *fleet, log *audit.Log, operator, walle
 		}
 		_, _ = w.Write([]byte(`{"servers":[]}`))
 	}))
-	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	var err error
-	if log, err = audit.Open(path); err != nil {
+	db, err := database.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = log.Close() })
+	t.Cleanup(func() { _ = db.Close() })
+	if log, err = audit.Open(db.Write, db.Read); err != nil {
+		t.Fatal(err)
+	}
 	tokens, _ := session.NewTokens([]byte(strings.Repeat("s", 40)), time.Hour, func() time.Time { return noon })
 	target, _ := url.Parse(control.URL + "/")
 	mux := http.NewServeMux()

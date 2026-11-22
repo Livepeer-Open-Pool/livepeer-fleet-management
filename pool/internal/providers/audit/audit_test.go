@@ -9,33 +9,27 @@ import (
 	"testing"
 	"time"
 
-	_ "modernc.org/sqlite"
-
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 var noon = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 
-// domain is another part of the pool, with its own handle on the database,
-// writing an entry in its own transaction.
-func domain(t *testing.T, path string) *sql.DB {
+// open opens the pool's database at path with the audit log's table. It
+// answers the log, and the connection every part of the pool writes
+// through, in which another part writes its entries in its own transactions.
+func open(t *testing.T, path string) (*audit.Log, *sql.DB) {
 	t.Helper()
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	return db
-}
-
-func open(t *testing.T, path string) *audit.Log {
-	t.Helper()
-	l, err := audit.Open(path)
+	l, err := audit.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = l.Close() })
-	return l
+	return l, db.Write
 }
 
 func entry(i int) audit.Entry {
@@ -46,8 +40,7 @@ func entry(i int) audit.Entry {
 func TestAnEntryCommitsOrRollsBackWithTheChangeItRecords(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	open(t, path)
-	db := domain(t, path)
+	_, db := open(t, path)
 
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
@@ -67,7 +60,7 @@ func TestAnEntryCommitsOrRollsBackWithTheChangeItRecords(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	l := open(t, path) // as after a restart
+	l, _ := open(t, path) // as after a restart
 	entries, next, err := l.Page(ctx, 0, 10)
 	want := entry(2)
 	want.Seq = 1
@@ -92,8 +85,7 @@ func TestAnEntryCommitsOrRollsBackWithTheChangeItRecords(t *testing.T) {
 func TestTheLogIsReadNewestFirstAPageAtATime(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	l := open(t, path)
-	db := domain(t, path)
+	l, db := open(t, path)
 	for i := 1; i <= 5; i++ {
 		tx, _ := db.BeginTx(ctx, nil)
 		if err := audit.Write(ctx, tx, entry(i)); err != nil {
@@ -126,7 +118,7 @@ func TestTheLogIsReadNewestFirstAPageAtATime(t *testing.T) {
 
 func TestAnActionElsewhereIsRecordedOnItsOwn(t *testing.T) {
 	ctx := context.Background()
-	l := open(t, filepath.Join(t.TempDir(), "pool.sqlite"))
+	l, _ := open(t, filepath.Join(t.TempDir(), "pool.sqlite"))
 	e := audit.Entry{At: noon, Actor: "ops@open-pool.com", Action: "fleet.call", Subject: "POST /v1/servers/gpu-1/retire"}
 	if err := l.Record(ctx, e); err != nil {
 		t.Fatal(err)

@@ -17,16 +17,21 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 // pool serves the pool's API over a fresh ledger that counts from countsFrom.
 func pool(t *testing.T, countsFrom time.Time) (*httptest.Server, *store.Store) {
 	t.Helper()
-	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	db, err := database.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	sum := sha256.Sum256([]byte("reader-token"))
 	operator := sha256.Sum256([]byte("operator-pool-token"))
 	api := runtime.API{Ledger: s, ReaderTokenSHA256: hex.EncodeToString(sum[:]), OperatorTokenSHA256: hex.EncodeToString(operator[:]),

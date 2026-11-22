@@ -16,8 +16,6 @@ import (
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
-
-	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
 )
 
 // Errors the store answers with.
@@ -34,26 +32,23 @@ const (
 	day   = "2006-01-02"
 )
 
-// Store is the ledger's database. It is safe for concurrent use.
-type Store struct{ db *sql.DB }
+// Store is the ledger's part of the pool's database. It is safe for
+// concurrent use.
+type Store struct{ write, read *sql.DB }
 
-// Open opens the ledger at path, creating it if need be, and applies the
-// migrations it has not applied yet, each once, in order.
-func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
-	if err != nil {
-		return nil, err
-	}
-	s := &Store{db: db}
+// Open applies to the pool's database the ledger's migrations it has not
+// applied yet, each once, in order. The ledger writes through write, the one
+// connection every store writes through, and reads through read.
+func Open(write, read *sql.DB) (*Store, error) {
+	s := &Store{write: write, read: read}
 	if err := s.migrate(); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("ledger %s: %w", path, err)
+		return nil, fmt.Errorf("ledger: %w", err)
 	}
 	return s, nil
 }
 
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)`); err != nil {
+	if _, err := s.write.Exec(`CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY)`); err != nil {
 		return err
 	}
 	names, err := fs.Glob(migrations, "migrations/*.sql")
@@ -84,11 +79,8 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-// Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
-
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -103,7 +95,7 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 // ledger booked; 0 before the first.
 func (s *Store) Cursor(ctx context.Context) (int64, error) {
 	var after int64
-	err := s.db.QueryRowContext(ctx, `SELECT after FROM feeds WHERE name = 'usage'`).Scan(&after)
+	err := s.read.QueryRowContext(ctx, `SELECT after FROM feeds WHERE name = 'usage'`).Scan(&after)
 	if err == sql.ErrNoRows {
 		return 0, nil
 	}
@@ -146,10 +138,14 @@ func (s *Store) Book(ctx context.Context, records []types.Usage, nextAfter int64
 	return added, nil
 }
 
+type querier interface {
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
 // lastClosed is the latest window that has closed, or nil before the first.
-func lastClosed(ctx context.Context, tx *sql.Tx) (*types.Window, error) {
+func lastClosed(ctx context.Context, q querier) (*types.Window, error) {
 	var start sql.NullString
-	if err := tx.QueryRowContext(ctx, `SELECT max(start) FROM windows`).Scan(&start); err != nil || !start.Valid {
+	if err := q.QueryRowContext(ctx, `SELECT max(start) FROM windows`).Scan(&start); err != nil || !start.Valid {
 		return nil, err
 	}
 	t, err := time.Parse(day, start.String)
@@ -162,7 +158,7 @@ func lastClosed(ctx context.Context, tx *sql.Tx) (*types.Window, error) {
 
 // Booked are the records booked in w, by the time they ended.
 func (s *Store) Booked(ctx context.Context, w types.Window) ([]types.Usage, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT seq, record_id, kind, relay_id, server_id, deployment_id, owner_id, session_id,
+	rows, err := s.read.QueryContext(ctx, `SELECT seq, record_id, kind, relay_id, server_id, deployment_id, owner_id, session_id,
 		started_at, ended_at, duration_ms, requests, price_usd, price_unit, value_usd
 		FROM usage WHERE window_start = ? ORDER BY ended_at, record_id`, w.Start.Format(day))
 	if err != nil {
@@ -222,7 +218,7 @@ func (s *Store) BookRedemptions(ctx context.Context, rs []types.Redemption) (int
 
 // Redemptions are the redemptions booked in w, by the time they settled.
 func (s *Store) Redemptions(ctx context.Context, w types.Window) ([]types.Redemption, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT ticket_id, node_id, face_value_wei, sender, recipient, tx_hash, settled_at
+	rows, err := s.read.QueryContext(ctx, `SELECT ticket_id, node_id, face_value_wei, sender, recipient, tx_hash, settled_at
 		FROM redemptions WHERE window_start = ? ORDER BY settled_at, ticket_id`, w.Start.Format(day))
 	if err != nil {
 		return nil, err
@@ -350,7 +346,7 @@ func usageByOwner(ctx context.Context, tx *sql.Tx, w types.Window) ([]types.Owne
 func (s *Store) Batch(ctx context.Context, w types.Window) (types.Batch, time.Time, error) {
 	var b types.Batch
 	var closed string
-	err := s.db.QueryRowContext(ctx, `SELECT b.pot_wei, b.carried_in_wei, b.commission, b.commission_wei, b.payable_wei,
+	err := s.read.QueryRowContext(ctx, `SELECT b.pot_wei, b.carried_in_wei, b.commission, b.commission_wei, b.payable_wei,
 		b.usage_usd, b.remainder_wei, b.carried_out_wei, w.closed_at FROM batches b JOIN windows w ON w.start = b.window_start
 		WHERE b.window_start = ?`, w.Start.Format(day)).Scan(&b.PotWei, &b.CarriedInWei, &b.Commission, &b.CommissionWei,
 		&b.PayableWei, &b.UsageUSD, &b.RemainderWei, &b.CarriedOutWei, &closed)
@@ -364,7 +360,7 @@ func (s *Store) Batch(ctx context.Context, w types.Window) (types.Batch, time.Ti
 	if err != nil {
 		return types.Batch{}, time.Time{}, err
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT owner_id, usage_usd, payment_wei, paid FROM batch_lines
+	rows, err := s.read.QueryContext(ctx, `SELECT owner_id, usage_usd, payment_wei, paid FROM batch_lines
 		WHERE window_start = ? ORDER BY owner_id`, w.Start.Format(day))
 	if err != nil {
 		return types.Batch{}, time.Time{}, err
@@ -382,13 +378,10 @@ func (s *Store) Batch(ctx context.Context, w types.Window) (types.Batch, time.Ti
 
 // LastClosed is the latest window that has closed; ok is false before the
 // first closes.
-func (s *Store) LastClosed(ctx context.Context) (w types.Window, ok bool, err error) {
-	err = s.tx(ctx, func(tx *sql.Tx) error {
-		last, err := lastClosed(ctx, tx)
-		if last != nil {
-			w, ok = *last, true
-		}
-		return err
-	})
-	return w, ok, err
+func (s *Store) LastClosed(ctx context.Context) (types.Window, bool, error) {
+	last, err := lastClosed(ctx, s.read)
+	if err != nil || last == nil {
+		return types.Window{}, false, err
+	}
+	return *last, true, nil
 }

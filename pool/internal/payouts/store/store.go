@@ -29,25 +29,21 @@ const (
 )
 
 // Store is the payouts' part of the pool's database.
-type Store struct{ db *sql.DB }
+type Store struct{ write, read *sql.DB }
 
-// Open opens the pool's database at path and applies the payouts'
-// migrations it has not applied yet.
-func Open(path string) (*Store, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
-	if err != nil {
-		return nil, err
-	}
-	s := &Store{db: db}
+// Open applies to the pool's database the payouts' migrations it has not
+// applied yet. The store writes through write, the one connection every
+// store writes through, and reads through read.
+func Open(write, read *sql.DB) (*Store, error) {
+	s := &Store{write: write, read: read}
 	if err := s.migrate(); err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("payouts %s: %w", path, err)
+		return nil, fmt.Errorf("payouts: %w", err)
 	}
 	return s, nil
 }
 
 func (s *Store) migrate() error {
-	if _, err := s.db.Exec(`CREATE TABLE IF NOT EXISTS payouts_migrations (name TEXT PRIMARY KEY)`); err != nil {
+	if _, err := s.write.Exec(`CREATE TABLE IF NOT EXISTS payouts_migrations (name TEXT PRIMARY KEY)`); err != nil {
 		return err
 	}
 	names, err := fs.Glob(migrations, "migrations/*.sql")
@@ -78,11 +74,8 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-// Close closes the database.
-func (s *Store) Close() error { return s.db.Close() }
-
 func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -97,7 +90,7 @@ func (s *Store) tx(ctx context.Context, fn func(*sql.Tx) error) error {
 // false before the first.
 func (s *Store) LastPayout(ctx context.Context) (time.Time, bool, error) {
 	var start sql.NullString
-	if err := s.db.QueryRowContext(ctx, `SELECT MAX(window_start) FROM payouts`).Scan(&start); err != nil || !start.Valid {
+	if err := s.read.QueryRowContext(ctx, `SELECT MAX(window_start) FROM payouts`).Scan(&start); err != nil || !start.Valid {
 		return time.Time{}, false, err
 	}
 	t, err := time.Parse(day, start.String)
@@ -186,12 +179,12 @@ func read(ctx context.Context, q querier, start string) (types.Payout, error) {
 // Payout answers the payout of the week starting start, or a
 // types.NotFound.
 func (s *Store) Payout(ctx context.Context, start time.Time) (types.Payout, error) {
-	return read(ctx, s.db, start.UTC().Format(day))
+	return read(ctx, s.read, start.UTC().Format(day))
 }
 
 // Payouts answers every payout, newest first.
 func (s *Store) Payouts(ctx context.Context) ([]types.Payout, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT window_start FROM payouts ORDER BY window_start DESC`)
+	rows, err := s.read.QueryContext(ctx, `SELECT window_start FROM payouts ORDER BY window_start DESC`)
 	if err != nil {
 		return nil, err
 	}
@@ -210,7 +203,7 @@ func (s *Store) Payouts(ctx context.Context) ([]types.Payout, error) {
 	}
 	out := []types.Payout{}
 	for _, start := range starts {
-		p, err := read(ctx, s.db, start)
+		p, err := read(ctx, s.read, start)
 		if err != nil {
 			return nil, err
 		}

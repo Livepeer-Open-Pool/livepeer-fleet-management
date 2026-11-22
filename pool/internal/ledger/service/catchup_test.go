@@ -10,6 +10,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 var monday = time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC)
@@ -48,11 +49,15 @@ func entry(seq int64, id string) types.Usage {
 
 func ledger(t *testing.T) *store.Store {
 	t.Helper()
-	s, err := store.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
+	db, err := database.Open(filepath.Join(t.TempDir(), "pool.sqlite"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 

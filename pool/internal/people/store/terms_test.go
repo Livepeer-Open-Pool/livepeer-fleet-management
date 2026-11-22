@@ -9,17 +9,22 @@ import (
 	ledger "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 var noon = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 
 func open(t *testing.T, path string) *store.Store {
 	t.Helper()
-	s, err := store.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 
@@ -52,7 +57,12 @@ func TestTermsAreVersionedPerScope(t *testing.T) {
 	}
 
 	// They outlast the process, and share the file with the ledger.
-	if _, err := ledger.Open(path); err != nil {
+	db, err := database.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+	if _, err := ledger.Open(db.Write, db.Read); err != nil {
 		t.Fatalf("the ledger on the same file: %v", err)
 	}
 	reopened := open(t, path)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 var (
@@ -20,11 +21,15 @@ var (
 
 func open(t *testing.T, path string) *store.Store {
 	t.Helper()
-	s, err := store.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
+	t.Cleanup(func() { _ = db.Close() })
+	s, err := store.Open(db.Write, db.Read)
+	if err != nil {
+		t.Fatal(err)
+	}
 	return s
 }
 

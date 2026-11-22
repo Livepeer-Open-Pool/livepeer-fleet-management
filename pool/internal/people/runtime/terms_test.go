@@ -19,6 +19,7 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/session"
 )
 
@@ -48,16 +49,19 @@ func (m *mailbox) Send(_ context.Context, to, subject, text string) error {
 func serve(t *testing.T) pool {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	log, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = log.Close() })
-	s, err := store.Open(path)
+	t.Cleanup(func() { _ = db.Close() })
+	// The audit log's table, which the store writes its entries into.
+	if _, err := audit.Open(db.Write, db.Read); err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _ = s.Close() })
 	clock := func() time.Time { return noon }
 	tokens, err := session.NewTokens([]byte(strings.Repeat("s", 40)), time.Hour, clock)
 	if err != nil {

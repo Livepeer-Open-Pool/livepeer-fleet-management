@@ -22,6 +22,7 @@ import (
 	ledgerservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/service"
 	ledgerstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 )
 
 const (
@@ -168,7 +169,11 @@ func TestThePoolReadsFleetControlsUsageLog(t *testing.T) {
 	// first page, then stops.
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
 	feed := ledgerruntime.Control{API: control, Token: operatorToken, HTTP: &http.Client{Timeout: 10 * time.Second}}
-	ledger, err := ledgerstore.Open(path)
+	db, err := database.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ledger, err := ledgerstore.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,18 +181,20 @@ func TestThePoolReadsFleetControlsUsageLog(t *testing.T) {
 	if !errors.Is(err, errStopped) || added != 499 || ignored != 1 {
 		t.Fatalf("the first page: %d booked, %d before the first day, %v", added, ignored, err)
 	}
-	if err := ledger.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
 
 	// The relay, unsure fleet control has the records, delivers them all
 	// again. The pool starts again and reads the rest.
 	deliver(t, control, usage)
-	ledger, err = ledgerstore.Open(path)
-	if err != nil {
+	if db, err = database.Open(path); err != nil {
 		t.Fatal(err)
 	}
-	defer ledger.Close()
+	defer db.Close()
+	if ledger, err = ledgerstore.Open(db.Write, db.Read); err != nil {
+		t.Fatal(err)
+	}
 	added, ignored, err = ledgerservice.CatchUp(ctx, ledger, feed, monday)
 	if err != nil || added != 102 || ignored != 0 {
 		t.Fatalf("after the restart: %d booked, %d before the first day, %v", added, ignored, err)

@@ -50,18 +50,14 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/config"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/runtime"
 	ledgerservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/service"
-	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	ledgertypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
 	payoutsconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/config"
 	payoutsruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/runtime"
 	payoutsservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/service"
-	payoutsstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/payouts/store"
 	peopleconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/config"
 	peopleruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/runtime"
 	peopleservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/service"
-	peoplestore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/store"
 	peopletypes "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/people/types"
-	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/clock"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/configfile"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/cors"
@@ -75,7 +71,6 @@ import (
 	settingsconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/config"
 	settingsruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/runtime"
 	settingsservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/service"
-	settingsstore "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/store"
 	signinconfig "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/config"
 	signinruntime "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/runtime"
 	signinservice "github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/signin/service"
@@ -151,34 +146,13 @@ func run(ctx context.Context, path string) error {
 	if err != nil {
 		return err
 	}
-	// The audit log's table comes first: every domain writes its entries
-	// into it, in the transactions that make the changes.
-	auditLog, err := audit.Open(cfg.Database)
+	stores, err := openStores(cfg.Database, first, now())
 	if err != nil {
 		return err
 	}
-	defer auditLog.Close()
-	ledger, err := store.Open(cfg.Database)
-	if err != nil {
-		return err
-	}
-	defer ledger.Close()
-	settingsStore, err := settingsstore.Open(cfg.Database, first, now())
-	if err != nil {
-		return err
-	}
-	defer settingsStore.Close()
-	settings := &settingsservice.Settings{Store: settingsStore, Now: now}
-	payoutsStore, err := payoutsstore.Open(cfg.Database)
-	if err != nil {
-		return err
-	}
-	defer payoutsStore.Close()
-	people, err := peoplestore.Open(cfg.Database)
-	if err != nil {
-		return err
-	}
-	defer people.Close()
+	defer stores.Close()
+	auditLog, ledger, payoutsStore, people := stores.audit, stores.ledger, stores.payouts, stores.people
+	settings := &settingsservice.Settings{Store: stores.settings, Now: now}
 
 	mux := http.NewServeMux()
 	api := runtime.API{Ledger: ledger, ReaderTokenSHA256: cfg.ReaderTokenSHA256, OperatorTokenSHA256: cfg.APITokenSHA256,

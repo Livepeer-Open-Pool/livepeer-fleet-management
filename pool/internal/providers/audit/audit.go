@@ -13,8 +13,6 @@ import (
 	"regexp"
 	"strings"
 	"time"
-
-	_ "modernc.org/sqlite" // the SQLite driver, in pure Go
 )
 
 const stamp = "2006-01-02T15:04:05.000000000Z" // fixed width: text order is time order
@@ -32,16 +30,13 @@ type Entry struct {
 var action = regexp.MustCompile(`^[a-z_]+\.[a-z_]+$`)
 
 // Log reads the audit log.
-type Log struct{ db *sql.DB }
+type Log struct{ write, read *sql.DB }
 
-// Open opens the pool's database at path, creating the log's table if need
-// be.
-func Open(path string) (*Log, error) {
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_txlock=immediate")
-	if err != nil {
-		return nil, err
-	}
-	_, err = db.Exec(`CREATE TABLE IF NOT EXISTS audit_log (
+// Open creates the log's table in the pool's database if need be. The log
+// writes through write, the one connection every store writes through, and
+// reads through read.
+func Open(write, read *sql.DB) (*Log, error) {
+	_, err := write.Exec(`CREATE TABLE IF NOT EXISTS audit_log (
 		seq     INTEGER PRIMARY KEY AUTOINCREMENT,
 		at      TEXT NOT NULL,
 		actor   TEXT NOT NULL CHECK (actor <> ''),
@@ -50,14 +45,10 @@ func Open(path string) (*Log, error) {
 		detail  TEXT NOT NULL
 	)`)
 	if err != nil {
-		_ = db.Close()
-		return nil, fmt.Errorf("audit log %s: %w", path, err)
+		return nil, fmt.Errorf("audit log: %w", err)
 	}
-	return &Log{db: db}, nil
+	return &Log{write: write, read: read}, nil
 }
-
-// Close closes the database.
-func (l *Log) Close() error { return l.db.Close() }
 
 // Write adds e to the log within tx, the transaction that makes the change
 // e records.
@@ -78,7 +69,7 @@ func Write(ctx context.Context, tx *sql.Tx, e Entry) error {
 // Record adds e to the log on its own, for an action whose change is made
 // elsewhere, such as in fleet control, once that change is made.
 func (l *Log) Record(ctx context.Context, e Entry) error {
-	tx, err := l.db.BeginTx(ctx, nil)
+	tx, err := l.write.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
@@ -96,7 +87,7 @@ func (l *Log) Page(ctx context.Context, before int64, limit int) ([]Entry, int64
 	if before <= 0 {
 		before = 1 << 62
 	}
-	rows, err := l.db.QueryContext(ctx, `SELECT seq, at, actor, action, subject, detail FROM audit_log WHERE seq < ?
+	rows, err := l.read.QueryContext(ctx, `SELECT seq, at, actor, action, subject, detail FROM audit_log WHERE seq < ?
 		ORDER BY seq DESC LIMIT ?`, before, limit)
 	if err != nil {
 		return nil, 0, err

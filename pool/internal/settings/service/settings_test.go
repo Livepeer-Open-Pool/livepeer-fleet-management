@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/audit"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/service"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/settings/types"
@@ -17,16 +18,19 @@ var noon = time.Date(2026, 11, 7, 12, 0, 0, 0, time.UTC)
 func TestEveryChangeToTheSettingsIsAudited(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	log, err := audit.Open(path)
+	db, err := database.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer log.Close()
-	s, err := store.Open(path, types.Settings{Commission: "0.15", BatchesNeedApproval: true}, noon)
+	t.Cleanup(func() { _ = db.Close() })
+	log, err := audit.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer s.Close()
+	s, err := store.Open(db.Write, db.Read, types.Settings{Commission: "0.15", BatchesNeedApproval: true}, noon)
+	if err != nil {
+		t.Fatal(err)
+	}
 	settings := &service.Settings{Store: s, Now: func() time.Time { return noon }}
 
 	if _, err := settings.Change(ctx, "ops@open-pool.com", types.Settings{Commission: "15"}); err == nil {

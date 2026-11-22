@@ -13,8 +13,8 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
-	"modernc.org/sqlite"
-	sqlite3 "modernc.org/sqlite/lib"
+	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/providers/database"
+	_ "modernc.org/sqlite" // the driver for the test's own handle
 )
 
 const eth = "000000000000000000"
@@ -145,7 +145,11 @@ func TestACloseStoppedMidwayLeavesNothingBehind(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
 	week := types.WindowOf(monday)
-	s, err := store.Open(path)
+	db, err := database.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := store.Open(db.Write, db.Read)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,15 +160,15 @@ func TestACloseStoppedMidwayLeavesNothingBehind(t *testing.T) {
 	if _, err := s.BookRedemptions(ctx, []types.Redemption{ticket("a", "1"+eth, monday.Add(time.Hour))}); err != nil {
 		t.Fatal(err)
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
+	raw, err := sql.Open("sqlite", "file:"+path+"?_pragma=busy_timeout(5000)")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer db.Close()
+	defer raw.Close()
 	written := func() int {
 		t.Helper()
 		var n int
-		if err := db.QueryRow(`SELECT (SELECT count(*) FROM windows) + (SELECT count(*) FROM batches) +
+		if err := raw.QueryRow(`SELECT (SELECT count(*) FROM windows) + (SELECT count(*) FROM batches) +
 			(SELECT count(*) FROM batch_lines)`).Scan(&n); err != nil {
 			t.Fatal(err)
 		}
@@ -173,17 +177,17 @@ func TestACloseStoppedMidwayLeavesNothingBehind(t *testing.T) {
 
 	// The close stops at Bob's line: the window, the batch and Alice's line
 	// are written by then.
-	if _, err := db.Exec(`CREATE TRIGGER stop BEFORE INSERT ON batch_lines WHEN NEW.owner_id = 'member:bob'
+	if _, err := raw.Exec(`CREATE TRIGGER stop BEFORE INSERT ON batch_lines WHEN NEW.owner_id = 'member:bob'
 		BEGIN SELECT RAISE(ABORT, 'the pool stopped'); END`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.CloseWindow(ctx, week, week.End, "0.15"); err == nil || !strings.Contains(err.Error(), "the pool stopped") {
 		t.Fatalf("the close was not stopped: %v", err)
 	}
-	if err := s.Close(); err != nil {
+	if err := db.Close(); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`DROP TRIGGER stop`); err != nil {
+	if _, err := raw.Exec(`DROP TRIGGER stop`); err != nil {
 		t.Fatal(err)
 	}
 	if n := written(); n != 0 {
@@ -218,13 +222,13 @@ func TestACloseStoppedMidwayLeavesNothingBehind(t *testing.T) {
 func TestNothingBookedDuringACloseIsLost(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "pool.sqlite")
-	booker, closer := open(t, path), open(t, path)
+	s := open(t, path)
 	week, next := types.WindowOf(monday), types.WindowOf(monday.AddDate(0, 0, 7))
 	const records = 200
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		for i := int64(1); i <= records; i++ {
-			if _, err := booker.Book(ctx, []types.Usage{used(i, "member:alice", "1", monday.Add(time.Hour))}, i); err != nil {
+			if _, err := s.Book(ctx, []types.Usage{used(i, "member:alice", "1", monday.Add(time.Hour))}, i); err != nil {
 				t.Error(err)
 				return
 			}
@@ -233,35 +237,21 @@ func TestNothingBookedDuringACloseIsLost(t *testing.T) {
 	var b types.Batch
 	wg.Go(func() {
 		time.Sleep(time.Millisecond) // let some records in first
-		// The booker can keep the database busy for longer than the store
-		// waits, on a slow machine: that close fails, and the pool tries it
-		// again at its next tick, as this does (lfm-yoz).
-		for try := 1; ; try++ {
-			var err error
-			b, err = closer.CloseWindow(ctx, week, week.End, "0.15")
-			if err == nil {
-				return
-			}
-			if !busy(err) || try == 10 {
-				t.Errorf("closing, try %d: %v", try, err)
-				return
-			}
+		// However busy the booker keeps the database, the close waits its
+		// turn: it never fails for want of the lock (lfm-0rj).
+		var err error
+		if b, err = s.CloseWindow(ctx, week, week.End, "0.15"); err != nil {
+			t.Error(err)
 		}
 	})
 	wg.Wait()
-	late, err := booker.Booked(ctx, next)
+	late, err := s.Booked(ctx, next)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if atoi(t, b.UsageUSD)+len(late) != records {
 		t.Fatalf("the batch counted %s and the next week holds %d; want %d together", b.UsageUSD, len(late), records)
 	}
-}
-
-// busy says SQLite found the database locked for longer than the store waits.
-func busy(err error) bool {
-	var e *sqlite.Error
-	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 
 func atoi(t *testing.T, s string) int {
