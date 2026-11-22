@@ -13,6 +13,10 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/contracts"
 )
 
+// serverLogins is where, on a server, the agent's command says its registry
+// logins are: a Docker client's config, which the agent pulls apps with.
+const serverLogins = "/etc/fleet-agent/docker"
+
 // TestAServersOwnerStartsTheAgentWithTheCommandFleetControlGives: a new
 // server's credential comes with the one command that starts the fleet agent,
 // the image dev/agent.Dockerfile builds and the release publishes, which then
@@ -91,9 +95,16 @@ func ownersAgent(t *testing.T, stack *stack, command string) string {
 // pastedAgent runs an agent command as its owner pastes it, with what a test
 // needs: the network it reaches its relay on, the Docker socket on this host,
 // names of its own for the agent's container, volume and apps, so stacks run
-// side by side, and any further docker run arguments. It answers the
-// container's name.
+// side by side, a folder of its own for the server's registry logins, and any
+// further docker run arguments. It answers the container's name.
 func pastedAgent(t *testing.T, command, name, socket, network string, extra ...string) string {
+	t.Helper()
+	return pastedAgentWith(t, command, name, socket, network, t.TempDir(), extra...)
+}
+
+// pastedAgentWith is pastedAgent with logins the folder that stands for the
+// server's registry logins.
+func pastedAgentWith(t *testing.T, command, name, socket, network, logins string, extra ...string) string {
 	t.Helper()
 	args := strings.Fields(command)
 	if len(args) < 3 || args[0] != "docker" || args[1] != "run" {
@@ -107,6 +118,8 @@ func pastedAgent(t *testing.T, command, name, socket, network string, extra ...s
 			args[i] = socket + ":/var/run/docker.sock"
 		case strings.HasPrefix(a, "fleet-agent:"):
 			args[i] = name + ":" + strings.TrimPrefix(a, "fleet-agent:")
+		case strings.HasPrefix(a, serverLogins+":"):
+			args[i] = logins + strings.TrimPrefix(a, serverLogins)
 		}
 	}
 	run := append([]string{"run", "--network", network, "-e", "FLEET_AGENT_CONTAINER=" + name, "-e", "FLEET_COMPOSE_PROJECT=" + name}, extra...)
