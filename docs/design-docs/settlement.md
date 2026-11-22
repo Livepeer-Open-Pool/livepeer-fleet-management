@@ -30,7 +30,7 @@ operator's own usage counting in the weights, and the window clock change.
 ## The pot: what the node redeemed
 
 A paid `livepeer/node` orchestrator that redeems locally, its default and
-the only way the pool supports (`lfm-dqi`), redeems its own winning tickets: it
+the only way the pool supports, redeems its own winning tickets: it
 stores each winner in `payments.sqlite` (`winning_tickets`), waits for the
 ticket's parameters to expire, sends a redemption transaction from its keystore
 account, and counts the ticket settled only on a finalized receipt. A winning
@@ -41,6 +41,14 @@ The pot is read from that database, not from the chain. On chain,
 `WinningTicketRedeemed` names the recipient address, which every node of an
 operator may share; nodes may also share a redemption key. The database holds
 one node's tickets and nothing else.
+
+A node can instead forward its winners to a standalone redeemer
+(`RedeemerURL`), which redeems them from a wallet of its own and records each
+redemption in its own database; the node's own database then holds none. The
+pool reads only the node's, so a region does not support a standalone
+redeemer (`lfm-dqi`). Supporting one would mean reading the redeemer's
+database, and accepting its migrations by checksum as the reader accepts the
+node's.
 
 A ticket's face value counts whole. On chain, a redeemed ticket's value is
 the orchestrator's fees, and an orchestrator that shares fees with its

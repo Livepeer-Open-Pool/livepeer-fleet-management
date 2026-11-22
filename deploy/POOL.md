@@ -51,8 +51,10 @@ calls need their wallet's session.
   what the node redeems; beside a node that charges nothing there is nothing
   to pay, and the reader finds no payments database to read.
 - A node that redeems its own tickets, its default: leave `RedeemerURL`
-  unset. The reader reads what the node itself redeemed; a node that forwards
-  its tickets to a standalone redeemer is not supported yet.
+  unset. The reader reads what the node redeemed in the node's own payments
+  database. A node that forwards its tickets to a standalone redeemer has
+  them redeemed in the redeemer's database instead, which the reader does not
+  read, so the pool would find nothing to pay: a region does not support one.
 - An orchestrator that keeps its fees: a fee share of 0% to delegators on
   chain. The pool counts everything the node redeems as the pot and pays
   members from it; what delegators take would come out of your commission
