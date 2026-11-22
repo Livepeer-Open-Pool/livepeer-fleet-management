@@ -201,8 +201,11 @@ service.
 - **Metering.** Usage accumulates in memory and reaches the relay's outbox once a
   second. Single-shot requests are summed per instance per minute.
 - **Grouping.** One registration covers every instance of a deployment on a
-  relay. Grouping by GPU model, for signers that filter discovery by GPU name,
-  is not built (`lfm-epy`).
+  relay, whatever GPUs its servers have: neither fleet control nor the relay
+  knows a server's GPU model. Registering by GPU model, for signers that filter
+  discovery by GPU name, was dropped (`lfm-epy`). An operator who wants signers
+  to tell models apart makes one deployment per model, such as `chat-4090` and
+  `chat-h100`, each served by its own servers.
 
 ## Sequences
 
