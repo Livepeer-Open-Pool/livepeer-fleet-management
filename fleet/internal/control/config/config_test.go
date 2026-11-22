@@ -110,6 +110,24 @@ func TestTheAgentsImageAndRelaysAreWhatACommandCanCarry(t *testing.T) {
 	}
 }
 
+// The agent's image is named as the release's images.env names it, by its tag
+// and the digest its push gave, which no later push changes; and it may be
+// at a registry with a port of its own (lfm-2z5).
+func TestTheAgentsImageMayBePinnedByDigestAtAnyRegistry(t *testing.T) {
+	digest := "@sha256:" + strings.Repeat("5c", 32)
+	for _, image := range []string{
+		"registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.2.0" + digest,
+		"registry.livepeer.tools/livepeer-open-pool/fleet-agent" + digest,
+		"127.0.0.1:5000/livepeer-open-pool/fleet-agent:v0.2.0" + digest,
+		"registry.example:5000/fleet-agent:v1",
+	} {
+		input := strings.Replace(valid, `"listen"`, `"agent": {"image": "`+image+`", "relay_url": "wss://relay.example/tunnel"}, "listen"`, 1)
+		if cfg, err := config.Parse([]byte(input), read); err != nil || cfg.Agent.Image != image {
+			t.Errorf("%s: got %q, %v", image, cfg.Agent.Image, err)
+		}
+	}
+}
+
 // selfSigned answers a new self-signed certificate for host, DER-encoded.
 func selfSigned(t *testing.T, host string) []byte {
 	t.Helper()

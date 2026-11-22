@@ -25,7 +25,7 @@ a setting a config still reads.
 | `console_origins` | no | The origins the console is served from, which may call the API from a browser. None by default. |
 | `node_address` | no | The node's public address, a name and a port such as `node.example.com:443`, where live apps make their sessions' channels. Every server's signed state names it, and an agent whose server does not reach it carries its apps' connections there through its tunnel. None by default: then no agent does. |
 | `agent` | no | How servers' owners start the fleet agent; with it, each credential comes with the command that does. Its settings follow. |
-| `image` | with `agent` | The agent's image, such as `registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.2.0`. Also the image fleet control moves running agents to. |
+| `image` | with `agent` | The agent's image, such as `registry.livepeer.tools/livepeer-open-pool/fleet-agent:v0.2.0@sha256:<digest>`, pinned by the digest its push gave; `deploy/compose.yaml` takes it from `FLEET_AGENT_IMAGE`, which the release's `images.env` sets. Also the image fleet control moves running agents to. |
 | `relay_url` | with `agent` | The relays' public tunnel endpoint, `wss://`. |
 | `relay_quic` | no | Their public QUIC address, `host:port`. |
 | `relay_ca_file` | no | Certificates, PEM, that agents trust the relays' QUIC by, for a certificate no public authority signed. |

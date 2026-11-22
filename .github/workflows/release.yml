@@ -1,13 +1,16 @@
 # Publishes a release when a version tag is pushed: the images the operator's
 # install runs (deploy/), the Fleet Manager's and Open Pool's, as
-# registry.livepeer.tools/livepeer-open-pool/<image>:<tag>, and the fleet and
-# openpool CLIs for each system, with their SHA-256 sums, on the tag's GitHub
-# release. People push tags; nothing here runs otherwise. Docker and gh are
-# the runner's own, so no third-party action handles the token. tools/release
-# checks that the images below are every one deploy/ names, at this
-# registry, and that the CLIs are every one its guides fetch. The registry
-# takes a push without a login, so the images' job holds no credential.
-# It refuses a layer over 100 MB (dev/README.md#releasing).
+# registry.livepeer.tools/livepeer-open-pool/<image>:<tag>; images.env, which
+# names each by the digest its push gave; and the fleet and openpool CLIs for
+# each system, with their SHA-256 sums, on the tag's GitHub release. People
+# push tags; nothing here runs otherwise. Docker and gh are the runner's own,
+# and the artifact actions GitHub's, so no third-party action handles the
+# token. tools/release checks that the install takes every image of ours from
+# a variable images.env sets, and that the CLIs are every one its guides
+# fetch. The registry takes a push without a login, so anyone could push
+# over a tag: the install pulls by digest, which no push changes. The images'
+# job holds no credential. The registry refuses a layer over 100 MB
+# (dev/README.md#releasing).
 name: Release
 
 on:
@@ -52,9 +55,25 @@ jobs:
             --label org.opencontainers.image.version="$TAG" \
             --tag "$image" .
           docker push "$image"
+          # The digest this push gave names the image whatever is pushed under
+          # its tag later; images.env pins the install to it.
+          digest=$(docker image inspect --format '{{index .RepoDigests 0}}' "$image")
+          case "$digest" in
+            "registry.livepeer.tools/livepeer-open-pool/${IMAGE}@sha256:"*) ;;
+            *) echo "the push of $image gave no digest: $digest" >&2; exit 1 ;;
+          esac
+          variable="$(printf '%s' "$IMAGE" | tr 'a-z-' 'A-Z_')_IMAGE"
+          mkdir -p pinned
+          printf '%s=%s@%s\n' "$variable" "$image" "${digest#*@}" > "pinned/${IMAGE}.env"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pinned-${{ matrix.image }}
+          path: pinned/${{ matrix.image }}.env
+          if-no-files-found: error
 
   cli:
-    name: The CLIs
+    name: The CLIs, and images.env
+    needs: images
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -66,10 +85,28 @@ jobs:
           go-version-file: tools/go.mod
           cache-dependency-path: "**/go.sum"
       - run: make cli-binaries
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: pinned-*
+          path: pinned
+          merge-multiple: true
+      - name: Name each image by its digest
+        env:
+          TAG: ${{ github.ref_name }}
+        # The guides put these lines in deploy/.env, and on an upgrade replace
+        # them, from the first line to the last.
+        run: |
+          {
+            echo "# images.env of $TAG: its images, each by the digest its push gave, which no later push changes."
+            echo "FLEET_VERSION=$TAG"
+            cat pinned/*.env | sort
+            echo "# end of images.env"
+          } > images.env
+          cat images.env
       - name: Attach them to the tag's release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" bin/release/* --verify-tag --title "$TAG" --notes \
-            "Images: registry.livepeer.tools/livepeer-open-pool/fleet-{agent,control,relay,console}:$TAG and pool, pool-{admin,member,site}:$TAG. Install the Fleet Manager with deploy/README.md at this tag, and a region of Open Pool over it with deploy/POOL.md; check the CLIs with SHA256SUMS."
+          gh release create "$TAG" bin/release/* images.env --verify-tag --title "$TAG" --notes \
+            "Images: registry.livepeer.tools/livepeer-open-pool/fleet-{agent,control,relay,console}:$TAG and pool, pool-{admin,member,site}:$TAG, each pinned by digest in images.env. Install the Fleet Manager with deploy/README.md at this tag, and a region of Open Pool over it with deploy/POOL.md; check the CLIs with SHA256SUMS."

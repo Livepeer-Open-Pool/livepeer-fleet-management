@@ -19,6 +19,9 @@ const workflow = `jobs:
           - {image: pool-admin, dockerfile: dev/site.Dockerfile, build_arg: SITE=admin}
     steps:
       - run: docker push "registry.livepeer.tools/livepeer-open-pool/${IMAGE}:${TAG}"
+  cli:
+    steps:
+      - run: gh release create "$TAG" bin/release/* images.env
 `
 
 const makefile = "CLIS := fleet openpool\n"
@@ -46,23 +49,26 @@ func valid() map[string]string {
 		"dev/site.Dockerfile":           "FROM scratch\n",
 		"Makefile":                      makefile,
 		// A layer over the install, and a guide: both are read too.
-		"deploy/sites.yaml": "services:\n  admin:\n    image: registry.livepeer.tools/livepeer-open-pool/pool-admin:${FLEET_VERSION}\n",
+		"deploy/sites.yaml": "services:\n  admin:\n    image: ${POOL_ADMIN_IMAGE:?from the release's images.env}\n",
 		"deploy/README.md": "git clone --depth 1 --branch v0.3.0 https://github.com/Livepeer-Open-Pool/livepeer-fleet-management.git\n" +
 			"release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.3.0\n" +
 			"curl -fsSL --remote-name-all \"$release/fleet-linux-amd64\" \"$release/SHA256SUMS\"\n",
 		"deploy/.env.example": "NODE_IMAGE=ghcr.io/livepeer/node:v1.0.7\nFLEET_VERSION=v0.3.0\n",
 		"deploy/POOL.md":      "curl -fsSL --remote-name-all \"$release/openpool-linux-amd64\" \"$release/SHA256SUMS\"\n",
-		"deploy/compose.yaml": "services:\n  fleet-control:\n    image: registry.livepeer.tools/livepeer-open-pool/fleet-control:${FLEET_VERSION}\n" +
-			"configs:\n  control:\n    content: |\n      {\"agent\": {\"image\": \"registry.livepeer.tools/livepeer-open-pool/fleet-agent:${FLEET_VERSION}\"}}\n",
+		"deploy/compose.yaml": "services:\n  node:\n    image: ${NODE_IMAGE:-ghcr.io/livepeer/node:v1.0.7}\n" +
+			"  fleet-control:\n    image: ${FLEET_CONTROL_IMAGE:?from the release's images.env}\n" +
+			"configs:\n  control:\n    content: |\n      {\"agent\": {\"image\": \"${FLEET_AGENT_IMAGE:?from the release's images.env}\"}}\n",
 	}
 }
 
-// Every image of ours the operator's install names, in any of its Compose
-// files, the agent's in fleet control's config included, is at the
-// operator's registry, where the release pushes it, and is one the release
-// publishes, from a Dockerfile that is there; every CLI a guide fetches from
-// the release is one make cli-binaries builds; and the install's files name
-// one release, so that the tree a tag marks installs that tag.
+// Every image of ours the operator's install takes, in any of its Compose
+// files, the agent's in fleet control's config included, it takes from a
+// variable the release's images.env sets, pinned by the digest its push gave,
+// and none by tag, which anyone who can push to the registry could change
+// (lfm-2z5); the release pushes each to the operator's registry, from a
+// Dockerfile that is there; every CLI a guide fetches from the release is one
+// make cli-binaries builds; and the install's files name one release, so that
+// the tree a tag marks installs that tag.
 func TestTheReleasePublishesWhatTheInstallNames(t *testing.T) {
 	if problems, err := release.Check(tree(t, valid())); err != nil || len(problems) != 0 {
 		t.Fatalf("want none, got %v, %v", problems, err)
@@ -75,15 +81,24 @@ func TestEachGapIsReported(t *testing.T) {
 		want   string
 	}{
 		"an image the release does not publish": {func(f map[string]string) {
-			f["deploy/compose.yaml"] += "  console:\n    image: registry.livepeer.tools/livepeer-open-pool/fleet-console:${FLEET_VERSION}\n"
-		}, "deploy/compose.yaml names registry.livepeer.tools/livepeer-open-pool/fleet-console, which .github/workflows/release.yml does not publish"},
+			f["deploy/compose.yaml"] += "  console:\n    image: ${FLEET_CONSOLE_IMAGE:?from the release's images.env}\n"
+		}, "deploy/compose.yaml takes FLEET_CONSOLE_IMAGE, which the images.env of .github/workflows/release.yml does not set: it builds no fleet-console"},
+		"an image of ours named by its tag": {func(f map[string]string) {
+			f["deploy/compose.yaml"] += "  relay:\n    image: registry.livepeer.tools/livepeer-open-pool/fleet-control:${FLEET_VERSION}\n"
+		}, "deploy/compose.yaml names registry.livepeer.tools/livepeer-open-pool/fleet-control by its tag, which a push can change: take it from FLEET_CONTROL_IMAGE, which the release's images.env pins by digest"},
+		"an image of ours with a default": {func(f map[string]string) {
+			f["deploy/compose.yaml"] = strings.Replace(f["deploy/compose.yaml"], "${FLEET_CONTROL_IMAGE:?from", "${FLEET_CONTROL_IMAGE:-from", 1)
+		}, "deploy/compose.yaml takes FLEET_CONTROL_IMAGE with a default: require it, as ${FLEET_CONTROL_IMAGE:?...}, so that the install runs only the release's images"},
+		"a release that attaches no images.env": {func(f map[string]string) {
+			f[".github/workflows/release.yml"] = strings.ReplaceAll(workflow, " images.env", "")
+		}, ".github/workflows/release.yml attaches no images.env, which the install pins its images by"},
 		"a Dockerfile that is not there": {func(f map[string]string) { delete(f, "dev/control.Dockerfile") },
 			".github/workflows/release.yml builds fleet-control from dev/control.Dockerfile, which is not there"},
 		"a release that publishes nothing": {func(f map[string]string) { f[".github/workflows/release.yml"] = "jobs: {}\n" },
 			".github/workflows/release.yml publishes no image"},
-		"an image only a layer names": {func(f map[string]string) {
-			f["deploy/pool.yaml"] = "services:\n  pool:\n    image: registry.livepeer.tools/livepeer-open-pool/pool:${FLEET_VERSION}\n"
-		}, "deploy/pool.yaml names registry.livepeer.tools/livepeer-open-pool/pool, which .github/workflows/release.yml does not publish"},
+		"an image only a layer takes": {func(f map[string]string) {
+			f["deploy/pool.yaml"] = "services:\n  pool:\n    image: ${POOL_IMAGE:?from the release's images.env}\n"
+		}, "deploy/pool.yaml takes POOL_IMAGE, which the images.env of .github/workflows/release.yml does not set: it builds no pool"},
 		"an image of ours at another registry": {func(f map[string]string) {
 			f["deploy/compose.yaml"] += "  relay:\n    image: ghcr.io/livepeer-open-pool/fleet-control:${FLEET_VERSION}\n"
 		}, "deploy/compose.yaml names ghcr.io/livepeer-open-pool/fleet-control: our images are published at registry.livepeer.tools/livepeer-open-pool"},

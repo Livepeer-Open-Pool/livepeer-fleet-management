@@ -70,10 +70,18 @@ cd livepeer-fleet-management/deploy
 ```sh
 cp .env.example .env
 cp node.env.example node.env
+release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/v0.2.0
+curl -fsSL "$release/images.env" >> .env
 ```
 
-In `.env`, set `NODE_HOST`, `RELAY_HOST`, `ACME_EMAIL` and `FLEET_VERSION`.
-The rest have defaults that fit a host of its own.
+In `.env`, set `NODE_HOST`, `RELAY_HOST` and `ACME_EMAIL`. The rest have
+defaults that fit a host of its own.
+
+The last lines of `.env` now come from the release's `images.env`: the
+release's tag, and each of its images by the digest the release pushed it
+with. Leave them as they are. The registry takes a push from anyone, so
+whatever is pushed under a tag later, a digest still names what the release
+built ([SECURITY](../docs/SECURITY.md)).
 
 `node.env` holds the node's own settings. Left as it is, the node runs
 off-chain and charges nothing. For a node that charges, give its chain,
@@ -359,9 +367,19 @@ look like drift.
 
 ## Keeping it running
 
-- **Upgrading.** Set `FLEET_VERSION` to the new tag, then
-  `docker compose up -d`. That is all: fleet control then moves each
-  server's agent to the new image, and no one goes to a server. It takes a
+- **Upgrading.** Put the new release's `images.env` in `.env` in place of
+  the last one's, from its first line to its last, then start the stack
+  again, with the new tag in the address:
+
+  ```sh
+  release=https://github.com/Livepeer-Open-Pool/livepeer-fleet-management/releases/download/<the new tag>
+  curl -fsSL "$release/images.env" > images.env
+  sed -i '/^# images.env of /,/^# end of images.env/d' .env && cat images.env >> .env
+  docker compose up -d
+  ```
+
+  That is all: fleet control then moves each server's agent to the new
+  image, and no one goes to a server. It takes a
   quarter of the connected servers at a time: each stops taking sessions,
   finishes those it has, has its agent replace itself, and returns once its
   tests pass. A server is never taken while it alone serves a deployment

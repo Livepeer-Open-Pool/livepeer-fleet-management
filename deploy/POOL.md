@@ -275,10 +275,12 @@ applications.
   lists, keep the `pool-data` volume: the pool's database, which holds the
   members, the ledger and every payout. Keep the payout wallet's keystore and
   password apart from the host.
-- **Upgrading.** As for the Fleet Manager: set `FLEET_VERSION` to the new
-  tag, then `docker compose up -d`. One version runs everything, members'
-  agents included: fleet control moves each to the new image when its
-  server is idle, and no member has to do anything.
+- **Upgrading.** As for the Fleet Manager: put the new release's
+  `images.env` in `.env` in place of the last one's, then
+  `docker compose up -d` ([upgrading](README.md#keeping-it-running)). One
+  release's `images.env` names every image, the pool's and members' agents
+  included: fleet control moves each agent to the new image when its server
+  is idle, and no member has to do anything.
 - **Metrics.** The pool serves its metrics on `:9102` and the reader on
   `:9103`, on this host's own network, as fleet control and the relay do.
   The pool's public address does not answer `/metrics`.

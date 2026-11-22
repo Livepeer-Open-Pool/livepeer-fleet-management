@@ -316,7 +316,7 @@ func installPool(t *testing.T) *installedPool {
 	in.file(".env", strings.Join([]string{
 		// The Fleet Manager's settings, as deploy/README.md has them.
 		"NODE_HOST=node.fleet.test", "RELAY_HOST=relay.fleet.test", "RELAY_QUIC_HOST=relay-quic.fleet.test", "ACME_EMAIL=ops@fleet.test",
-		"FLEET_VERSION=" + in.version, "CERT_ISSUER=internal", "HTTPS_PORT=" + in.https, "HTTP_PORT=" + fmt.Sprint(freePort(t)),
+		"CERT_ISSUER=internal", "HTTPS_PORT=" + in.https, "HTTP_PORT=" + fmt.Sprint(freePort(t)),
 		"QUIC_PORT=" + fmt.Sprint(quic), "CONTROL_PORT=" + in.controlPort, "CONSOLE_PORT=" + fmt.Sprint(freePort(t)),
 		"FLEET_SUBNET=" + installSubnet(t),
 		// The pool's, as deploy/POOL.md has them; test.yaml is the test's own layer.
@@ -325,7 +325,11 @@ func installPool(t *testing.T) *installedPool {
 		"MAIL_FROM=Open Pool <pool@fleet.test>", "MAIL_API=http://mail:8025", "POOL_COUNTS_FROM=" + time.Now().UTC().AddDate(0, 0, -7).Format(time.DateOnly),
 		"PAYOUT_CHAIN_ID=" + strconv.Itoa(devChainID), "POOL_PORT=" + in.poolPort,
 		"ADMIN_HOST=admin.fleet.test", "MEMBER_HOST=members.fleet.test", "SITE_HOST=www.fleet.test", "PUBLIC_PORT_SUFFIX=:" + in.https,
-		`POOL_REGIONS='[{"id":"us-east","name":"US East","api":"https://pool.fleet.test:` + in.https + `"}]'`, ""}, "\n"))
+		`POOL_REGIONS='[{"id":"us-east","name":"US East","api":"https://pool.fleet.test:` + in.https + `"}]'`, ""}, "\n")+
+		// The release's images.env ends .env, as the guide has it: here for this
+		// checkout's images, which the stack builds, so by tag; only a push
+		// gives a digest.
+		imagesEnv(in.version))
 
 	secrets := filepath.Join(in.dir, "secrets")
 	if err := os.Mkdir(secrets, 0o700); err != nil {
@@ -361,7 +365,7 @@ func installPool(t *testing.T) *installedPool {
 			t.Logf("the daemon's networks:\n%s", networks())
 		}
 		_, _ = in.compose(3*time.Minute, "down", "--volumes", "--remove-orphans")
-		for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent", "pool", "pool-admin", "pool-member", "pool-site"} {
+		for _, image := range releaseImages {
 			_ = exec.Command("docker", "image", "rm", "registry.livepeer.tools/livepeer-open-pool/"+image+":"+in.version).Run()
 		}
 	})
@@ -745,4 +749,19 @@ func copyTo(t *testing.T, from, to string) {
 	if err := os.WriteFile(to, data, 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// releaseImages are the images the release's images.env names: the Fleet
+// Manager's and Open Pool's.
+var releaseImages = []string{"fleet-agent", "fleet-console", "fleet-control", "fleet-relay", "pool", "pool-admin", "pool-member", "pool-site"}
+
+// imagesEnv is the release's images.env for this checkout's images of version,
+// each by its tag: as the release writes it, but that only a push gives a
+// digest (lfm-2z5).
+func imagesEnv(version string) string {
+	lines := []string{"# images.env of " + version + ": its images.", "FLEET_VERSION=" + version}
+	for _, image := range releaseImages {
+		lines = append(lines, strings.ToUpper(strings.ReplaceAll(image, "-", "_"))+"_IMAGE=registry.livepeer.tools/livepeer-open-pool/"+image+":"+version)
+	}
+	return strings.Join(append(lines, "# end of images.env"), "\n") + "\n"
 }
