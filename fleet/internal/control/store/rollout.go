@@ -13,7 +13,7 @@ import (
 func (s *Store) HoldForRollout(ctx context.Context, serverID, deploymentID, reason string, at time.Time) error {
 	return s.change(ctx, func(tx *sql.Tx) error {
 		return affected(tx.Exec(`UPDATE assignments SET rotation = ?, hold = 1, reason = ?, upgrading_since = ?,
-			  upgrade_revision = (SELECT number + 1 FROM revision WHERE id = 1)
+			  upgrade_revision = (SELECT number + 1 FROM revision WHERE id = 1), drain_warned = 0
 			WHERE server_id = ? AND deployment_id = ?`, types.OutOfIt, reason, at.UTC().Format(sortable), serverID, deploymentID))
 	})
 }
@@ -29,6 +29,26 @@ func (s *Store) DeploySpec(ctx context.Context, serverID, deploymentID, spec str
 		}
 		return affected(tx.Exec(`UPDATE assignments SET deployed = ?, rotation = ?, hold = 0, reason = ?, failures = 0, passes = 0
 			WHERE server_id = ? AND deployment_id = ?`, spec, types.Probation, reason, serverID, deploymentID))
+	})
+}
+
+// WarnRollout remembers that a rollout said the instance it holds was slow
+// to empty. Relays need not hear of it, so the revision stays.
+func (s *Store) WarnRollout(ctx context.Context, serverID, deploymentID string) error {
+	return s.tx(ctx, func(tx *sql.Tx) error {
+		return affected(tx.Exec(`UPDATE assignments SET drain_warned = 1 WHERE server_id = ? AND deployment_id = ?`,
+			serverID, deploymentID))
+	})
+}
+
+// PutBackFromRollout ends, at at, a rollout's move of an instance that did
+// not empty in time: on the spec it runs, it goes on probation, for its test
+// to put it back in rotation, saying reason.
+func (s *Store) PutBackFromRollout(ctx context.Context, serverID, deploymentID, reason string, at time.Time) error {
+	return s.change(ctx, func(tx *sql.Tx) error {
+		return affected(tx.Exec(`UPDATE assignments SET rotation = ?, hold = 0, reason = ?, failures = 0, passes = 0,
+			  upgrading_since = '', upgrade_revision = 0, rollout_gave_up_at = ?
+			WHERE server_id = ? AND deployment_id = ?`, types.Probation, reason, at.UTC().Format(sortable), serverID, deploymentID))
 	})
 }
 

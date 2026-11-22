@@ -89,12 +89,16 @@ does not want to keep a static list of them in the node's configuration.
    ones first: each stops taking sessions, finishes those it has, is given
    the new spec, and returns once its test passes. The last one serving
    waits until another does, so a spec that fails its test does not take the
-   deployment down. She follows it with `fleet rollouts`, or on the
+   deployment down. An instance whose sessions do not finish in time, 15
+   minutes, or twelve hours for a persistent deployment's live streams, is
+   put back on its old spec, cutting none of them, and tried again an hour
+   later. She follows it with `fleet rollouts`, or on the
    console's deployments page, which says how many instances are done and
    where each of the others is, and asks again every few seconds while one
    is on its way.
    `TestTheOnlyInstanceServingWaitsWhileAnotherIsConnected`,
    `TestARolloutMovesAnInstanceToTheNewSpecOnceItsSessionsFinish`,
+   `TestARolloutPutsBackAnInstanceThatDoesNotEmptyAndHoldsItAgainLater`,
    `TestTheOperatorReadsHowFarARolloutHasGot`; console: 'shows a rollout
    moving an instance to a new spec: finishing its session, waiting for its
    test, done'.

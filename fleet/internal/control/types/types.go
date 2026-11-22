@@ -188,6 +188,11 @@ type Instance struct {
 	// zero when it is not moving.
 	UpgradingSince  time.Time
 	UpgradeRevision int64
+	// DrainWarned says a rollout holding it said it was slow to empty, as it
+	// does once a hold; RolloutGaveUpAt is when a rollout last put it back on
+	// the spec it runs for not emptying in time, zero if none did.
+	DrainWarned     bool
+	RolloutGaveUpAt time.Time
 	// LeavingSince is when the instance was taken off its server, and
 	// LeavingRevision the revision that took it out of rotation for that;
 	// zero while its server runs it. A leaving instance takes no new
