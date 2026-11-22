@@ -19,13 +19,16 @@ import (
 )
 
 // The handshake on a QUIC tunnel: the agent opens the first stream and writes
-// its credential on one line; the relay answers "OK" or "REFUSED <status>
+// its credential on one line, followed by " switch" when it is moving from a
+// tunnel it holds over TCP; the relay answers "OK" or "REFUSED <status>
 // <reason>" on one line and closes the stream. Every later stream is the
-// relay's, carrying one forwarded request.
+// relay's, carrying one forwarded request. A relay that does not know the
+// word takes the line for a credential it does not know, and refuses it.
 const (
 	handshakeLimit = 4 << 10 // the longest line either side reads
 	answerOK       = "OK"
 	answerRefused  = "REFUSED"
+	askSwitch      = " switch"
 )
 
 // QUICListener accepts agents' tunnels over QUIC.
@@ -39,6 +42,7 @@ type QUICListener struct {
 // bearer token.
 type Pending struct {
 	Credential string
+	Switch     bool // the agent holds a tunnel over TCP and asks to move from it
 	conn       *quic.Conn
 	control    *quic.Stream
 }
@@ -143,7 +147,8 @@ func readCredential(ctx context.Context, conn *quic.Conn) (*Pending, error) {
 		return nil, err
 	}
 	_ = control.SetReadDeadline(time.Time{})
-	return &Pending{Credential: line, conn: conn, control: control}, nil
+	credential, moving := strings.CutSuffix(line, askSwitch)
+	return &Pending{Credential: credential, Switch: moving, conn: conn, control: control}, nil
 }
 
 // Addr is the address the listener is on.
@@ -192,7 +197,11 @@ func DialQUIC(ctx context.Context, addr string, tlsConf *tls.Config, credential 
 	if err != nil {
 		return nil, err
 	}
-	answer, err := handshake(ctx, conn, credential)
+	line := credential
+	if opts.Switch {
+		line += askSwitch
+	}
+	answer, err := handshake(ctx, conn, line)
 	if err != nil {
 		_ = conn.CloseWithError(0, "")
 		return nil, err
@@ -204,13 +213,13 @@ func DialQUIC(ctx context.Context, addr string, tlsConf *tls.Config, credential 
 	return nil, refusedFrom(answer)
 }
 
-func handshake(ctx context.Context, conn *quic.Conn, credential string) (string, error) {
+func handshake(ctx context.Context, conn *quic.Conn, line string) (string, error) {
 	control, err := conn.OpenStreamSync(ctx)
 	if err != nil {
 		return "", err
 	}
 	defer control.Close()
-	if _, err := io.WriteString(control, credential+"\n"); err != nil {
+	if _, err := io.WriteString(control, line+"\n"); err != nil {
 		return "", err
 	}
 	if deadline, ok := ctx.Deadline(); ok {

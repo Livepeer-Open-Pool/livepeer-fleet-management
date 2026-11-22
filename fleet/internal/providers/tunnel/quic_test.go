@@ -338,3 +338,38 @@ func udpSwitch(t *testing.T, target string) (addr string, switchTo func(string))
 	})
 	return front.LocalAddr().String(), connect
 }
+
+// An agent that holds its tunnel over TCP and dials QUIC to move to it says
+// so in the handshake, so that the relay can refuse it while sessions run on
+// the tunnel it would replace (lfm-47y). Its credential is the same.
+func TestOverQUICAnAgentSaysItIsMovingFromTheTunnelItHolds(t *testing.T) {
+	cert, pool := certificate(t)
+	ln, err := tunnel.ListenQUIC("127.0.0.1:0", &tls.Config{Certificates: []tls.Certificate{cert}}, tunnel.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	for _, moving := range []bool{false, true} {
+		heard := make(chan *tunnel.Pending, 1)
+		go func() {
+			pending, err := ln.Accept(context.Background())
+			if err != nil {
+				return
+			}
+			heard <- pending
+			pending.Refuse(http.StatusConflict, "test")
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		_, _ = tunnel.DialQUIC(ctx, ln.Addr().String(), &tls.Config{RootCAs: pool, ServerName: "relay"}, "good",
+			tunnel.Options{Switch: moving})
+		cancel()
+		select {
+		case p := <-heard:
+			if p.Credential != "good" || p.Switch != moving {
+				t.Errorf("a dial with Switch %v: the relay heard credential %q, switch %v", moving, p.Credential, p.Switch)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the relay heard no handshake")
+		}
+	}
+}
