@@ -96,3 +96,46 @@ func TestAnUnknownCredentialIsRefusedOverQUIC(t *testing.T) {
 		t.Fatal("a refused server added capacity")
 	}
 }
+
+// A server that holds its tunnel over TCP and asks to move to QUIC is turned
+// away, 409, while a session is bound to that tunnel, which the move would
+// drop; once none is, its QUIC tunnel takes the old one's place (lfm-47y).
+func TestAServerMovesToQUICOnlyWhileNoSessionIsBoundToItsTunnel(t *testing.T) {
+	runner, addr, trust, fleet := relayOverQUIC(t)
+	fleet.Connect("gpu-1", broken{}) // its tunnel over TCP
+	if _, _, err := fleet.Bind("gpu", "s1", "tok-s1"); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_, err := tunnel.DialQUIC(ctx, addr, trust, credential, tunnel.Options{Switch: true})
+	var refused *tunnel.Refused
+	if !errors.As(err, &refused) || refused.Status != http.StatusConflict {
+		t.Fatalf("a move while a session is bound: want a 409 refusal, got %v", err)
+	}
+	if !fleet.Busy("gpu-1") {
+		t.Fatal("the refused move took the session's tunnel")
+	}
+
+	fleet.Release("s1")
+	s, err := tunnel.DialQUIC(ctx, addr, trust, credential, tunnel.Options{Switch: true})
+	if err != nil {
+		t.Fatalf("a move with no session bound: %v", err)
+	}
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "over quic "+r.URL.Path)
+	})}
+	go func() { _ = srv.Serve(s) }()
+	t.Cleanup(func() { srv.Close(); s.Close() })
+	req, _ := http.NewRequest(http.MethodGet, runner+"/d/gpu/x", nil)
+	req.Header.Set("Livepeer-Session-Id", "s2")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(body) != "over quic /d/gpu/x" {
+		t.Fatalf("a request after the move: got %d %q; want it over the QUIC tunnel", resp.StatusCode, body)
+	}
+}

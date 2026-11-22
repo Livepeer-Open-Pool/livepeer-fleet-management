@@ -15,8 +15,11 @@ import (
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/fleet/internal/relay/types"
 )
 
-// unknownCredential is the reason given to a server the relay does not know.
-const unknownCredential = "unknown server credential"
+// Reasons the relay gives a server it turns away.
+const (
+	unknownCredential = "unknown server credential"
+	sessionsBound     = "sessions are bound to the server's tunnel; move when none is"
+)
 
 // Tunnels accepts servers' tunnels, over a WebSocket on TCP or over QUIC, and
 // keeps each server in the fleet while its tunnel is open.
@@ -29,13 +32,29 @@ type Tunnels struct {
 // join puts a server whose tunnel just opened into the fleet until the
 // tunnel ends, or until the catalog drops the credential it opened it with,
 // when the fleet closes the tunnel.
-func (t Tunnels) join(server, credentialSHA256 string, session tunnel.Session, transport, remote string) {
+//
+// A tunnel the server opened to move from the one it holds takes that one's
+// place only while no session is bound to it.
+func (t Tunnels) join(server, credentialSHA256 string, session tunnel.Session, transport, remote string, moving bool) {
 	log := t.Log
-	disconnect, ok := t.Fleet.Join(server, credentialSHA256, session)
+	join := t.Fleet.Join
+	if moving {
+		join = t.Fleet.Move
+	}
+	disconnect, ok := join(server, credentialSHA256, session)
+	if !ok && moving && t.Fleet.Busy(server) { // a session was bound while the tunnel opened
+		_ = session.Close()
+		log.Info("a server stays on its tunnel: a session is bound to it", "event", "tunnel_move_refused", "server_id", server,
+			"remote", remote)
+		return
+	}
 	if !ok { // the catalog changed while the tunnel opened
 		_ = session.Close()
 		log.Warn("refused a tunnel", "event", "tunnel_refused", "server_id", server, "transport", transport, "remote", remote)
 		return
+	}
+	if moving {
+		log.Info("a server moved to a new tunnel", "event", "tunnel_moved", "server_id", server, "transport", transport)
 	}
 	go t.serveAgentStreams(server, session)
 	log.Info("server connected", "event", "server_connected", "server_id", server, "transport", transport, "remote", remote)
@@ -64,7 +83,7 @@ func (t Tunnels) Handler() http.Handler {
 			log.Warn("a tunnel failed to open", "event", "tunnel_failed", "server_id", server, "error", err)
 			return
 		}
-		t.join(server, hash, session, "websocket", r.RemoteAddr)
+		t.join(server, hash, session, "websocket", r.RemoteAddr, false)
 	})
 	return mux
 }
@@ -85,12 +104,18 @@ func (t Tunnels) ServeQUIC(ctx context.Context, ln *tunnel.QUICListener) {
 				pending.Refuse(http.StatusUnauthorized, unknownCredential)
 				return
 			}
+			if pending.Switch && t.Fleet.Busy(server) {
+				log.Info("a server stays on its tunnel: a session is bound to it", "event", "tunnel_move_refused", "server_id", server,
+					"remote", pending.Remote())
+				pending.Refuse(http.StatusConflict, sessionsBound)
+				return
+			}
 			session, err := pending.Admit()
 			if err != nil {
 				log.Warn("a tunnel failed to open", "event", "tunnel_failed", "server_id", server, "error", err)
 				return
 			}
-			t.join(server, hash, session, "quic", pending.Remote())
+			t.join(server, hash, session, "quic", pending.Remote(), pending.Switch)
 		}()
 	}
 }
