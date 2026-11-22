@@ -332,38 +332,46 @@ a region of Open Pool over it ([deploy/POOL.md](../deploy/POOL.md)), from
   and `pool-site`, tagged `v0.2.0`, each built from its Dockerfile in `dev/`.
   `pool` holds the pool service, the redemption reader and the `openpool`
   CLI; `pool-admin` and `pool-member` come from one Dockerfile;
+- `images.env`, on the tag's GitHub release: `FLEET_VERSION`, and each image
+  by its tag and the digest its push gave, as
+  `FLEET_CONTROL_IMAGE=registry.livepeer.tools/livepeer-open-pool/fleet-control:v0.2.0@sha256:…`.
+  The guides put it in the install's `.env`, and `deploy/`'s Compose files
+  take every image of ours from it;
 - the fleet and openpool CLIs for Linux and macOS, on amd64 and arm64, with
   their `SHA256SUMS`, on the tag's GitHub release (`make cli-binaries` builds
   them, and `make check` does too, into `bin/release`).
 
 `tools/release` fails when a Compose file in `deploy/` names an image of ours
-the release does not publish, or a guide there fetches a CLI the Makefile's
-`CLIS` does not list, and when the install names an image of ours anywhere
-but the registry the release pushes to.
+by its tag, or takes one from a variable the release's `images.env` does not
+set, or with a default; when a guide there fetches a CLI the Makefile's
+`CLIS` does not list; and when the release pushes anywhere but the
+operator's registry.
 
 To cut a release:
 
 1. In one pull request, name the new tag wherever `deploy/` names a release:
-   `FLEET_VERSION` in `.env.example`, the tag the guide clones, the release
-   the guides fetch the CLIs from, and the example image in `CONFIG.md`.
+   the tag the guide clones, the release the guides fetch `images.env` and
+   the CLIs from, and the example image in `CONFIG.md`.
    `tools/release` fails while they name more than one, so a tag's own tree
    installs that tag.
 2. Once it is merged and main's CI run has passed, a person pushes the tag
    from main: `git tag v0.2.0 && git push origin v0.2.0`.
 3. Watch the release's run. Each image is then at the registry
    (`curl https://registry.livepeer.tools/v2/livepeer-open-pool/fleet-agent/tags/list`),
-   and the CLIs on the tag's GitHub release.
+   and `images.env` and the CLIs on the tag's GitHub release.
 
-A tag is not moved once pushed: operators' hosts and members' servers pull
-by it. A fix is the next tag.
+A tag is not moved once pushed: an install runs the digests its
+`images.env` names, so a tag pushed again would change nothing it runs and
+only mislead whoever reads the tag. A fix is the next tag.
 
 The registry is the operator's own, `registry.livepeer.tools`, with our
 images under `livepeer-open-pool/`. Anyone pulls from it without a login, so
 operators and servers need none. It takes a push without a login too, so the
 release holds no credential for it, and it stands behind Cloudflare, which
 refuses a request over 100 MB: a layer that large cannot be pushed. The
-largest layer of `v0.1.0` is 57 MB, the public site's. What an open push
-means for whoever pulls is in [Security](../docs/SECURITY.md#trust-boundaries).
+largest layer of `v0.1.0` is 57 MB, the public site's. Since anyone can
+push, an install pulls each image by the digest the release's own push gave,
+not by its tag ([Security](../docs/SECURITY.md#trust-boundaries)).
 
 Fleet control's config names the agent's image, with the relays' public
 addresses, and every new credential comes with the command that starts the

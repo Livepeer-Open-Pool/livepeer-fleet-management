@@ -46,7 +46,7 @@ services:
   # Fleet control: servers, credentials, deployments, prices and usage, on
   # SQLite. Its API is the operator's, on 127.0.0.1 only.
   fleet-control:
-    image: registry.livepeer.tools/livepeer-open-pool/fleet-control:${FLEET_VERSION:?set FLEET_VERSION in .env}
+    image: ${FLEET_CONTROL_IMAGE:?put the release's images.env in .env, as deploy/README.md says}
     command: ["-config", "/etc/fleet/control.json"]
     configs:
       - source: control
@@ -64,7 +64,7 @@ services:
   # connected to it, and takes their tunnels: WebSockets through Caddy, and
   # QUIC itself, with the certificate the agent command carries.
   relay:
-    image: registry.livepeer.tools/livepeer-open-pool/fleet-relay:${FLEET_VERSION}
+    image: ${FLEET_RELAY_IMAGE:?put the release's images.env in .env, as deploy/README.md says}
     command: ["-config", "/etc/fleet/relay.json"]
     configs:
       - source: relay
@@ -83,7 +83,7 @@ services:
 
   # The fleet console, on 127.0.0.1 only, calling fleet control's API there.
   console:
-    image: registry.livepeer.tools/livepeer-open-pool/fleet-console:${FLEET_VERSION}
+    image: ${FLEET_CONSOLE_IMAGE:?put the release's images.env in .env, as deploy/README.md says}
     environment:
       FLEET_API_URL: http://127.0.0.1:${CONTROL_PORT:-8080}
     ports:
@@ -165,7 +165,7 @@ configs:
         "console_origins": ["http://127.0.0.1:${CONSOLE_PORT:-8081}"],
         "node_address": "${NODE_HOST}:${HTTPS_PORT:-443}",
         "agent": {
-          "image": "registry.livepeer.tools/livepeer-open-pool/fleet-agent:${FLEET_VERSION}",
+          "image": "${FLEET_AGENT_IMAGE:?put the release's images.env in .env, as deploy/README.md says}",
           "relay_url": "wss://${RELAY_HOST}:${HTTPS_PORT:-443}/tunnel",
           "relay_quic": "${RELAY_QUIC_HOST:-${RELAY_HOST}}:${QUIC_PORT:-443}",
           "relay_ca_file": "/etc/fleet/relay-quic.crt"
@@ -175,7 +175,7 @@ configs:
     content: |
       {
         "relay_id": "relay-1",
-        "version": "fleet-relay/${FLEET_VERSION}",
+        "version": "fleet-relay/${FLEET_VERSION:?put the release's images.env in .env, as deploy/README.md says}",
         "listen": ":7000",
         "metrics_listen": ":9101",
         "public_url": "http://relay:7000",

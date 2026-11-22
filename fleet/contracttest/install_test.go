@@ -133,30 +133,30 @@ func TestAnOperatorInstallsFromTheExample(t *testing.T) {
 	in.upgrade(gpu1, gpu2)
 }
 
-// upgrade moves the install to its next release, as the guide says: a new
-// FLEET_VERSION and docker compose up. The release is this one's images under
-// another tag. Fleet control then moves each server's agent to it, one at a
-// time and only once its server is idle, while the other serves; no one goes
-// to either server.
+// upgrade moves the install to its next release, as the guide says: the next
+// release's images.env in place of this one's, and docker compose up. The
+// release is this one's images under another tag, pushed to the registry
+// beside the stack, and images.env names each by the digest its push gave,
+// as the release's does (lfm-2z5). Fleet control then moves each server's
+// agent to it, one at a time and only once its server is idle, while the
+// other serves; no one goes to either server.
 func (in *installed) upgrade(agents ...string) {
 	t := in.t
 	t.Helper()
 	next := in.version + "-next"
-	for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent"} {
-		from, to := "registry.livepeer.tools/livepeer-open-pool/"+image+":"+in.version, "registry.livepeer.tools/livepeer-open-pool/"+image+":"+next
-		if out, err := exec.Command("docker", "tag", from, to).CombinedOutput(); err != nil {
-			t.Fatalf("tagging %s as the next release: %v\n%s", from, err, out)
-		}
-		t.Cleanup(func() { _ = exec.Command("docker", "rmi", to).Run() })
+	pins := map[string]string{}
+	for _, image := range fleetImages {
+		pins[image] = in.pinned(image, next)
 	}
 	for _, agent := range agents {
 		t.Cleanup(func() { _ = exec.Command("docker", "rm", "-f", agent+"-old").Run() })
 	}
-	env, err := os.ReadFile(filepath.Join(in.dir, ".env"))
-	if err != nil {
-		t.Fatal(err)
+	write(t, filepath.Join(in.dir, "images.env"), imagesEnv(next, func(image string) string { return pins[image] }))
+	swap := exec.Command("sh", "-c", guideCommand(t, in.root, "sed -i "))
+	swap.Dir = in.dir
+	if out, err := swap.CombinedOutput(); err != nil {
+		t.Fatalf("putting the next images.env in place of this one's, as the guide says: %v\n%s", err, out)
 	}
-	write(t, filepath.Join(in.dir, ".env"), strings.Replace(string(env), "FLEET_VERSION="+in.version, "FLEET_VERSION="+next, 1))
 	in.must(5*time.Minute, "up", "--detach", "--wait", "--wait-timeout", "120")
 
 	app := "https://node.fleet.test:" + in.https + "/apps/relay-1-echo/app/v1/echo"
@@ -180,7 +180,7 @@ func (in *installed) upgrade(agents ...string) {
 			}
 		}
 	}()
-	want := "registry.livepeer.tools/livepeer-open-pool/fleet-agent:" + next
+	want := pins["fleet-agent"]
 	// What fleet control knew, when the move does not finish.
 	defer func() {
 		if t.Failed() {
@@ -228,8 +228,9 @@ func (in *installed) upgrade(agents ...string) {
 // installed is a stack installed from deploy/, and how a test reaches it.
 type installed struct {
 	t                        *testing.T
-	dir                      string // the copy of deploy/ it runs from
+	dir, root                string // the copy of deploy/ it runs from, and the checkout
 	project, version         string
+	registry                 string // the registry beside the stack, host:port
 	https, quic              string // the public ports, which Caddy and the relay listen on inside too
 	controlPort, consolePort string
 	app                      string // the app's image, pinned by digest in the stack's registry
@@ -261,11 +262,19 @@ func install(t *testing.T) *installed {
 		copyFile(t, filepath.Join(root, "deploy", f), filepath.Join(in.dir, f))
 	}
 	copyFile(t, filepath.Join(root, "deploy", "node.env.example"), filepath.Join(in.dir, "node.env"))
+	in.root = root
 	registry := freePort(t)
+	in.registry = fmt.Sprintf("127.0.0.1:%d", registry)
+	// The release's images.env ends .env, as the guide has it: here for this
+	// checkout's images, which the stack builds, so by tag; only a push gives
+	// a digest, which the upgrade's images have.
 	write(t, filepath.Join(in.dir, ".env"), strings.Join([]string{"NODE_HOST=node.fleet.test", "RELAY_HOST=relay.fleet.test",
-		"RELAY_QUIC_HOST=relay-quic.fleet.test", "ACME_EMAIL=ops@fleet.test", "FLEET_VERSION=" + in.version, "CERT_ISSUER=internal",
+		"RELAY_QUIC_HOST=relay-quic.fleet.test", "ACME_EMAIL=ops@fleet.test", "CERT_ISSUER=internal",
 		"HTTPS_PORT=" + in.https, "HTTP_PORT=" + fmt.Sprint(freePort(t)), "QUIC_PORT=" + in.quic, "CONTROL_PORT=" + in.controlPort,
-		"CONSOLE_PORT=" + in.consolePort, "FLEET_SUBNET=" + installSubnet(t), ""}, "\n"))
+		"CONSOLE_PORT=" + in.consolePort, "FLEET_SUBNET=" + installSubnet(t), ""}, "\n")+
+		imagesEnv(in.version, func(image string) string {
+			return "registry.livepeer.tools/livepeer-open-pool/" + image + ":" + in.version
+		}))
 	secrets := filepath.Join(in.dir, "secrets")
 	if err := os.Mkdir(secrets, 0o700); err != nil {
 		t.Fatal(err)
@@ -288,7 +297,7 @@ func install(t *testing.T) *installed {
 			t.Logf("the daemon's networks:\n%s", networks())
 		}
 		_, _ = in.compose(3*time.Minute, "down", "--volumes", "--remove-orphans")
-		for _, image := range []string{"fleet-control", "fleet-relay", "fleet-console", "fleet-agent"} {
+		for _, image := range fleetImages {
 			_ = exec.Command("docker", "image", "rm", "registry.livepeer.tools/livepeer-open-pool/"+image+":"+in.version).Run()
 		}
 	})
@@ -321,7 +330,7 @@ func install(t *testing.T) *installed {
 	if out, _ := in.compose(time.Minute, "logs", "--no-color", "--no-log-prefix", "relay"); !hasField(out, "start", "version", "fleet-relay/"+in.version) {
 		t.Errorf("the relay did not start as fleet-relay/%s:\n%s", in.version, out)
 	}
-	in.app = pushApp(t, root, fmt.Sprintf("127.0.0.1:%d", registry))
+	in.app = pushApp(t, root, in.registry)
 	in.fleet = filepath.Join(in.dir, "fleet")
 	build := exec.Command("go", "build", "-o", in.fleet, "./cmd/fleet")
 	build.Dir = filepath.Join(root, "fleet")
@@ -362,6 +371,62 @@ func testOverride(root, dir string, registry int) string {
 networks:
   internet: {}
 `, root, trust, registry)
+}
+
+// fleetImages are the Fleet Manager's images, which the release's images.env
+// names each of.
+var fleetImages = []string{"fleet-agent", "fleet-console", "fleet-control", "fleet-relay"}
+
+// imagesEnv is a release's images.env, as the release writes it: the release,
+// then each image, named by ref.
+func imagesEnv(version string, ref func(image string) string) string {
+	lines := []string{"# images.env of " + version + ": its images.", "FLEET_VERSION=" + version}
+	for _, image := range fleetImages {
+		lines = append(lines, strings.ToUpper(strings.ReplaceAll(image, "-", "_"))+"_IMAGE="+ref(image))
+	}
+	return strings.Join(append(lines, "# end of images.env"), "\n") + "\n"
+}
+
+// pinned pushes this release's image to the registry beside the stack under
+// the tag next, and answers it as the release's images.env names an image: by
+// its tag and the digest its push gave.
+func (in *installed) pinned(image, next string) string {
+	in.t.Helper()
+	from := "registry.livepeer.tools/livepeer-open-pool/" + image + ":" + in.version
+	to := in.registry + "/livepeer-open-pool/" + image + ":" + next
+	for _, args := range [][]string{{"tag", from, to}, {"push", "--quiet", to}} {
+		if out, err := exec.Command("docker", args...).CombinedOutput(); err != nil {
+			in.t.Fatalf("docker %s %s: %v\n%s", args[0], to, err, out)
+		}
+	}
+	in.t.Cleanup(func() { _ = exec.Command("docker", "image", "rm", to).Run() })
+	out, err := exec.Command("docker", "image", "inspect", "--format", `{{range .RepoDigests}}{{println .}}{{end}}`, to).Output()
+	if err != nil {
+		in.t.Fatal(err)
+	}
+	for _, digest := range strings.Fields(string(out)) {
+		if name, sum, ok := strings.Cut(digest, "@"); ok && name == in.registry+"/livepeer-open-pool/"+image {
+			return to + "@" + sum
+		}
+	}
+	in.t.Fatalf("the push of %s gave no digest: %s", to, out)
+	return ""
+}
+
+// guideCommand is the command deploy/README.md gives that starts with prefix.
+func guideCommand(t *testing.T, root, prefix string) string {
+	t.Helper()
+	guide, err := os.ReadFile(filepath.Join(root, "deploy", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, line := range strings.Split(string(guide), "\n") {
+		if line = strings.TrimSpace(line); strings.HasPrefix(line, prefix) {
+			return line
+		}
+	}
+	t.Fatalf("deploy/README.md gives no command that starts with %q", prefix)
+	return ""
 }
 
 // pushApp builds the fake app and pushes it to the registry, answering its

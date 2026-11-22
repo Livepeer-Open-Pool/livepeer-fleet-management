@@ -1,7 +1,9 @@
 // Package release checks that a version tag publishes what the operator's
 // install names: every image of ours in deploy's Compose files, the agent's
-// in fleet control's config among them, at the registry the release pushes
-// to, and every CLI its guides fetch.
+// in fleet control's config among them, which the install takes from a
+// variable the release's images.env sets, pinned by the digest its push gave,
+// and never by its tag, which anyone who can push to the registry could
+// change; the registry the release pushes to; and every CLI its guides fetch.
 package release
 
 import (
@@ -24,9 +26,11 @@ const (
 )
 
 var (
-	// An image of ours, as the install names it:
-	// <registry>/livepeer-open-pool/<name>:<tag>.
+	// An image of ours named by its tag: <registry>/livepeer-open-pool/<name>:<tag>.
 	named = regexp.MustCompile(`([a-z0-9][a-z0-9.:-]*)/` + ours + `/([a-z0-9-]+):`)
+	// An image a Compose file takes from a variable, as ${FLEET_CONTROL_IMAGE:?...},
+	// and how: required (:? or ?), with a default (:- or -), or neither.
+	taken = regexp.MustCompile(`\$\{([A-Z][A-Z0-9_]*_IMAGE)(:?[-?])?`)
 	// A registry the release names our images at, whatever follows.
 	pushed = regexp.MustCompile(`([a-z0-9][a-z0-9.:-]*)/` + ours + `/`)
 	// An image the release builds, as its matrix lists it; an entry may go
@@ -60,6 +64,13 @@ func Check(root string) ([]string, error) {
 	if len(published) == 0 {
 		problems = append(problems, fmt.Sprintf("%s publishes no image: list each as - {image: <name>, dockerfile: <path>}", workflow))
 	}
+	if !strings.Contains(string(release), "images.env") {
+		problems = append(problems, fmt.Sprintf("%s attaches no images.env, which the install pins its images by", workflow))
+	}
+	pinned := map[string]string{} // the variable images.env sets for each image, by the variable
+	for name := range published {
+		pinned[variable(name)] = name
+	}
 	to := names(pushed, 1, string(release))
 	if !contains(to, registry) {
 		problems = append(problems, fmt.Sprintf("%s does not push to %s/%s", workflow, registry, ours))
@@ -83,8 +94,17 @@ func Check(root string) ([]string, error) {
 			}
 		}
 		for _, name := range names(named, 2, layers[file]) {
-			if !published[name] {
-				problems = append(problems, fmt.Sprintf("%s names %s/%s/%s, which %s does not publish", file, registry, ours, name, workflow))
+			problems = append(problems, fmt.Sprintf("%s names %s/%s/%s by its tag, which a push can change: take it from %s, which the release's images.env pins by digest",
+				file, registry, ours, name, variable(name)))
+		}
+		for _, m := range taken.FindAllStringSubmatch(layers[file], -1) {
+			v, how := m[1], strings.TrimPrefix(m[2], ":")
+			_, ours := pinned[v]
+			switch {
+			case !ours && how == "?":
+				problems = append(problems, fmt.Sprintf("%s takes %s, which the images.env of %s does not set: it builds no %s", file, v, workflow, image(v)))
+			case ours && how != "?":
+				problems = append(problems, fmt.Sprintf("%s takes %s with a default: require it, as ${%s:?...}, so that the install runs only the release's images", file, v, v))
 			}
 		}
 	}
@@ -115,6 +135,17 @@ func Check(root string) ([]string, error) {
 		problems = append(problems, p)
 	}
 	return problems, nil
+}
+
+// variable is the one images.env sets for the image name: fleet-control's is
+// FLEET_CONTROL_IMAGE.
+func variable(name string) string {
+	return strings.ToUpper(strings.ReplaceAll(name, "-", "_")) + "_IMAGE"
+}
+
+// image is the name of the image variable v is for.
+func image(v string) string {
+	return strings.ToLower(strings.ReplaceAll(strings.TrimSuffix(v, "_IMAGE"), "_", "-"))
 }
 
 // oneRelease answers nothing when the install's files name one release of

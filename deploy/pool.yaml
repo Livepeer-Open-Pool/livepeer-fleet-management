@@ -14,7 +14,7 @@ services:
   # usage log and registers members' servers with the operator's token, pays
   # from the payout wallet, and mails the operator.
   pool:
-    image: registry.livepeer.tools/livepeer-open-pool/pool:${FLEET_VERSION}
+    image: ${POOL_IMAGE:?put the release's images.env in .env, as deploy/README.md says}
     command: ["-config", "/etc/pool/pool.json"]
     configs:
       - source: pool
@@ -41,7 +41,7 @@ services:
   # another process writes takes its lock file. The node's keys are in
   # another volume, which this container does not mount.
   reader:
-    image: registry.livepeer.tools/livepeer-open-pool/pool:${FLEET_VERSION}
+    image: ${POOL_IMAGE:?put the release's images.env in .env, as deploy/README.md says}
     entrypoint: ["/usr/local/bin/pool-redemption-reader"]
     command: ["-config", "/etc/pool/reader.json"]
     configs:
