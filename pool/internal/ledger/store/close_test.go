@@ -13,6 +13,8 @@ import (
 
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/store"
 	"github.com/Livepeer-Open-Pool/livepeer-fleet-management/pool/internal/ledger/types"
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 const eth = "000000000000000000"
@@ -231,9 +233,19 @@ func TestNothingBookedDuringACloseIsLost(t *testing.T) {
 	var b types.Batch
 	wg.Go(func() {
 		time.Sleep(time.Millisecond) // let some records in first
-		var err error
-		if b, err = closer.CloseWindow(ctx, week, week.End, "0.15"); err != nil {
-			t.Error(err)
+		// The booker can keep the database busy for longer than the store
+		// waits, on a slow machine: that close fails, and the pool tries it
+		// again at its next tick, as this does (lfm-yoz).
+		for try := 1; ; try++ {
+			var err error
+			b, err = closer.CloseWindow(ctx, week, week.End, "0.15")
+			if err == nil {
+				return
+			}
+			if !busy(err) || try == 10 {
+				t.Errorf("closing, try %d: %v", try, err)
+				return
+			}
 		}
 	})
 	wg.Wait()
@@ -244,6 +256,12 @@ func TestNothingBookedDuringACloseIsLost(t *testing.T) {
 	if atoi(t, b.UsageUSD)+len(late) != records {
 		t.Fatalf("the batch counted %s and the next week holds %d; want %d together", b.UsageUSD, len(late), records)
 	}
+}
+
+// busy says SQLite found the database locked for longer than the store waits.
+func busy(err error) bool {
+	var e *sqlite.Error
+	return errors.As(err, &e) && e.Code()&0xff == sqlite3.SQLITE_BUSY
 }
 
 func atoi(t *testing.T, s string) int {
