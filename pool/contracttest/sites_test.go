@@ -6,7 +6,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net/http"
 	"os/exec"
@@ -56,11 +55,8 @@ func TestTheSiteImagesServeTheSitesAsFrontendSays(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = exec.Command("docker", "rmi", "--force", image).Run() })
 
-			port := freePort(t)
-			if out, err := exec.Command("docker", "run", "--detach", "--name", image, "--publish", fmt.Sprintf("127.0.0.1:%d:8080", port),
-				"--env", "POOL_REGIONS="+regions, image).CombinedOutput(); err != nil {
-				t.Fatalf("starting the %s site: %v\n%s", site.name, err, out)
-			}
+			// Removed however its start ends: a container Docker made and
+			// could not start is still there.
 			t.Cleanup(func() {
 				if t.Failed() {
 					logs, _ := exec.Command("docker", "logs", image).CombinedOutput()
@@ -68,7 +64,11 @@ func TestTheSiteImagesServeTheSitesAsFrontendSays(t *testing.T) {
 				}
 				_ = exec.Command("docker", "rm", "--force", image).Run()
 			})
-			base := fmt.Sprintf("http://127.0.0.1:%d", port)
+			if out, err := exec.Command("docker", "run", "--detach", "--name", image, "--publish", "127.0.0.1::8080",
+				"--env", "POOL_REGIONS="+regions, image).CombinedOutput(); err != nil {
+				t.Fatalf("starting the %s site: %v\n%s", site.name, err, out)
+			}
+			base := "http://" + published(t, image, "8080")
 			waitUntil(t, "the "+site.name+" site to serve its page", 30*time.Second, func() bool {
 				resp, err := http.Get(base + "/")
 				if err != nil {
@@ -176,12 +176,6 @@ func TestThePublicSiteImageRendersWithItsConfigAndServesIt(t *testing.T) {
 
 	const regions = `[{"id":"us-east","name":"US East","api":"https://us-east.pool.example.com"},` +
 		`{"id":"eu-central","name":"EU Central","api":"https://eu.pool.example.com"}]`
-	port := freePort(t)
-	if out, err := exec.Command("docker", "run", "--detach", "--name", image, "--publish", fmt.Sprintf("127.0.0.1:%d:8080", port),
-		"--env", "POOL_REGIONS="+regions, "--env", "MEMBER_SITE=https://members.pool.example.com",
-		"--env", "SITE_ORIGIN=https://pool.example.com", image).CombinedOutput(); err != nil {
-		t.Fatalf("starting the public site: %v\n%s", err, out)
-	}
 	t.Cleanup(func() {
 		if t.Failed() {
 			logs, _ := exec.Command("docker", "logs", image).CombinedOutput()
@@ -189,7 +183,12 @@ func TestThePublicSiteImageRendersWithItsConfigAndServesIt(t *testing.T) {
 		}
 		_ = exec.Command("docker", "rm", "--force", image).Run()
 	})
-	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	if out, err := exec.Command("docker", "run", "--detach", "--name", image, "--publish", "127.0.0.1::8080",
+		"--env", "POOL_REGIONS="+regions, "--env", "MEMBER_SITE=https://members.pool.example.com",
+		"--env", "SITE_ORIGIN=https://pool.example.com", image).CombinedOutput(); err != nil {
+		t.Fatalf("starting the public site: %v\n%s", err, out)
+	}
+	base := "http://" + published(t, image, "8080")
 	waitUntil(t, "the public site to render and serve its pages", time.Minute, func() bool {
 		resp, err := http.Get(base + "/")
 		if err != nil {
@@ -275,4 +274,19 @@ func randomName(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return hex.EncodeToString(b)
+}
+
+// published is the address on this host's loopback where Docker published
+// container's port. Docker chooses the port as it binds it: a port a test
+// chose first, free when it looked, can be another's by then.
+func published(t *testing.T, container, port string) string {
+	t.Helper()
+	out, err := exec.Command("docker", "port", container, port+"/tcp").Output()
+	for _, line := range strings.Fields(string(out)) {
+		if strings.HasPrefix(line, "127.0.0.1:") {
+			return line
+		}
+	}
+	t.Fatalf("where Docker published %s's port %s: %v, %q", container, port, err, out)
+	return ""
 }
